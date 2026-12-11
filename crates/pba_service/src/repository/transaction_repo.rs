@@ -199,6 +199,24 @@ impl TransactionRepo {
         Ok(())
     }
 
+    /// Sets the status of every row sharing `correlation_id` (both legs of a
+    /// transfer). Callers pass the state TigerBeetle reported, so there is no
+    /// status guard: it also corrects a row the poller voided too early.
+    pub async fn update_status_by_correlation(
+        &self,
+        correlation_id: Uuid,
+        new_status: TransactionStatus,
+    ) -> Result<(), AppError> {
+        sqlx::query(
+            r#"UPDATE transactions SET status = $2, updated_at = now() WHERE correlation_id = $1"#,
+        )
+        .bind(correlation_id)
+        .bind(new_status.as_str())
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
     pub async fn update_status(
         &self,
         id: Uuid,

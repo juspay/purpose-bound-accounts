@@ -38,3 +38,16 @@ Feature: Expired holds
     Then the transfer status field is "voided"
     And the normal account balance is 5000
     And the PB account others-pool balance is 0
+
+  Scenario: Posting an expired transfer is refused and voiding it succeeds
+    Given a normal account exists for holder "hx-s03-cat"
+    And the normal account has balance 5000
+    And a "health" account exists for holder "hx-s03-cat" with origin IFSC "HDFC0093003" and account number "9093003001"
+    When I create a pending transfer of 1500 paisa from the normal account to the PB account with timeout 1
+    And I wait 3 seconds for the timeout poller
+    And I post the pending transfer
+    Then the operation fails with "TransactionNotPending"
+    And the normal account balance is 5000
+    And the PB account others-pool balance is 0
+    When I void the pending transfer
+    Then the transfer status field is "voided"
