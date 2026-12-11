@@ -82,17 +82,28 @@ Feature: Deposits
     Then the operation should be rejected
 
   @api
-  Scenario: Post on already-posted deposit is rejected
+  Scenario: Posting a posted deposit again returns it unchanged
     Given a "health" account exists for holder "a7a7a7a7-a7a7-a7a7-a7a7-a7a7a7a7a7a7" with origin IFSC "HDFC0057777" and account number "5777700001"
     When I create a pending deposit of 2000 from IFSC "HDFC0057777" account "5777700001"
     And I post the pending deposit
     And I attempt to post the pending deposit again
-    Then the operation should be rejected
+    Then the response is successful
+    And the self contribution should be 2000
 
   @api
-  Scenario: Void on already-voided deposit is rejected
+  Scenario: Voiding a voided deposit again returns it unchanged
     Given a "health" account exists for holder "a8a8a8a8-a8a8-a8a8-a8a8-a8a8a8a8a8a8" with origin IFSC "HDFC0058888" and account number "5888800001"
     When I create a pending deposit of 2000 from IFSC "HDFC0058888" account "5888800001"
     And I void the pending deposit
     And I attempt to void the pending deposit again
-    Then the operation should be rejected
+    Then the response is successful
+    And the self contribution should be 0
+
+  @api
+  Scenario: Voiding a posted deposit is refused
+    Given a "health" account exists for holder "a9a9a9a9-a9a9-a9a9-a9a9-a9a9a9a9a9a9" with origin IFSC "HDFC0059999" and account number "5999900001"
+    When I create a pending deposit of 2000 from IFSC "HDFC0059999" account "5999900001"
+    And I post the pending deposit
+    And I attempt to void the pending deposit
+    Then the operation fails with "TransactionNotPending"
+    And the self contribution should be 2000
