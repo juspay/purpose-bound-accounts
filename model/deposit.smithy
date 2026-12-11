@@ -6,7 +6,7 @@ namespace com.ppi.pba
 /// based on whether the source matches the account's origin bank.
 /// Set `pending` to true for two-phase deposits (pending → post/void).
 @http(method: "POST", uri: "/pb-accounts/{account_id}/deposits", code: 201)
-operation DepositToPBAccount {
+operation DepositToPBAccount with [MoneyMovementOperation] {
     input := {
         @required
         @httpLabel
@@ -54,12 +54,15 @@ operation DepositToPBAccount {
 
         timeout_seconds: Integer
     }
-    errors: [AccountNotFoundError, AccountNotActiveError]
+    errors: [
+        FundingTypeRequiredError
+        TrustDepositRequiresTransferError
+    ]
 }
 
 @deprecated(message: "Use DepositToPBAccount.", since: "2026-05-08")
 @http(method: "POST", uri: "/accounts/{account_id}/deposits", code: 201)
-operation Deposit {
+operation Deposit with [MoneyMovementOperation] {
     input := {
         @required
         @httpLabel
@@ -107,12 +110,15 @@ operation Deposit {
 
         timeout_seconds: Integer
     }
-    errors: [AccountNotFoundError, AccountNotActiveError]
+    errors: [
+        FundingTypeRequiredError
+        TrustDepositRequiresTransferError
+    ]
 }
 
 /// Confirm a pending deposit (post the held funds).
 @http(method: "POST", uri: "/pb-accounts/{account_id}/deposits/{deposit_id}/post")
-operation PostPBAccountDeposit {
+operation PostPBAccountDeposit with [LegacyDepositErrors, HoldOperation] {
     input := {
         @required
         @httpLabel
@@ -144,12 +150,11 @@ operation PostPBAccountDeposit {
 
         timeout_seconds: Integer
     }
-    errors: [AccountNotFoundError, DepositNotFoundError, DepositNotPendingError]
 }
 
 @deprecated(message: "Use PostPBAccountDeposit.", since: "2026-05-08")
 @http(method: "POST", uri: "/accounts/{account_id}/deposits/{deposit_id}/post")
-operation PostDeposit {
+operation PostDeposit with [LegacyDepositErrors, HoldOperation] {
     input := {
         @required
         @httpLabel
@@ -181,12 +186,11 @@ operation PostDeposit {
 
         timeout_seconds: Integer
     }
-    errors: [AccountNotFoundError, DepositNotFoundError, DepositNotPendingError]
 }
 
 /// Cancel a pending deposit (void the held funds).
 @http(method: "POST", uri: "/pb-accounts/{account_id}/deposits/{deposit_id}/void")
-operation VoidPBAccountDeposit {
+operation VoidPBAccountDeposit with [LegacyDepositErrors, HoldOperation] {
     input := {
         @required
         @httpLabel
@@ -220,12 +224,11 @@ operation VoidPBAccountDeposit {
 
         timeout_seconds: Integer
     }
-    errors: [AccountNotFoundError, DepositNotFoundError, DepositNotPendingError]
 }
 
 @deprecated(message: "Use VoidPBAccountDeposit.", since: "2026-05-08")
 @http(method: "POST", uri: "/accounts/{account_id}/deposits/{deposit_id}/void")
-operation VoidDeposit {
+operation VoidDeposit with [LegacyDepositErrors, HoldOperation] {
     input := {
         @required
         @httpLabel
@@ -259,9 +262,10 @@ operation VoidDeposit {
 
         timeout_seconds: Integer
     }
-    errors: [AccountNotFoundError, DepositNotFoundError, DepositNotPendingError]
 }
 
+/// Not returned by the server: deposit post and void return TransactionNotFoundError / TransactionNotPendingError.
+/// Kept so existing SDK code that matches it still compiles.
 @error("client")
 @httpError(404)
 structure DepositNotFoundError {
@@ -271,9 +275,31 @@ structure DepositNotFoundError {
     message: String
 }
 
+/// Not returned by the server: deposit post and void return TransactionNotFoundError / TransactionNotPendingError.
+/// Kept so existing SDK code that matches it still compiles.
 @error("client")
 @httpError(409)
 structure DepositNotPendingError {
+    @required
+    error: String
+    @required
+    message: String
+}
+
+/// A deposit without origin bank details must say who funded it (`funding_type`).
+@error("client")
+@httpError(400)
+structure FundingTypeRequiredError {
+    @required
+    error: String
+    @required
+    message: String
+}
+
+/// Trust-funded money reaches a PB account through a normal-account transfer, not a deposit.
+@error("client")
+@httpError(400)
+structure TrustDepositRequiresTransferError {
     @required
     error: String
     @required

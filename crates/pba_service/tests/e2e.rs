@@ -99,6 +99,11 @@ pub struct PbaWorld {
     previous_refund_correlation_id: Option<String>,
     /// Total refunded amount across a concurrent-refund burst
     concurrent_refund_total_amount: Option<i64>,
+    /// Correlation ids of the successful refunds in a concurrent burst
+    concurrent_refund_correlation_ids: Option<Vec<String>>,
+    /// Connection to the e2e database, opened on first use by steps that
+    /// read or rewrite rows directly (see `steps::hold_steps`)
+    db: Option<sqlx::PgPool>,
 }
 
 #[derive(Debug, Clone)]
@@ -120,6 +125,33 @@ pub struct BalanceResult {
 pub struct PbaError {
     pub kind: String,
     pub message: Option<String>,
+}
+
+/// The Smithy error shape the server named in `x-amzn-errortype`, without the
+/// trailing `Error`: `AccountNotActiveError` → `AccountNotActive`.
+/// "unknown" means the response carried no error type (for example, the call
+/// failed before the server answered).
+pub fn error_kind<E: pba_client::error::ProvideErrorMetadata>(err: &E) -> String {
+    match err.code() {
+        Some(code) => code.strip_suffix("Error").unwrap_or(code).to_string(),
+        None => "unknown".to_string(),
+    }
+}
+
+/// A recorded SDK error: the shape kind and the server's message. The message
+/// falls back to the SDK error's Debug text when the server sent none.
+pub fn pba_error<E>(err: &E) -> PbaError
+where
+    E: pba_client::error::ProvideErrorMetadata + std::fmt::Debug,
+{
+    PbaError {
+        kind: error_kind(err),
+        message: Some(
+            err.message()
+                .map(str::to_string)
+                .unwrap_or_else(|| format!("{err:?}")),
+        ),
+    }
 }
 
 impl Default for PbaWorld {
@@ -187,6 +219,8 @@ impl Default for PbaWorld {
             last_refund_status: None,
             previous_refund_correlation_id: None,
             concurrent_refund_total_amount: None,
+            concurrent_refund_correlation_ids: None,
+            db: None,
         }
     }
 }

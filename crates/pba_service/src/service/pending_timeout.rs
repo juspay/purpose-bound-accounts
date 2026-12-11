@@ -1,7 +1,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::domain::transaction::TransactionStatus;
 use crate::repository::transaction_repo::TransactionRepo;
 
 pub async fn run_pending_timeout_poller(
@@ -32,19 +31,14 @@ pub async fn run_pending_timeout_poller(
                             // Already handled this pair via the other leg in this cycle.
                             continue;
                         }
-                        match sqlx::query(
-                            r#"UPDATE transactions
-                               SET status = 'voided', updated_at = now()
-                               WHERE correlation_id = $1 AND status = 'pending'"#,
-                        )
-                        .bind(correlation_id)
-                        .execute(transaction_repo.pool())
-                        .await
+                        match transaction_repo
+                            .void_pending_by_correlation(correlation_id)
+                            .await
                         {
-                            Ok(result) => {
+                            Ok(rows_voided) => {
                                 tracing::warn!(
                                     correlation_id = %correlation_id,
-                                    rows_voided = result.rows_affected(),
+                                    rows_voided,
                                     "Pending transaction timed out and voided (all legs)"
                                 );
                             }
@@ -57,18 +51,21 @@ pub async fn run_pending_timeout_poller(
                             }
                         }
                     } else {
-                        // Solo deposit — use the existing per-row update.
-                        match transaction_repo
-                            .update_status(txn.id, TransactionStatus::Voided)
-                            .await
-                        {
-                            Ok(_) => {
+                        // Solo deposit: void only if the row is still pending.
+                        match transaction_repo.void_if_pending(txn.id).await {
+                            Ok(true) => {
                                 tracing::warn!(
                                     transaction_id = %txn.id,
                                     account_id = %txn.account_id,
                                     gateway_ref = txn.gateway_ref.as_deref().unwrap_or("none"),
                                     amount = txn.amount,
                                     "Pending solo transaction timed out and voided"
+                                );
+                            }
+                            Ok(false) => {
+                                tracing::debug!(
+                                    transaction_id = %txn.id,
+                                    "Timed-out transaction was resolved before the poller reached it"
                                 );
                             }
                             Err(e) => {

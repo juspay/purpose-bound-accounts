@@ -121,7 +121,13 @@ pub(crate) mod shape_deposit_to_normal_account_input;
 
 pub(crate) mod shape_deposit_to_pb_account_input;
 
+pub(crate) mod shape_funding_type_required_error;
+
+pub(crate) mod shape_idempotency_key_conflict_error;
+
 pub(crate) mod shape_insufficient_funds_error;
+
+pub(crate) mod shape_internal_server_error;
 
 pub(crate) mod shape_invalid_mcc_error;
 
@@ -139,19 +145,31 @@ pub(crate) mod shape_refund_not_refundable_error;
 
 pub(crate) mod shape_refund_pb_account_payment_input;
 
+pub(crate) mod shape_reversal_amount_invalid_error;
+
 pub(crate) mod shape_reverse_normal_account_transfer_input;
 
 pub(crate) mod shape_transaction_not_found_error;
 
 pub(crate) mod shape_transaction_not_pending_error;
 
+pub(crate) mod shape_transfer_already_reversed_error;
+
+pub(crate) mod shape_transfer_not_reversible_error;
+
 pub(crate) mod shape_transfer_to_pb_account_input;
+
+pub(crate) mod shape_trust_deposit_requires_transfer_error;
+
+pub(crate) mod shape_unauthorized_error;
 
 pub(crate) mod shape_update_account_status_input;
 
 pub(crate) mod shape_update_normal_account_status_input;
 
 pub(crate) mod shape_update_pb_account_status_input;
+
+pub(crate) mod shape_validation_error;
 
 pub(crate) mod shape_void_deposit_input;
 

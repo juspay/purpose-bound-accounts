@@ -13,6 +13,8 @@ use crate::repository::ledger_repo::{LedgerRepo, INTERNAL_TRANSFER_REVERSAL_CODE
 use crate::repository::normal_account_repo::NormalAccountRepo;
 use crate::repository::pb_account_repo::PbAccountRepo;
 use crate::repository::transaction_repo::TransactionRepo;
+use crate::service::hold::{check_row, plan_hold_update, resolve_hold, HoldAction, RowCheck};
+use crate::service::idempotency::{check_replay, ensure_refund_row, ReplayFingerprint};
 
 const MAX_RETRIES: u32 = 3;
 
@@ -270,66 +272,8 @@ impl TransferService {
         source_normal_id: Uuid,
         transfer_id: Uuid,
     ) -> Result<TransferResult, AppError> {
-        let source_row = self
-            .transaction_repo
-            .get_by_id(transfer_id, source_normal_id)
-            .await?;
-        match source_row.status {
-            TransactionStatus::Pending => {} // proceed
-            TransactionStatus::Posted => {
-                // Idempotent: return the existing posted snapshot.
-                let correlation_id = source_row.correlation_id.ok_or_else(|| {
-                    AppError::DatabaseError(
-                        "transfer source row missing correlation_id".to_string(),
-                    )
-                })?;
-                let legs = self
-                    .transaction_repo
-                    .find_by_correlation_id(correlation_id)
-                    .await?;
-                let dest_id = legs
-                    .iter()
-                    .find(|l| l.account_kind == AccountKind::Pb)
-                    .map(|l| l.account_id)
-                    .ok_or_else(|| {
-                        AppError::DatabaseError("transfer missing pb leg".to_string())
-                    })?;
-                return Ok(self.legs_to_result(&legs, source_normal_id, dest_id));
-            }
-            _ => return Err(AppError::TransactionNotPending(transfer_id.to_string())),
-        }
-        if source_row.transaction_type != TransactionType::Transfer {
-            return Err(AppError::TransactionNotPending(transfer_id.to_string()));
-        }
-
-        self.ledger_repo
-            .post_pending_transfer(source_row.tb_transfer_id)
-            .await?;
-
-        let correlation_id = source_row.correlation_id.ok_or_else(|| {
-            AppError::DatabaseError("transfer source row missing correlation_id".to_string())
-        })?;
-        sqlx::query(
-            r#"UPDATE transactions
-               SET status = $1, updated_at = now()
-               WHERE correlation_id = $2"#,
-        )
-        .bind(TransactionStatus::Posted.as_str())
-        .bind(correlation_id)
-        .execute(self.transaction_repo.pool())
-        .await
-        .map_err(|e| AppError::DatabaseError(e.to_string()))?;
-
-        let legs = self
-            .transaction_repo
-            .find_by_correlation_id(correlation_id)
-            .await?;
-        let dest_id = legs
-            .iter()
-            .find(|l| l.account_kind == AccountKind::Pb)
-            .map(|l| l.account_id)
-            .ok_or_else(|| AppError::DatabaseError("transfer missing pb leg".to_string()))?;
-        Ok(self.legs_to_result(&legs, source_normal_id, dest_id))
+        self.resolve_transfer(source_normal_id, transfer_id, HoldAction::Post)
+            .await
     }
 
     pub async fn void_transfer(
@@ -337,55 +281,60 @@ impl TransferService {
         source_normal_id: Uuid,
         transfer_id: Uuid,
     ) -> Result<TransferResult, AppError> {
+        self.resolve_transfer(source_normal_id, transfer_id, HoldAction::Void)
+            .await
+    }
+
+    /// Posts or voids a pending transfer or reversal. Both legs share one
+    /// TigerBeetle transfer, so both rows take the state TigerBeetle reports.
+    /// A row on this account that isn't a transfer is reported as not found,
+    /// the same rule the deposit routes apply to rows that aren't deposits.
+    async fn resolve_transfer(
+        &self,
+        source_normal_id: Uuid,
+        transfer_id: Uuid,
+        action: HoldAction,
+    ) -> Result<TransferResult, AppError> {
         let source_row = self
             .transaction_repo
             .get_by_id(transfer_id, source_normal_id)
             .await?;
-        match source_row.status {
-            TransactionStatus::Pending => {} // proceed
-            TransactionStatus::Voided => {
-                let correlation_id = source_row.correlation_id.ok_or_else(|| {
-                    AppError::DatabaseError(
-                        "transfer source row missing correlation_id".to_string(),
-                    )
-                })?;
-                let legs = self
-                    .transaction_repo
-                    .find_by_correlation_id(correlation_id)
-                    .await?;
-                let dest_id = legs
-                    .iter()
-                    .find(|l| l.account_kind == AccountKind::Pb)
-                    .map(|l| l.account_id)
-                    .ok_or_else(|| {
-                        AppError::DatabaseError("transfer missing pb leg".to_string())
-                    })?;
-                return Ok(self.legs_to_result(&legs, source_normal_id, dest_id));
-            }
-            _ => return Err(AppError::TransactionNotPending(transfer_id.to_string())),
-        }
         if source_row.transaction_type != TransactionType::Transfer {
-            return Err(AppError::TransactionNotPending(transfer_id.to_string()));
+            return Err(AppError::TransactionNotFound(transfer_id.to_string()));
         }
-
-        self.ledger_repo
-            .void_pending_transfer(source_row.tb_transfer_id)
-            .await?;
-
         let correlation_id = source_row.correlation_id.ok_or_else(|| {
             AppError::DatabaseError("transfer source row missing correlation_id".to_string())
         })?;
-        sqlx::query(
-            r#"UPDATE transactions
-               SET status = $1, updated_at = now()
-               WHERE correlation_id = $2"#,
-        )
-        .bind(TransactionStatus::Voided.as_str())
-        .bind(correlation_id)
-        .execute(self.transaction_repo.pool())
-        .await
-        .map_err(|e| AppError::DatabaseError(e.to_string()))?;
 
+        match check_row(source_row.status, action, TransactionStatus::Posted) {
+            RowCheck::AlreadyDone => {
+                return self
+                    .transfer_result_for(correlation_id, source_normal_id)
+                    .await
+            }
+            RowCheck::Conflict => {
+                return Err(AppError::TransactionNotPending(transfer_id.to_string()))
+            }
+            RowCheck::Pending => {}
+        }
+
+        let resolution = resolve_hold(&self.ledger_repo, source_row.tb_transfer_id, action).await?;
+        let update = plan_hold_update(action, resolution, TransactionStatus::Posted);
+        self.transaction_repo
+            .update_status_by_correlation(correlation_id, update.row_status)
+            .await?;
+        if update.conflict {
+            return Err(AppError::TransactionNotPending(transfer_id.to_string()));
+        }
+        self.transfer_result_for(correlation_id, source_normal_id)
+            .await
+    }
+
+    async fn transfer_result_for(
+        &self,
+        correlation_id: Uuid,
+        source_normal_id: Uuid,
+    ) -> Result<TransferResult, AppError> {
         let legs = self
             .transaction_repo
             .find_by_correlation_id(correlation_id)
@@ -447,28 +396,15 @@ impl TransferService {
                 .find_by_idempotency_key(AccountKind::Normal, source_normal_id, key)
                 .await?
             {
-                let correlation_id = existing.correlation_id.ok_or_else(|| {
-                    AppError::DatabaseError(
-                        "reversal source row missing correlation_id".to_string(),
+                return self
+                    .replay_reversal(
+                        existing,
+                        source_normal_id,
+                        original_transfer_id,
+                        amount,
+                        key,
                     )
-                })?;
-                let legs = self
-                    .transaction_repo
-                    .find_by_correlation_id(correlation_id)
-                    .await?;
-                if legs.len() != 2 {
-                    return Err(AppError::DatabaseError(
-                        "reversal correlation has != 2 legs".to_string(),
-                    ));
-                }
-                let mut result = self.reversal_legs_to_result(&legs, source_normal_id);
-                // Best-effort lookup of the original amount via the reverses_transaction_id link.
-                if let Some(orig_id) = legs.iter().find_map(|l| l.reverses_transaction_id) {
-                    if let Ok(orig) = self.transaction_repo.get_transaction(orig_id).await {
-                        result.original_amount = orig.amount;
-                    }
-                }
-                return Ok(result);
+                    .await;
             }
         }
 
@@ -690,6 +626,57 @@ impl TransferService {
             }
             Err(e) => Err(e),
         }
+    }
+
+    /// Returns the reversal an idempotency key already made, if this request
+    /// matches it. Refuses the key if it was used for anything else. The key is
+    /// stored on the normal-side reversal row, which links to the original.
+    async fn replay_reversal(
+        &self,
+        existing: TransactionRecord,
+        source_normal_id: Uuid,
+        original_transfer_id: Uuid,
+        amount: u64,
+        key: &str,
+    ) -> Result<ReversalResult, AppError> {
+        let stored_original = ensure_refund_row(&existing, TransactionType::Transfer, key)?;
+        check_replay(
+            &ReplayFingerprint::refund(
+                TransactionType::Transfer,
+                AccountKind::Normal,
+                existing.account_id,
+                stored_original,
+                existing.amount,
+            ),
+            &ReplayFingerprint::refund(
+                TransactionType::Transfer,
+                AccountKind::Normal,
+                source_normal_id,
+                original_transfer_id,
+                amount,
+            ),
+            key,
+        )?;
+
+        let correlation_id = existing.correlation_id.ok_or_else(|| {
+            AppError::DatabaseError("reversal source row missing correlation_id".to_string())
+        })?;
+        let legs = self
+            .transaction_repo
+            .find_by_correlation_id(correlation_id)
+            .await?;
+        if legs.len() != 2 {
+            return Err(AppError::DatabaseError(
+                "reversal correlation has != 2 legs".to_string(),
+            ));
+        }
+        let mut result = self.reversal_legs_to_result(&legs, source_normal_id);
+        result.original_amount = self
+            .transaction_repo
+            .get_transaction(original_transfer_id)
+            .await?
+            .amount;
+        Ok(result)
     }
 
     fn reversal_legs_to_result(

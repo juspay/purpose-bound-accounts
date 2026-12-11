@@ -7,7 +7,7 @@ namespace com.ppi.pba
 /// Destination side records a Deposit (inbound, pool='others', funding_type='trust').
 /// Both legs share a correlation_id.
 @http(method: "POST", uri: "/normal-accounts/{account_id}/transfers", code: 201)
-operation TransferToPBAccount {
+operation TransferToPBAccount with [MoneyMovementOperation] {
     input := {
         @required
         @httpLabel
@@ -30,12 +30,15 @@ operation TransferToPBAccount {
         idempotency_key: String
     }
     output := with [TransferResponseMixin] {}
-    errors: [AccountNotFoundError]
+    errors: [
+        InsufficientFundsError
+        ValidationError
+    ]
 }
 
 /// Post a pending transfer — both legs flip to 'posted' atomically via correlation_id.
 @http(method: "POST", uri: "/normal-accounts/{account_id}/transfers/{transfer_id}/post")
-operation PostNormalAccountTransfer {
+operation PostNormalAccountTransfer with [HoldOperation] {
     input := {
         @required
         @httpLabel
@@ -46,12 +49,11 @@ operation PostNormalAccountTransfer {
         transfer_id: String
     }
     output := with [TransferResponseMixin] {}
-    errors: [AccountNotFoundError]
 }
 
 /// Void a pending transfer — both legs flip to 'voided'.
 @http(method: "POST", uri: "/normal-accounts/{account_id}/transfers/{transfer_id}/void")
-operation VoidNormalAccountTransfer {
+operation VoidNormalAccountTransfer with [HoldOperation] {
     input := {
         @required
         @httpLabel
@@ -62,7 +64,6 @@ operation VoidNormalAccountTransfer {
         transfer_id: String
     }
     output := with [TransferResponseMixin] {}
-    errors: [AccountNotFoundError]
 }
 
 /// Reverse a posted normal→PB transfer.
@@ -82,7 +83,7 @@ operation VoidNormalAccountTransfer {
     uri: "/normal-accounts/{account_id}/transfers/{transfer_id}/reverse",
     code: 201
 )
-operation ReverseNormalAccountTransfer {
+operation ReverseNormalAccountTransfer with [MoneyMovementOperation] {
     input := {
         @required
         @httpLabel
@@ -106,7 +107,14 @@ operation ReverseNormalAccountTransfer {
         idempotency_key: String
     }
     output := with [ReversalResponseMixin] {}
-    errors: [AccountNotFoundError]
+    errors: [
+        TransactionNotFoundError
+        TransferNotReversibleError
+        TransferAlreadyReversedError
+        ReversalAmountInvalidError
+        InsufficientFundsError
+        ValidationError
+    ]
 }
 
 @mixin
@@ -161,4 +169,35 @@ structure TransferResponseMixin {
 
     @required
     created_at: DateTime
+}
+
+/// The transfer can't be reversed in its current state. The message names the
+/// reason: `not_posted`, `is_itself_a_reversal` or `wrong_type`.
+@error("client")
+@httpError(409)
+structure TransferNotReversibleError {
+    @required
+    error: String
+    @required
+    message: String
+}
+
+/// The transfer has already been reversed.
+@error("client")
+@httpError(409)
+structure TransferAlreadyReversedError {
+    @required
+    error: String
+    @required
+    message: String
+}
+
+/// The reversal amount is zero or larger than the transfer.
+@error("client")
+@httpError(400)
+structure ReversalAmountInvalidError {
+    @required
+    error: String
+    @required
+    message: String
 }

@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use uuid::Uuid;
 
+use crate::domain::account_kind::AccountKind;
 use crate::domain::pool::PaymentSplit;
 use crate::domain::transaction::{
     TransactionDirection, TransactionRecord, TransactionStatus, TransactionType,
@@ -9,29 +10,28 @@ use crate::error::AppError;
 use crate::repository::ledger_repo::{LedgerRepo, MERCHANT_SETTLEMENT_TB_ID};
 use crate::repository::pb_account_repo::PbAccountRepo;
 use crate::repository::transaction_repo::TransactionRepo;
+use crate::service::hold::{check_row, plan_hold_update, resolve_hold, HoldAction, RowCheck};
+use crate::service::idempotency::{check_replay, ensure_refund_row, ReplayFingerprint};
 
 const PAYMENT_TRANSFER_CODE: u16 = 200;
 const MAX_SPLIT_RETRIES: u32 = 3;
 
-enum RefundResolution {
-    Post,
-    Void,
+/// What resolving a refund's legs left behind.
+struct RefundLegsOutcome {
+    /// Every leg's status afterwards; legs that weren't pending keep theirs.
+    statuses: Vec<TransactionStatus>,
+    /// Whether the caller gets a 409 (TigerBeetle had gone the other way, or
+    /// the hold expired before a post).
+    conflict: bool,
 }
 
-impl RefundResolution {
-    fn target(&self) -> TransactionStatus {
-        match self {
-            Self::Post => TransactionStatus::Settled,
-            Self::Void => TransactionStatus::Voided,
-        }
-    }
-
-    fn target_sql(&self) -> &'static str {
-        match self {
-            Self::Post => "settled",
-            Self::Void => "voided",
-        }
-    }
+/// A refund leg on the PB account `pb_account_id`: a payment-type row that
+/// undoes an earlier payment.
+fn is_refund_leg_of(row: &TransactionRecord, pb_account_id: Uuid) -> bool {
+    row.account_kind == AccountKind::Pb
+        && row.account_id == pb_account_id
+        && row.transaction_type == TransactionType::Payment
+        && row.reverses_transaction_id.is_some()
 }
 
 pub struct PbPaymentService {
@@ -269,82 +269,57 @@ impl PbPaymentService {
         gateway_ref: Option<&str>,
         idempotency_key: Option<&str>,
     ) -> Result<RefundResult, AppError> {
-        // Step 1: idempotency replay.
+        // Step 1: a key that is already committed replays without taking the
+        // payment's row lock.
         if let Some(key) = idempotency_key {
             if let Some(existing) = self
                 .transaction_repo
-                .find_by_idempotency_key(
-                    crate::domain::account_kind::AccountKind::Pb,
-                    pb_account_id,
-                    key,
-                )
+                .find_by_idempotency_key(AccountKind::Pb, pb_account_id, key)
                 .await?
             {
-                let correlation_id = existing.correlation_id.unwrap_or(existing.id);
-                let refund_rows = self
-                    .transaction_repo
-                    .find_by_correlation_id(correlation_id)
-                    .await?;
-                let amount_to_self: u64 = refund_rows
-                    .iter()
-                    .filter(|r| r.pool.as_deref() == Some("self"))
-                    .map(|r| r.amount)
-                    .sum();
-                let amount_to_others: u64 = refund_rows
-                    .iter()
-                    .filter(|r| r.pool.as_deref() == Some("others"))
-                    .map(|r| r.amount)
-                    .sum();
-                let total_amount = amount_to_self + amount_to_others;
-
-                // Recover original_payment_id from a refund row's reverses_transaction_id.
-                let reverses_id = refund_rows
-                    .first()
-                    .and_then(|r| r.reverses_transaction_id)
-                    .ok_or_else(|| {
-                        AppError::DatabaseError("refund row missing reverses_transaction_id".into())
-                    })?;
-                let original_row = self.transaction_repo.get_transaction(reverses_id).await?;
-                let original_payment_id_resolved =
-                    original_row.correlation_id.unwrap_or(original_row.id);
-                let originals = self
-                    .transaction_repo
-                    .find_by_correlation_id(original_payment_id_resolved)
-                    .await?;
-                let original_amount: u64 = originals.iter().map(|r| r.amount).sum();
-                // `originals.len()` is 1 or 2 for payments written by make_payment
-                // (others-pool row, optional self-pool row).
-                let mut total_refunded: u64 = 0;
-                for o in &originals {
-                    total_refunded += self.transaction_repo.sum_refunds_of(o.id).await?;
-                }
-                let remaining_refundable = original_amount.saturating_sub(total_refunded);
-
-                return Ok(RefundResult {
-                    refund_id: correlation_id,
-                    original_payment_id: original_payment_id_resolved,
-                    account_id: pb_account_id,
-                    amount: total_amount,
-                    amount_to_self,
-                    amount_to_others,
-                    original_amount,
-                    remaining_refundable,
-                    status: existing.status,
-                    correlation_id,
-                    created_at: existing.created_at,
-                });
+                return self
+                    .replay_refund(existing, pb_account_id, original_payment_id, amount, key)
+                    .await;
             }
         }
 
-        // Step 2: open a PG transaction up front and load the original payment
-        // rows under `SELECT … FOR UPDATE`. The lock is held until commit (after
-        // the TB transfer below), so a concurrent refund of the same payment
-        // blocks here instead of racing the remaining-amount check.
+        // Step 2: load the PB account before taking the lock, so no query
+        // needs a second pool connection while the lock is held. Its result
+        // is checked in step 8, after the payment checks, as before.
+        let account = self.account_repo.get_account(pb_account_id).await;
+
+        // Step 3: open a PG transaction and load the original payment rows
+        // under `SELECT … FOR UPDATE`. The lock is held until commit (after the
+        // TB transfer below), so a concurrent refund of the same payment blocks
+        // here instead of racing the remaining-amount check. Every query below
+        // runs on this transaction's connection.
         let mut tx = self.transaction_repo.pool().begin().await?;
         let original_rows = self
             .transaction_repo
             .find_by_correlation_id_for_update(&mut tx, original_payment_id)
             .await?;
+
+        // Step 4: check the key again under the lock. A concurrent request for
+        // the same payment with the same key waits on the lock above until the
+        // first one commits, then finds its key here. Roll back first, so the
+        // replay's reads don't run while this connection holds the lock. A
+        // same-key request for a different payment locks other rows; if it
+        // races this one, the unique index on the key turns the later insert
+        // into `IdempotencyKeyConflict`.
+        if let Some(key) = idempotency_key {
+            if let Some(existing) = self
+                .transaction_repo
+                .find_by_idempotency_key_in_tx(&mut tx, AccountKind::Pb, pb_account_id, key)
+                .await?
+            {
+                tx.rollback().await?;
+                return self
+                    .replay_refund(existing, pb_account_id, original_payment_id, amount, key)
+                    .await;
+            }
+        }
+
+        // Step 5: the original must be a settled payment on this account.
         if original_rows.is_empty() {
             return Err(AppError::TransactionNotFound(
                 original_payment_id.to_string(),
@@ -384,7 +359,7 @@ impl PbPaymentService {
             .iter()
             .find(|r| r.pool.as_deref() == Some("others"));
 
-        // Step 3: per-pool remaining (reads run inside the locked transaction so
+        // Step 6: per-pool remaining (reads run inside the locked transaction so
         // they observe every committed refund against these original rows).
         let self_remaining = match p_self {
             Some(r) => r.amount.saturating_sub(
@@ -404,7 +379,7 @@ impl PbPaymentService {
         };
         let total_remaining = self_remaining + others_remaining;
 
-        // Step 4: amount validation.
+        // Step 7: amount validation.
         if amount == 0 || amount > total_remaining {
             if total_remaining == 0 {
                 return Err(AppError::PaymentFullyRefunded(
@@ -417,13 +392,13 @@ impl PbPaymentService {
             });
         }
 
-        // Step 5: PB account active check.
-        let account = self.account_repo.get_account(pb_account_id).await?;
+        // Step 8: PB account active check (loaded in step 2).
+        let account = account?;
         if !account.status.is_active() {
             return Err(AppError::PbAccountNotActive(pb_account_id.to_string()));
         }
 
-        // Step 2 (extended): compute row status and timeout once.
+        // Step 9: compute row status and timeout once.
         let row_status = if pending {
             TransactionStatus::Pending
         } else {
@@ -435,14 +410,14 @@ impl PbPaymentService {
             None
         };
 
-        // Step 6: allocate self-first.
+        // Step 10: allocate self-first.
         let take_self = amount.min(self_remaining);
         let take_others = amount - take_self;
 
         let original_amount: u64 = original_rows.iter().map(|r| r.amount).sum();
         let remaining_refundable = total_remaining - amount;
 
-        // Step 7: insert refund rows in the locked transaction.
+        // Step 11: insert refund rows in the locked transaction.
         let refund_correlation_id = Uuid::now_v7();
 
         // Primary leg gets row_id == refund_correlation_id (mirrors make_payment's
@@ -514,7 +489,7 @@ impl PbPaymentService {
                 .await?;
         }
 
-        // Step 8: TB transfer(s).
+        // Step 12: TB transfer(s).
         let (tb_self_id, tb_others_id): (Option<u128>, Option<u128>) =
             if take_self > 0 && take_others > 0 {
                 if pending {
@@ -574,7 +549,7 @@ impl PbPaymentService {
                 (None, None)
             };
 
-        // Step 4 (brief): persist returned TB ids when pending.
+        // Step 13: persist returned TB ids when pending.
         if pending {
             if let Some(tb_id) = tb_self_id {
                 sqlx::query(
@@ -635,7 +610,7 @@ impl PbPaymentService {
         pb_account_id: Uuid,
         refund_id: Uuid,
     ) -> Result<RefundResult, AppError> {
-        self.resolve_refund(pb_account_id, refund_id, RefundResolution::Post)
+        self.resolve_refund(pb_account_id, refund_id, HoldAction::Post)
             .await
     }
 
@@ -644,95 +619,152 @@ impl PbPaymentService {
         pb_account_id: Uuid,
         refund_id: Uuid,
     ) -> Result<RefundResult, AppError> {
-        self.resolve_refund(pb_account_id, refund_id, RefundResolution::Void)
+        self.resolve_refund(pb_account_id, refund_id, HoldAction::Void)
             .await
     }
 
+    /// Posts or voids a pending refund. Each leg is its own TigerBeetle transfer,
+    /// so each row takes the state TigerBeetle reports for its leg. Posted
+    /// refunds are `settled`, like the payments they undo.
+    ///
+    /// Known limitation: a refund split across the self and others pools has
+    /// two legs, posted or voided in separate TigerBeetle calls, so the refund
+    /// as a whole is not atomic. The legs can end in different states, e.g. a
+    /// post that straddles the timeout settles one leg and finds the other
+    /// expired (rows `settled` and `voided`, answer 409). Each row still
+    /// matches TigerBeetle; a warning is logged when the legs disagree.
     async fn resolve_refund(
         &self,
         pb_account_id: Uuid,
         refund_id: Uuid,
-        direction: RefundResolution,
+        action: HoldAction,
     ) -> Result<RefundResult, AppError> {
-        // Begin a transaction and lock the refund rows so concurrent post/void
-        // calls on the same refund serialise here.
+        // Lock the refund rows so concurrent post/void calls serialise here.
         let mut tx = self.transaction_repo.pool().begin().await?;
         let rows = self
             .transaction_repo
             .find_by_correlation_id_for_update(&mut tx, refund_id)
             .await?;
-        if rows.is_empty() {
+        if rows.is_empty() || !rows.iter().all(|r| is_refund_leg_of(r, pb_account_id)) {
             return Err(AppError::TransactionNotFound(refund_id.to_string()));
         }
-        for r in &rows {
-            if r.account_kind != crate::domain::account_kind::AccountKind::Pb
-                || r.account_id != pb_account_id
-                || r.transaction_type != TransactionType::Payment
-                || r.reverses_transaction_id.is_none()
-            {
-                return Err(AppError::TransactionNotFound(refund_id.to_string()));
-            }
-        }
 
-        // Idempotent same-direction no-op
-        if rows.iter().all(|r| r.status == direction.target()) {
-            // Commit to release the lock, then rebuild result from pool.
+        let checks: Vec<RowCheck> = rows
+            .iter()
+            .map(|r| check_row(r.status, action, TransactionStatus::Settled))
+            .collect();
+        if checks.iter().all(|c| *c == RowCheck::AlreadyDone) {
             tx.commit().await?;
-            let updated = self
+            let current = self
                 .transaction_repo
                 .find_by_correlation_id(refund_id)
                 .await?;
             return self
-                .build_refund_result_from_rows(pb_account_id, refund_id, &updated)
+                .build_refund_result_from_rows(pb_account_id, refund_id, &current)
                 .await;
         }
-        if rows.iter().any(|r| r.status != TransactionStatus::Pending) {
+        if checks.contains(&RowCheck::Conflict) {
             return Err(AppError::TransactionNotPending(refund_id.to_string()));
         }
 
-        // Per-leg TB resolution. Tolerate already-resolved errors from the TB
-        // layer in case a LINKED chain auto-resolves the tail.
-        for r in &rows {
-            if r.tb_transfer_id != 0 {
-                let res = match direction {
-                    RefundResolution::Post => {
-                        self.ledger_repo
-                            .post_pending_transfer(r.tb_transfer_id)
-                            .await
-                    }
-                    RefundResolution::Void => {
-                        self.ledger_repo
-                            .void_pending_transfer(r.tb_transfer_id)
-                            .await
-                    }
-                };
-                match res {
-                    Ok(()) => {}
-                    Err(AppError::TbPendingAlreadyResolved) => {} // tolerate; row will be UPDATEd anyway
-                    Err(e) => return Err(e),
-                }
-            }
-        }
-
-        sqlx::query(
-            r#"UPDATE transactions
-               SET status = $1, updated_at = now()
-               WHERE correlation_id = $2 AND status = 'pending'"#,
-        )
-        .bind(direction.target_sql())
-        .bind(refund_id)
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| AppError::DatabaseError(e.to_string()))?;
-
+        let outcome = self.resolve_refund_legs(&mut tx, &rows, action).await?;
         tx.commit().await?;
 
-        // Post-commit read to build the result (no lock needed).
+        if outcome.statuses.windows(2).any(|pair| pair[0] != pair[1]) {
+            tracing::warn!(
+                refund_id = %refund_id,
+                statuses = ?outcome.statuses,
+                "refund legs ended in different states"
+            );
+        }
+        if outcome.conflict {
+            return Err(AppError::TransactionNotPending(refund_id.to_string()));
+        }
         let updated = self
             .transaction_repo
             .find_by_correlation_id(refund_id)
             .await?;
         self.build_refund_result_from_rows(pb_account_id, refund_id, &updated)
+            .await
+    }
+
+    /// Asks TigerBeetle to post or void each pending leg of a refund, one call
+    /// per leg, and writes the state it reports to that leg's row in `tx`.
+    async fn resolve_refund_legs(
+        &self,
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        rows: &[TransactionRecord],
+        action: HoldAction,
+    ) -> Result<RefundLegsOutcome, AppError> {
+        // Every pending refund leg is a TigerBeetle hold. A leg without one
+        // can't be resolved safely, so refuse before asking TigerBeetle about
+        // any leg (the caller's transaction rolls back).
+        if let Some(r) = rows
+            .iter()
+            .find(|r| r.status == TransactionStatus::Pending && r.tb_transfer_id == 0)
+        {
+            return Err(AppError::DatabaseError(format!(
+                "refund leg {} has no TigerBeetle transfer",
+                r.id
+            )));
+        }
+
+        let mut conflict = false;
+        let mut statuses = Vec::with_capacity(rows.len());
+        for r in rows {
+            if r.status != TransactionStatus::Pending {
+                statuses.push(r.status);
+                continue;
+            }
+            let resolution = resolve_hold(&self.ledger_repo, r.tb_transfer_id, action).await?;
+            let update = plan_hold_update(action, resolution, TransactionStatus::Settled);
+            self.transaction_repo
+                .update_status_in_tx(tx, r.id, update.row_status)
+                .await?;
+            conflict |= update.conflict;
+            statuses.push(update.row_status);
+        }
+        Ok(RefundLegsOutcome { statuses, conflict })
+    }
+
+    /// Returns the refund an idempotency key already made, if this request
+    /// matches it. Refuses the key if it was used for anything else.
+    async fn replay_refund(
+        &self,
+        existing: TransactionRecord,
+        pb_account_id: Uuid,
+        original_payment_id: Uuid,
+        amount: u64,
+        key: &str,
+    ) -> Result<RefundResult, AppError> {
+        let reverses_id = ensure_refund_row(&existing, TransactionType::Payment, key)?;
+        let refund_id = existing.correlation_id.unwrap_or(existing.id);
+        let refund_rows = self
+            .transaction_repo
+            .find_by_correlation_id(refund_id)
+            .await?;
+        let original_row = self.transaction_repo.get_transaction(reverses_id).await?;
+        let stored_original = original_row.correlation_id.unwrap_or(original_row.id);
+        let stored_amount: u64 = refund_rows.iter().map(|r| r.amount).sum();
+
+        check_replay(
+            &ReplayFingerprint::refund(
+                TransactionType::Payment,
+                AccountKind::Pb,
+                existing.account_id,
+                stored_original,
+                stored_amount,
+            ),
+            &ReplayFingerprint::refund(
+                TransactionType::Payment,
+                AccountKind::Pb,
+                pb_account_id,
+                original_payment_id,
+                amount,
+            ),
+            key,
+        )?;
+        self.build_refund_result_from_rows(pb_account_id, refund_id, &refund_rows)
             .await
     }
 

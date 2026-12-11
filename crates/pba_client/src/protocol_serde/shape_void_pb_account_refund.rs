@@ -11,6 +11,19 @@ pub fn de_void_pb_account_refund_http_error(_response_status: u16, _response_hea
     
                             let _error_message = generic.message().map(|msg|msg.to_owned());
     Err(match error_code {
+        "UnauthorizedError" => crate::operation::void_pb_account_refund::VoidPBAccountRefundError::UnauthorizedError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::UnauthorizedErrorBuilder::default();
+                    output = crate::protocol_serde::shape_unauthorized_error::de_unauthorized_error_json_err(_response_body, output).map_err(crate::operation::void_pb_account_refund::VoidPBAccountRefundError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::unauthorized_error_correct_errors(output).build().map_err(crate::operation::void_pb_account_refund::VoidPBAccountRefundError::unhandled)?
+                }
+            ;
+            tmp
+        }),
         "AccountNotFoundError" => crate::operation::void_pb_account_refund::VoidPBAccountRefundError::AccountNotFoundError({
             #[allow(unused_mut)]
             let mut tmp =
@@ -46,6 +59,19 @@ pub fn de_void_pb_account_refund_http_error(_response_status: u16, _response_hea
                     output = crate::protocol_serde::shape_transaction_not_pending_error::de_transaction_not_pending_error_json_err(_response_body, output).map_err(crate::operation::void_pb_account_refund::VoidPBAccountRefundError::unhandled)?;
                     let output = output.meta(generic);
                     crate::serde_util::transaction_not_pending_error_correct_errors(output).build().map_err(crate::operation::void_pb_account_refund::VoidPBAccountRefundError::unhandled)?
+                }
+            ;
+            tmp
+        }),
+        "InternalServerError" => crate::operation::void_pb_account_refund::VoidPBAccountRefundError::InternalServerError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::InternalServerErrorBuilder::default();
+                    output = crate::protocol_serde::shape_internal_server_error::de_internal_server_error_json_err(_response_body, output).map_err(crate::operation::void_pb_account_refund::VoidPBAccountRefundError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::internal_server_error_correct_errors(output).build().map_err(crate::operation::void_pb_account_refund::VoidPBAccountRefundError::unhandled)?
                 }
             ;
             tmp

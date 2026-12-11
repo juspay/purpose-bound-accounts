@@ -187,6 +187,10 @@ builder
 #[non_exhaustive]
 #[derive(::std::fmt::Debug)]
 pub enum ListNormalAccountsError {
+    /// Missing or invalid credentials.
+    UnauthorizedError(crate::types::error::UnauthorizedError),
+    /// An unexpected failure in the service, its database or its ledger. Retry with the same idempotency key where the operation takes one.
+    InternalServerError(crate::types::error::InternalServerError),
     /// An unexpected error occurred (e.g., invalid JSON returned by the service or an unknown error code).
                     #[deprecated(note = "Matching `Unhandled` directly is not forwards compatible. Instead, match using a \
     variable wildcard pattern and check `.code()`:
@@ -212,13 +216,29 @@ impl ListNormalAccountsError {
     /// 
     pub fn meta(&self) -> &::aws_smithy_types::error::ErrorMetadata {
         match self {
+            Self::UnauthorizedError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
+            Self::InternalServerError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::Unhandled(e) => &e.meta,
         }
+    }
+    /// Returns `true` if the error kind is `ListNormalAccountsError::UnauthorizedError`.
+    pub fn is_unauthorized_error(&self) -> bool {
+        matches!(self, Self::UnauthorizedError(_))
+    }
+    /// Returns `true` if the error kind is `ListNormalAccountsError::InternalServerError`.
+    pub fn is_internal_server_error(&self) -> bool {
+        matches!(self, Self::InternalServerError(_))
     }
 }
 impl ::std::error::Error for ListNormalAccountsError {
     fn source(&self) -> ::std::option::Option<&(dyn ::std::error::Error + 'static)> {
         match self {
+            Self::UnauthorizedError(_inner) =>
+            ::std::option::Option::Some(_inner)
+            ,
+            Self::InternalServerError(_inner) =>
+            ::std::option::Option::Some(_inner)
+            ,
             Self::Unhandled(_inner) => {
                 ::std::option::Option::Some(&*_inner.source)
             }
@@ -228,6 +248,12 @@ impl ::std::error::Error for ListNormalAccountsError {
 impl ::std::fmt::Display for ListNormalAccountsError {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         match self {
+            Self::UnauthorizedError(_inner) =>
+            _inner.fmt(f)
+            ,
+            Self::InternalServerError(_inner) =>
+            _inner.fmt(f)
+            ,
             Self::Unhandled(_inner) => {
                 if let ::std::option::Option::Some(code) = ::aws_smithy_types::error::metadata::ProvideErrorMetadata::code(self) {
                                                         write!(f, "unhandled error ({code})")
@@ -249,6 +275,12 @@ impl ::aws_smithy_types::retry::ProvideErrorKind for ListNormalAccountsError {
 impl ::aws_smithy_types::error::metadata::ProvideErrorMetadata for ListNormalAccountsError {
     fn meta(&self) -> &::aws_smithy_types::error::ErrorMetadata {
         match self {
+            Self::UnauthorizedError(_inner) =>
+            ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
+            ,
+            Self::InternalServerError(_inner) =>
+            ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
+            ,
             Self::Unhandled(_inner) => {
                 &_inner.meta
             }
@@ -264,9 +296,9 @@ impl ::aws_smithy_runtime_api::client::result::CreateUnhandledError for ListNorm
     }
 }
 
-pub use crate::operation::list_normal_accounts::_list_normal_accounts_output::ListNormalAccountsOutput;
-
 pub use crate::operation::list_normal_accounts::_list_normal_accounts_input::ListNormalAccountsInput;
+
+pub use crate::operation::list_normal_accounts::_list_normal_accounts_output::ListNormalAccountsOutput;
 
 mod _list_normal_accounts_input;
 

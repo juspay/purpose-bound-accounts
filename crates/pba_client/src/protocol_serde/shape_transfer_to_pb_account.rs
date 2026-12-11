@@ -11,6 +11,19 @@ pub fn de_transfer_to_pb_account_http_error(_response_status: u16, _response_hea
     
                             let _error_message = generic.message().map(|msg|msg.to_owned());
     Err(match error_code {
+        "UnauthorizedError" => crate::operation::transfer_to_pb_account::TransferToPBAccountError::UnauthorizedError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::UnauthorizedErrorBuilder::default();
+                    output = crate::protocol_serde::shape_unauthorized_error::de_unauthorized_error_json_err(_response_body, output).map_err(crate::operation::transfer_to_pb_account::TransferToPBAccountError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::unauthorized_error_correct_errors(output).build().map_err(crate::operation::transfer_to_pb_account::TransferToPBAccountError::unhandled)?
+                }
+            ;
+            tmp
+        }),
         "AccountNotFoundError" => crate::operation::transfer_to_pb_account::TransferToPBAccountError::AccountNotFoundError({
             #[allow(unused_mut)]
             let mut tmp =
@@ -20,6 +33,71 @@ pub fn de_transfer_to_pb_account_http_error(_response_status: u16, _response_hea
                     output = crate::protocol_serde::shape_account_not_found_error::de_account_not_found_error_json_err(_response_body, output).map_err(crate::operation::transfer_to_pb_account::TransferToPBAccountError::unhandled)?;
                     let output = output.meta(generic);
                     crate::serde_util::account_not_found_error_correct_errors(output).build().map_err(crate::operation::transfer_to_pb_account::TransferToPBAccountError::unhandled)?
+                }
+            ;
+            tmp
+        }),
+        "IdempotencyKeyConflictError" => crate::operation::transfer_to_pb_account::TransferToPBAccountError::IdempotencyKeyConflictError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::IdempotencyKeyConflictErrorBuilder::default();
+                    output = crate::protocol_serde::shape_idempotency_key_conflict_error::de_idempotency_key_conflict_error_json_err(_response_body, output).map_err(crate::operation::transfer_to_pb_account::TransferToPBAccountError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::idempotency_key_conflict_error_correct_errors(output).build().map_err(crate::operation::transfer_to_pb_account::TransferToPBAccountError::unhandled)?
+                }
+            ;
+            tmp
+        }),
+        "AccountNotActiveError" => crate::operation::transfer_to_pb_account::TransferToPBAccountError::AccountNotActiveError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::AccountNotActiveErrorBuilder::default();
+                    output = crate::protocol_serde::shape_account_not_active_error::de_account_not_active_error_json_err(_response_body, output).map_err(crate::operation::transfer_to_pb_account::TransferToPBAccountError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::account_not_active_error_correct_errors(output).build().map_err(crate::operation::transfer_to_pb_account::TransferToPBAccountError::unhandled)?
+                }
+            ;
+            tmp
+        }),
+        "InsufficientFundsError" => crate::operation::transfer_to_pb_account::TransferToPBAccountError::InsufficientFundsError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::InsufficientFundsErrorBuilder::default();
+                    output = crate::protocol_serde::shape_insufficient_funds_error::de_insufficient_funds_error_json_err(_response_body, output).map_err(crate::operation::transfer_to_pb_account::TransferToPBAccountError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::insufficient_funds_error_correct_errors(output).build().map_err(crate::operation::transfer_to_pb_account::TransferToPBAccountError::unhandled)?
+                }
+            ;
+            tmp
+        }),
+        "ValidationError" => crate::operation::transfer_to_pb_account::TransferToPBAccountError::ValidationError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::ValidationErrorBuilder::default();
+                    output = crate::protocol_serde::shape_validation_error::de_validation_error_json_err(_response_body, output).map_err(crate::operation::transfer_to_pb_account::TransferToPBAccountError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::validation_error_correct_errors(output).build().map_err(crate::operation::transfer_to_pb_account::TransferToPBAccountError::unhandled)?
+                }
+            ;
+            tmp
+        }),
+        "InternalServerError" => crate::operation::transfer_to_pb_account::TransferToPBAccountError::InternalServerError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::InternalServerErrorBuilder::default();
+                    output = crate::protocol_serde::shape_internal_server_error::de_internal_server_error_json_err(_response_body, output).map_err(crate::operation::transfer_to_pb_account::TransferToPBAccountError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::internal_server_error_correct_errors(output).build().map_err(crate::operation::transfer_to_pb_account::TransferToPBAccountError::unhandled)?
                 }
             ;
             tmp

@@ -187,6 +187,8 @@ builder
 #[non_exhaustive]
 #[derive(::std::fmt::Debug)]
 pub enum ListPurposeTypesError {
+    /// An unexpected failure in the service, its database or its ledger. Retry with the same idempotency key where the operation takes one.
+    InternalServerError(crate::types::error::InternalServerError),
     /// An unexpected error occurred (e.g., invalid JSON returned by the service or an unknown error code).
                     #[deprecated(note = "Matching `Unhandled` directly is not forwards compatible. Instead, match using a \
     variable wildcard pattern and check `.code()`:
@@ -212,13 +214,21 @@ impl ListPurposeTypesError {
     /// 
     pub fn meta(&self) -> &::aws_smithy_types::error::ErrorMetadata {
         match self {
+            Self::InternalServerError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::Unhandled(e) => &e.meta,
         }
+    }
+    /// Returns `true` if the error kind is `ListPurposeTypesError::InternalServerError`.
+    pub fn is_internal_server_error(&self) -> bool {
+        matches!(self, Self::InternalServerError(_))
     }
 }
 impl ::std::error::Error for ListPurposeTypesError {
     fn source(&self) -> ::std::option::Option<&(dyn ::std::error::Error + 'static)> {
         match self {
+            Self::InternalServerError(_inner) =>
+            ::std::option::Option::Some(_inner)
+            ,
             Self::Unhandled(_inner) => {
                 ::std::option::Option::Some(&*_inner.source)
             }
@@ -228,6 +238,9 @@ impl ::std::error::Error for ListPurposeTypesError {
 impl ::std::fmt::Display for ListPurposeTypesError {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         match self {
+            Self::InternalServerError(_inner) =>
+            _inner.fmt(f)
+            ,
             Self::Unhandled(_inner) => {
                 if let ::std::option::Option::Some(code) = ::aws_smithy_types::error::metadata::ProvideErrorMetadata::code(self) {
                                                         write!(f, "unhandled error ({code})")
@@ -249,6 +262,9 @@ impl ::aws_smithy_types::retry::ProvideErrorKind for ListPurposeTypesError {
 impl ::aws_smithy_types::error::metadata::ProvideErrorMetadata for ListPurposeTypesError {
     fn meta(&self) -> &::aws_smithy_types::error::ErrorMetadata {
         match self {
+            Self::InternalServerError(_inner) =>
+            ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
+            ,
             Self::Unhandled(_inner) => {
                 &_inner.meta
             }
@@ -264,9 +280,9 @@ impl ::aws_smithy_runtime_api::client::result::CreateUnhandledError for ListPurp
     }
 }
 
-pub use crate::operation::list_purpose_types::_list_purpose_types_output::ListPurposeTypesOutput;
-
 pub use crate::operation::list_purpose_types::_list_purpose_types_input::ListPurposeTypesInput;
+
+pub use crate::operation::list_purpose_types::_list_purpose_types_output::ListPurposeTypesOutput;
 
 mod _list_purpose_types_input;
 
