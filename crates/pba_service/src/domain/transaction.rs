@@ -123,6 +123,13 @@ pub struct TransactionRecord {
 }
 
 impl TransactionRecord {
+    /// A deposit: money into the account from outside PBA. Other rows (transfer
+    /// legs, payments, refunds) can't be posted or voided as deposits.
+    pub fn is_deposit(&self) -> bool {
+        self.transaction_type == TransactionType::Deposit
+            && self.direction == TransactionDirection::Inbound
+    }
+
     pub fn amount_display(&self) -> String {
         format!("{}.{:02}", self.amount / 100, self.amount % 100)
     }

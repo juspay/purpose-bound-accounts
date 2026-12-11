@@ -1,0 +1,40 @@
+Feature: Expired holds
+  TigerBeetle voids a hold when its timeout passes. Posting it afterwards is
+  refused with TransactionNotPending; voiding it returns the voided hold. The
+  answer is the same whether the timeout poller or the request records the
+  expiry first.
+
+  Scenario: Posting an expired PB deposit is refused and voiding it succeeds
+    Given a "health" account exists for holder "hx-s01-ada" with origin IFSC "HDFC0093001" and account number "9093001001"
+    When I create a pending deposit of 2000 from IFSC "HDFC0093001" account "9093001001" with timeout 1 second
+    And I wait 3 seconds for the timeout poller
+    And I attempt to post the pending deposit
+    Then the operation fails with "TransactionNotPending"
+    And the self contribution should be 0
+    And the pending self should be 0
+    When I attempt to void the pending deposit
+    Then the response is successful
+    And the self contribution should be 0
+
+  Scenario: Posting an expired normal-account deposit is refused and voiding it succeeds
+    Given a normal account exists for holder "hx-s02-ben"
+    When I create a pending deposit of 3000 paisa to the normal account with timeout 1
+    And I wait 3 seconds for the timeout poller
+    And I attempt to post the normal account deposit
+    Then the operation fails with "TransactionNotPending"
+    And the normal account balance is 0
+    When I attempt to void the normal account deposit
+    Then the response is successful
+    And the normal account balance is 0
+
+  Scenario: A transfer cannot be posted through the deposit endpoint
+    Given a normal account exists for holder "hx-s05-eli"
+    And the normal account has balance 5000
+    And a "health" account exists for holder "hx-s05-eli" with origin IFSC "HDFC0093005" and account number "9093005001"
+    When I create a pending transfer of 1500 paisa from the normal account to the PB account with timeout 120
+    And I attempt to post the transfer through the normal deposit endpoint
+    Then the operation fails with "TransactionNotFound"
+    When I void the pending transfer
+    Then the transfer status field is "voided"
+    And the normal account balance is 5000
+    And the PB account others-pool balance is 0

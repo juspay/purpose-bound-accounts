@@ -1,6 +1,7 @@
 pub mod account_steps;
 pub mod common_steps;
 pub mod deposit_steps;
+pub mod hold_steps;
 pub mod normal_account_steps;
 pub mod payment_steps;
 pub mod purpose_steps;

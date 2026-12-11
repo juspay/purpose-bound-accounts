@@ -9,6 +9,7 @@ use crate::error::AppError;
 use crate::repository::ledger_repo::{LedgerRepo, TRUST_FUNDING_SOURCE_TB_ID};
 use crate::repository::normal_account_repo::NormalAccountRepo;
 use crate::repository::transaction_repo::TransactionRepo;
+use crate::service::hold::{resolve_single_row_hold, HoldAction};
 
 const NORMAL_DEPOSIT_TRANSFER_CODE: u16 = 110;
 const PENDING_NORMAL_DEPOSIT_TRANSFER_CODE: u16 = 111;
@@ -168,22 +169,36 @@ impl NormalDepositService {
         account_id: Uuid,
         deposit_id: Uuid,
     ) -> Result<TransactionRecord, AppError> {
-        let txn = self
-            .transaction_repo
-            .get_by_id(deposit_id, account_id)
-            .await?;
-        if txn.status != TransactionStatus::Pending {
-            return Err(AppError::TransactionNotPending(deposit_id.to_string()));
-        }
-        self.ledger_repo
-            .post_pending_transfer(txn.tb_transfer_id)
-            .await?;
-        self.transaction_repo
-            .update_status(deposit_id, TransactionStatus::Posted)
-            .await
+        let txn = self.find_deposit(account_id, deposit_id).await?;
+        resolve_single_row_hold(
+            &self.ledger_repo,
+            &self.transaction_repo,
+            txn,
+            HoldAction::Post,
+            TransactionStatus::Posted,
+        )
+        .await
     }
 
     pub async fn void_deposit(
+        &self,
+        account_id: Uuid,
+        deposit_id: Uuid,
+    ) -> Result<TransactionRecord, AppError> {
+        let txn = self.find_deposit(account_id, deposit_id).await?;
+        resolve_single_row_hold(
+            &self.ledger_repo,
+            &self.transaction_repo,
+            txn,
+            HoldAction::Void,
+            TransactionStatus::Posted,
+        )
+        .await
+    }
+
+    /// The deposit `deposit_id` on this account. Any other row is reported as
+    /// not found, so a transfer leg can't be posted through the deposit route.
+    async fn find_deposit(
         &self,
         account_id: Uuid,
         deposit_id: Uuid,
@@ -192,14 +207,9 @@ impl NormalDepositService {
             .transaction_repo
             .get_by_id(deposit_id, account_id)
             .await?;
-        if txn.status != TransactionStatus::Pending {
-            return Err(AppError::TransactionNotPending(deposit_id.to_string()));
+        if !txn.is_deposit() {
+            return Err(AppError::TransactionNotFound(deposit_id.to_string()));
         }
-        self.ledger_repo
-            .void_pending_transfer(txn.tb_transfer_id)
-            .await?;
-        self.transaction_repo
-            .update_status(deposit_id, TransactionStatus::Voided)
-            .await
+        Ok(txn)
     }
 }
