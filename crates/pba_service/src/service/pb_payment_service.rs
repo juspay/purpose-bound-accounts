@@ -708,7 +708,8 @@ impl PbPaymentService {
                 };
                 match res {
                     Ok(()) => {}
-                    Err(AppError::TbPendingAlreadyResolved) => {} // tolerate; row will be UPDATEd anyway
+                    // Replaced by the hold helper in the next commits.
+                    Err(AppError::TbPendingAlreadyPosted | AppError::TbPendingAlreadyVoided) => {}
                     Err(e) => return Err(e),
                 }
             }
