@@ -51,3 +51,19 @@ Feature: Expired holds
     And the PB account others-pool balance is 0
     When I void the pending transfer
     Then the transfer status field is "voided"
+
+  Scenario: Posting an expired refund is refused and voiding it succeeds
+    Given a normal account exists for holder "hx-s04-dan"
+    And the normal account has balance 30000
+    And a "health" account exists for holder "hx-s04-dan" with origin IFSC "HDFC0093004" and account number "9093004001"
+    When I transfer 30000 paisa from the normal account to the PB account
+    And I pay 30000 to merchant "HOSP40" with MCC "8062" described as "expired-refund"
+    And I initiate a pending refund of 10000 paisa from the last payment with timeout 1 second
+    And I wait 3 seconds for the timeout poller
+    And I post the pending refund
+    Then the refund fails with "TransactionNotPending"
+    And the refund of the last payment has status "voided"
+    When I void the pending refund
+    Then the refund is successful
+    And the refund status is "voided"
+    And the remaining refundable amount is 30000
