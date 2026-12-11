@@ -299,6 +299,23 @@ impl TransactionRepo {
         Ok(row.into_domain())
     }
 
+    /// The solo deposit `deposit_id` on `account_id`. Any other row, including
+    /// the PB-side leg of a transfer, is reported as `TransactionNotFound`: a
+    /// transfer leg shares its TigerBeetle transfer with the other leg, so
+    /// posting or voiding it through a deposit route would move the money and
+    /// update only one of the two rows.
+    pub async fn get_deposit(
+        &self,
+        deposit_id: Uuid,
+        account_id: Uuid,
+    ) -> Result<TransactionRecord, AppError> {
+        let txn = self.get_by_id(deposit_id, account_id).await?;
+        if !txn.is_deposit() {
+            return Err(AppError::TransactionNotFound(deposit_id.to_string()));
+        }
+        Ok(txn)
+    }
+
     pub async fn get_transaction(&self, id: Uuid) -> Result<TransactionRecord, AppError> {
         let row = sqlx::query_as::<_, TransactionRow>(
             r#"

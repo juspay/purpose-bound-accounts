@@ -113,3 +113,33 @@ async fn attempt_post_transfer_as_deposit(world: &mut PbaWorld) {
         .await;
     world.last_error = result.err().map(|e| crate::pba_error(&e));
 }
+
+#[when("I attempt to post the transfer's PB-side leg through the PB deposit endpoint")]
+async fn attempt_post_transfer_pb_leg_as_deposit(world: &mut PbaWorld) {
+    let pb_account_id = world.account_id.clone().expect("No PB account ID");
+    let correlation_id = world
+        .last_transfer_correlation_id
+        .clone()
+        .expect("No transfer correlation_id recorded");
+    let pb_txns = world
+        .client
+        .list_pb_account_transactions()
+        .account_id(&pb_account_id)
+        .send()
+        .await
+        .expect("Failed to list PB account transactions");
+    let pb_leg_id = pb_txns
+        .transactions()
+        .iter()
+        .find(|t| t.correlation_id() == Some(correlation_id.as_str()))
+        .map(|t| t.id().to_string())
+        .expect("No PB-side leg with the transfer's correlation_id");
+    let result = world
+        .client
+        .post_pb_account_deposit()
+        .account_id(&pb_account_id)
+        .deposit_id(&pb_leg_id)
+        .send()
+        .await;
+    world.last_error = result.err().map(|e| crate::pba_error(&e));
+}
