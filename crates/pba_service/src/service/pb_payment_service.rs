@@ -9,30 +9,12 @@ use crate::error::AppError;
 use crate::repository::ledger_repo::{LedgerRepo, MERCHANT_SETTLEMENT_TB_ID};
 use crate::repository::pb_account_repo::PbAccountRepo;
 use crate::repository::transaction_repo::TransactionRepo;
+use crate::service::hold::{
+    check_row, plan_hold_update, resolve_hold, HoldAction, HoldResolution, RowCheck,
+};
 
 const PAYMENT_TRANSFER_CODE: u16 = 200;
 const MAX_SPLIT_RETRIES: u32 = 3;
-
-enum RefundResolution {
-    Post,
-    Void,
-}
-
-impl RefundResolution {
-    fn target(&self) -> TransactionStatus {
-        match self {
-            Self::Post => TransactionStatus::Settled,
-            Self::Void => TransactionStatus::Voided,
-        }
-    }
-
-    fn target_sql(&self) -> &'static str {
-        match self {
-            Self::Post => "settled",
-            Self::Void => "voided",
-        }
-    }
-}
 
 pub struct PbPaymentService {
     pub account_repo: Arc<PbAccountRepo>,
@@ -635,7 +617,7 @@ impl PbPaymentService {
         pb_account_id: Uuid,
         refund_id: Uuid,
     ) -> Result<RefundResult, AppError> {
-        self.resolve_refund(pb_account_id, refund_id, RefundResolution::Post)
+        self.resolve_refund(pb_account_id, refund_id, HoldAction::Post)
             .await
     }
 
@@ -644,18 +626,20 @@ impl PbPaymentService {
         pb_account_id: Uuid,
         refund_id: Uuid,
     ) -> Result<RefundResult, AppError> {
-        self.resolve_refund(pb_account_id, refund_id, RefundResolution::Void)
+        self.resolve_refund(pb_account_id, refund_id, HoldAction::Void)
             .await
     }
 
+    /// Posts or voids a pending refund. Each leg is its own TigerBeetle transfer,
+    /// so each row takes the state TigerBeetle reports for its leg. Posted
+    /// refunds are `settled`, like the payments they undo.
     async fn resolve_refund(
         &self,
         pb_account_id: Uuid,
         refund_id: Uuid,
-        direction: RefundResolution,
+        action: HoldAction,
     ) -> Result<RefundResult, AppError> {
-        // Begin a transaction and lock the refund rows so concurrent post/void
-        // calls on the same refund serialise here.
+        // Lock the refund rows so concurrent post/void calls serialise here.
         let mut tx = self.transaction_repo.pool().begin().await?;
         let rows = self
             .transaction_repo
@@ -674,61 +658,45 @@ impl PbPaymentService {
             }
         }
 
-        // Idempotent same-direction no-op
-        if rows.iter().all(|r| r.status == direction.target()) {
-            // Commit to release the lock, then rebuild result from pool.
+        let checks: Vec<RowCheck> = rows
+            .iter()
+            .map(|r| check_row(r.status, action, TransactionStatus::Settled))
+            .collect();
+        if checks.iter().all(|c| *c == RowCheck::AlreadyDone) {
             tx.commit().await?;
-            let updated = self
+            let current = self
                 .transaction_repo
                 .find_by_correlation_id(refund_id)
                 .await?;
             return self
-                .build_refund_result_from_rows(pb_account_id, refund_id, &updated)
+                .build_refund_result_from_rows(pb_account_id, refund_id, &current)
                 .await;
         }
-        if rows.iter().any(|r| r.status != TransactionStatus::Pending) {
+        if checks.contains(&RowCheck::Conflict) {
             return Err(AppError::TransactionNotPending(refund_id.to_string()));
         }
 
-        // Per-leg TB resolution. Tolerate already-resolved errors from the TB
-        // layer in case a LINKED chain auto-resolves the tail.
-        for r in &rows {
-            if r.tb_transfer_id != 0 {
-                let res = match direction {
-                    RefundResolution::Post => {
-                        self.ledger_repo
-                            .post_pending_transfer(r.tb_transfer_id)
-                            .await
-                    }
-                    RefundResolution::Void => {
-                        self.ledger_repo
-                            .void_pending_transfer(r.tb_transfer_id)
-                            .await
-                    }
-                };
-                match res {
-                    Ok(()) => {}
-                    // Replaced by the hold helper in the next commits.
-                    Err(AppError::TbPendingAlreadyPosted | AppError::TbPendingAlreadyVoided) => {}
-                    Err(e) => return Err(e),
-                }
-            }
+        let mut conflict = false;
+        for r in rows
+            .iter()
+            .filter(|r| r.status == TransactionStatus::Pending)
+        {
+            let resolution = if r.tb_transfer_id == 0 {
+                HoldResolution::Applied
+            } else {
+                resolve_hold(&self.ledger_repo, r.tb_transfer_id, action).await?
+            };
+            let update = plan_hold_update(action, resolution, TransactionStatus::Settled);
+            self.transaction_repo
+                .update_status_in_tx(&mut tx, r.id, update.row_status)
+                .await?;
+            conflict |= update.conflict;
         }
-
-        sqlx::query(
-            r#"UPDATE transactions
-               SET status = $1, updated_at = now()
-               WHERE correlation_id = $2 AND status = 'pending'"#,
-        )
-        .bind(direction.target_sql())
-        .bind(refund_id)
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| AppError::DatabaseError(e.to_string()))?;
-
         tx.commit().await?;
 
-        // Post-commit read to build the result (no lock needed).
+        if conflict {
+            return Err(AppError::TransactionNotPending(refund_id.to_string()));
+        }
         let updated = self
             .transaction_repo
             .find_by_correlation_id(refund_id)

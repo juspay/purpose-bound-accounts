@@ -199,6 +199,22 @@ impl TransactionRepo {
         Ok(())
     }
 
+    /// Sets one row's status inside `tx`. Callers pass the state TigerBeetle
+    /// reported, so there is no status guard.
+    pub async fn update_status_in_tx(
+        &self,
+        tx: &mut PgTransaction<'_, Postgres>,
+        id: Uuid,
+        new_status: TransactionStatus,
+    ) -> Result<(), AppError> {
+        sqlx::query(r#"UPDATE transactions SET status = $2, updated_at = now() WHERE id = $1"#)
+            .bind(id)
+            .bind(new_status.as_str())
+            .execute(tx.as_mut())
+            .await?;
+        Ok(())
+    }
+
     /// Sets the status of every row sharing `correlation_id` (both legs of a
     /// transfer). Callers pass the state TigerBeetle reported, so there is no
     /// status guard: it also corrects a row the poller voided too early.
