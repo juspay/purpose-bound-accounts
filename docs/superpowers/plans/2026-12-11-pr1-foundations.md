@@ -288,6 +288,17 @@ git commit -m "feat(api): name the Smithy error shape in the x-amzn-errortype he
 - Modify: `crates/pba_service/src/error.rs` (test)
 - Regenerate: `crates/pba_client/`, `crates/pba_service/src/api/openapi.json`
 
+> **Changed during review: shared error lists use mixins.** `InternalServerError` is declared once, on the service. The common error groups are operation mixins in `model/common.smithy`:
+> - `AuthenticatedOperation`
+> - `AccountOperation`
+> - `MoneyMovementOperation`
+> - `HoldOperation`
+> - `LegacyDepositErrors`
+>
+> Each operation lists only its own errors on top of its mixin. The generated OpenAPI is byte-identical to the flat lists, and the SDK only reorders each operation's error variants. Two rules:
+> - **Order.** OpenAPI keeps the last error listed for each status, so `LegacyDepositErrors` comes before `HoldOperation`.
+> - **Comments.** Mixins carry `//` comments, not `///`, because a doc comment on a mixin is inherited by every operation that has none of its own.
+
 - [ ] **Step 1: Write the failing test**
 
 Add inside `mod smithy_error_type_tests` in `crates/pba_service/src/error.rs`:
@@ -2757,7 +2768,7 @@ Push with `git push -u origin pba-stack/1-foundations` and open the PR against `
 
 - **Status checks on post and void.** PR 2.
 - **Idempotency checks on deposits, payments, normal → PB transfers and withdrawals (D7).** Payments and transfers keep today's replay. Withdrawals get the check in PR 5.
-- **Concurrent reversals with the same key.** These still hit a unique index (500). PR 3 adds the row lock on the original transfer and moves the replay under it, the same way Task 10 does for refunds.
+- **Concurrent reversals with the same key.** The loser of the race hits the unique index and gets `409 IdempotencyKeyConflict` instead of the first result (it was a 500 before review). PR 3 adds the row lock on the original transfer and moves the replay under it, the same way Task 10 does for refunds.
 - **The poller still voids from the clock rather than asking TigerBeetle.** Both of its paths now only touch rows still `pending` (fixed during review), so it never overwrites a posted row.
 
 ## Found during research, not fixed here
