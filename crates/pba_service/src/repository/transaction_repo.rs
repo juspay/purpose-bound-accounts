@@ -233,6 +233,22 @@ impl TransactionRepo {
         Ok(())
     }
 
+    /// Voids one row only if it is still `pending`; returns whether a row
+    /// changed. The timeout poller writes from its own clock, not from
+    /// TigerBeetle, so it must only touch rows no request has resolved yet.
+    pub async fn void_if_pending(&self, id: Uuid) -> Result<bool, AppError> {
+        let result = sqlx::query(
+            r#"UPDATE transactions SET status = $2, updated_at = now()
+               WHERE id = $1 AND status = $3"#,
+        )
+        .bind(id)
+        .bind(TransactionStatus::Voided.as_str())
+        .bind(TransactionStatus::Pending.as_str())
+        .execute(&self.pool)
+        .await?;
+        Ok(result.rows_affected() > 0)
+    }
+
     pub async fn update_status(
         &self,
         id: Uuid,

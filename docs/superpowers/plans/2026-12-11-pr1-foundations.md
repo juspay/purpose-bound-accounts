@@ -2755,7 +2755,7 @@ Push with `git push -u origin pba-stack/1-foundations` and open the PR against `
 - **Status checks on post and void.** PR 2.
 - **Idempotency checks on deposits, payments, normal → PB transfers and withdrawals (D7).** Payments and transfers keep today's replay. Withdrawals get the check in PR 5.
 - **Concurrent reversals with the same key.** These still hit a unique index (500). PR 3 adds the row lock on the original transfer and moves the replay under it, the same way Task 10 does for refunds.
-- **The poller still writes `voided` from the clock rather than from TigerBeetle.** Its correlation update keeps `AND status = 'pending'`, so it never overwrites a posted row. Its solo-row path uses `update_status`, which has no guard; leaving that as it is.
+- **The poller still voids from the clock rather than asking TigerBeetle.** Both of its paths now only touch rows still `pending` (fixed during review), so it never overwrites a posted row.
 
 ## Found during research, not fixed here
 

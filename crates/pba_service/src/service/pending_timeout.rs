@@ -1,7 +1,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::domain::transaction::TransactionStatus;
 use crate::repository::transaction_repo::TransactionRepo;
 
 pub async fn run_pending_timeout_poller(
@@ -57,18 +56,21 @@ pub async fn run_pending_timeout_poller(
                             }
                         }
                     } else {
-                        // Solo deposit — use the existing per-row update.
-                        match transaction_repo
-                            .update_status(txn.id, TransactionStatus::Voided)
-                            .await
-                        {
-                            Ok(_) => {
+                        // Solo deposit: void only if the row is still pending.
+                        match transaction_repo.void_if_pending(txn.id).await {
+                            Ok(true) => {
                                 tracing::warn!(
                                     transaction_id = %txn.id,
                                     account_id = %txn.account_id,
                                     gateway_ref = txn.gateway_ref.as_deref().unwrap_or("none"),
                                     amount = txn.amount,
                                     "Pending solo transaction timed out and voided"
+                                );
+                            }
+                            Ok(false) => {
+                                tracing::debug!(
+                                    transaction_id = %txn.id,
+                                    "Timed-out transaction was resolved before the poller reached it"
                                 );
                             }
                             Err(e) => {
