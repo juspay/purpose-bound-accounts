@@ -6,7 +6,7 @@ namespace com.ppi.pba
 /// based on whether the source matches the account's origin bank.
 /// Set `pending` to true for two-phase deposits (pending → post/void).
 @http(method: "POST", uri: "/pb-accounts/{account_id}/deposits", code: 201)
-operation DepositToPBAccount {
+operation DepositToPBAccount with [MoneyMovementOperation] {
     input := {
         @required
         @httpLabel
@@ -55,18 +55,14 @@ operation DepositToPBAccount {
         timeout_seconds: Integer
     }
     errors: [
-        AccountNotFoundError
-        AccountNotActiveError
         FundingTypeRequiredError
         TrustDepositRequiresTransferError
-        UnauthorizedError
-        InternalServerError
     ]
 }
 
 @deprecated(message: "Use DepositToPBAccount.", since: "2026-05-08")
 @http(method: "POST", uri: "/accounts/{account_id}/deposits", code: 201)
-operation Deposit {
+operation Deposit with [MoneyMovementOperation] {
     input := {
         @required
         @httpLabel
@@ -115,18 +111,14 @@ operation Deposit {
         timeout_seconds: Integer
     }
     errors: [
-        AccountNotFoundError
-        AccountNotActiveError
         FundingTypeRequiredError
         TrustDepositRequiresTransferError
-        UnauthorizedError
-        InternalServerError
     ]
 }
 
 /// Confirm a pending deposit (post the held funds).
 @http(method: "POST", uri: "/pb-accounts/{account_id}/deposits/{deposit_id}/post")
-operation PostPBAccountDeposit {
+operation PostPBAccountDeposit with [LegacyDepositErrors, HoldOperation] {
     input := {
         @required
         @httpLabel
@@ -158,20 +150,11 @@ operation PostPBAccountDeposit {
 
         timeout_seconds: Integer
     }
-    errors: [
-        AccountNotFoundError
-        DepositNotFoundError
-        DepositNotPendingError
-        TransactionNotFoundError
-        TransactionNotPendingError
-        UnauthorizedError
-        InternalServerError
-    ]
 }
 
 @deprecated(message: "Use PostPBAccountDeposit.", since: "2026-05-08")
 @http(method: "POST", uri: "/accounts/{account_id}/deposits/{deposit_id}/post")
-operation PostDeposit {
+operation PostDeposit with [LegacyDepositErrors, HoldOperation] {
     input := {
         @required
         @httpLabel
@@ -203,20 +186,11 @@ operation PostDeposit {
 
         timeout_seconds: Integer
     }
-    errors: [
-        AccountNotFoundError
-        DepositNotFoundError
-        DepositNotPendingError
-        TransactionNotFoundError
-        TransactionNotPendingError
-        UnauthorizedError
-        InternalServerError
-    ]
 }
 
 /// Cancel a pending deposit (void the held funds).
 @http(method: "POST", uri: "/pb-accounts/{account_id}/deposits/{deposit_id}/void")
-operation VoidPBAccountDeposit {
+operation VoidPBAccountDeposit with [LegacyDepositErrors, HoldOperation] {
     input := {
         @required
         @httpLabel
@@ -250,20 +224,11 @@ operation VoidPBAccountDeposit {
 
         timeout_seconds: Integer
     }
-    errors: [
-        AccountNotFoundError
-        DepositNotFoundError
-        DepositNotPendingError
-        TransactionNotFoundError
-        TransactionNotPendingError
-        UnauthorizedError
-        InternalServerError
-    ]
 }
 
 @deprecated(message: "Use VoidPBAccountDeposit.", since: "2026-05-08")
 @http(method: "POST", uri: "/accounts/{account_id}/deposits/{deposit_id}/void")
-operation VoidDeposit {
+operation VoidDeposit with [LegacyDepositErrors, HoldOperation] {
     input := {
         @required
         @httpLabel
@@ -297,15 +262,6 @@ operation VoidDeposit {
 
         timeout_seconds: Integer
     }
-    errors: [
-        AccountNotFoundError
-        DepositNotFoundError
-        DepositNotPendingError
-        TransactionNotFoundError
-        TransactionNotPendingError
-        UnauthorizedError
-        InternalServerError
-    ]
 }
 
 /// Not returned by the server: deposit post and void return TransactionNotFoundError / TransactionNotPendingError.

@@ -7,7 +7,7 @@ namespace com.ppi.pba
 /// Destination side records a Deposit (inbound, pool='others', funding_type='trust').
 /// Both legs share a correlation_id.
 @http(method: "POST", uri: "/normal-accounts/{account_id}/transfers", code: 201)
-operation TransferToPBAccount {
+operation TransferToPBAccount with [MoneyMovementOperation] {
     input := {
         @required
         @httpLabel
@@ -31,18 +31,14 @@ operation TransferToPBAccount {
     }
     output := with [TransferResponseMixin] {}
     errors: [
-        AccountNotFoundError
-        AccountNotActiveError
         InsufficientFundsError
         ValidationError
-        UnauthorizedError
-        InternalServerError
     ]
 }
 
 /// Post a pending transfer — both legs flip to 'posted' atomically via correlation_id.
 @http(method: "POST", uri: "/normal-accounts/{account_id}/transfers/{transfer_id}/post")
-operation PostNormalAccountTransfer {
+operation PostNormalAccountTransfer with [HoldOperation] {
     input := {
         @required
         @httpLabel
@@ -53,18 +49,11 @@ operation PostNormalAccountTransfer {
         transfer_id: String
     }
     output := with [TransferResponseMixin] {}
-    errors: [
-        AccountNotFoundError
-        TransactionNotFoundError
-        TransactionNotPendingError
-        UnauthorizedError
-        InternalServerError
-    ]
 }
 
 /// Void a pending transfer — both legs flip to 'voided'.
 @http(method: "POST", uri: "/normal-accounts/{account_id}/transfers/{transfer_id}/void")
-operation VoidNormalAccountTransfer {
+operation VoidNormalAccountTransfer with [HoldOperation] {
     input := {
         @required
         @httpLabel
@@ -75,13 +64,6 @@ operation VoidNormalAccountTransfer {
         transfer_id: String
     }
     output := with [TransferResponseMixin] {}
-    errors: [
-        AccountNotFoundError
-        TransactionNotFoundError
-        TransactionNotPendingError
-        UnauthorizedError
-        InternalServerError
-    ]
 }
 
 /// Reverse a posted normal→PB transfer.
@@ -101,7 +83,7 @@ operation VoidNormalAccountTransfer {
     uri: "/normal-accounts/{account_id}/transfers/{transfer_id}/reverse",
     code: 201
 )
-operation ReverseNormalAccountTransfer {
+operation ReverseNormalAccountTransfer with [MoneyMovementOperation] {
     input := {
         @required
         @httpLabel
@@ -126,17 +108,12 @@ operation ReverseNormalAccountTransfer {
     }
     output := with [ReversalResponseMixin] {}
     errors: [
-        AccountNotFoundError
-        AccountNotActiveError
         TransactionNotFoundError
         TransferNotReversibleError
         TransferAlreadyReversedError
         ReversalAmountInvalidError
-        IdempotencyKeyConflictError
         InsufficientFundsError
         ValidationError
-        UnauthorizedError
-        InternalServerError
     ]
 }
 

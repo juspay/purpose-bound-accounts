@@ -6,6 +6,9 @@ use aws.protocols#restJson1
 @restJson1
 service PurposeBoundAccountService {
     version: "2026-04-14"
+    errors: [
+        InternalServerError
+    ]
     operations: [
         // Canonical PB account operations
         CreatePBAccount

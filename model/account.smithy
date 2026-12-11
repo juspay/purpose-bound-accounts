@@ -3,7 +3,7 @@ namespace com.ppi.pba
 
 /// Create a new purpose-bound account.
 @http(method: "POST", uri: "/pb-accounts", code: 201)
-operation CreatePBAccount {
+operation CreatePBAccount with [AuthenticatedOperation] {
     input := {
         @required
         holder_id: String
@@ -19,14 +19,12 @@ operation CreatePBAccount {
     errors: [
         PurposeTypeNotFoundError
         ValidationError
-        UnauthorizedError
-        InternalServerError
     ]
 }
 
 @deprecated(message: "Use CreatePBAccount.", since: "2026-05-08")
 @http(method: "POST", uri: "/accounts", code: 201)
-operation CreateAccount {
+operation CreateAccount with [AuthenticatedOperation] {
     input := {
         @required
         holder_id: String
@@ -42,49 +40,37 @@ operation CreateAccount {
     errors: [
         PurposeTypeNotFoundError
         ValidationError
-        UnauthorizedError
-        InternalServerError
     ]
 }
 
 /// Get account metadata.
 @readonly
 @http(method: "GET", uri: "/pb-accounts/{account_id}")
-operation GetPBAccount {
+operation GetPBAccount with [AccountOperation] {
     input := {
         @required
         @httpLabel
         account_id: String
     }
     output := with [AccountMixin] {}
-    errors: [
-        AccountNotFoundError
-        UnauthorizedError
-        InternalServerError
-    ]
 }
 
 @deprecated(message: "Use GetPBAccount.", since: "2026-05-08")
 @readonly
 @http(method: "GET", uri: "/accounts/{account_id}")
-operation GetAccount {
+operation GetAccount with [AccountOperation] {
     input := {
         @required
         @httpLabel
         account_id: String
     }
     output := with [AccountMixin] {}
-    errors: [
-        AccountNotFoundError
-        UnauthorizedError
-        InternalServerError
-    ]
 }
 
 /// Get pool balances for an account.
 @readonly
 @http(method: "GET", uri: "/pb-accounts/{account_id}/balance")
-operation GetPBAccountBalance {
+operation GetPBAccountBalance with [AccountOperation] {
     input := {
         @required
         @httpLabel
@@ -109,17 +95,12 @@ operation GetPBAccountBalance {
         @required
         pending_others: Money
     }
-    errors: [
-        AccountNotFoundError
-        UnauthorizedError
-        InternalServerError
-    ]
 }
 
 @deprecated(message: "Use GetPBAccountBalance.", since: "2026-05-08")
 @readonly
 @http(method: "GET", uri: "/accounts/{account_id}/balance")
-operation GetBalance {
+operation GetBalance with [AccountOperation] {
     input := {
         @required
         @httpLabel
@@ -144,16 +125,11 @@ operation GetBalance {
         @required
         pending_others: Money
     }
-    errors: [
-        AccountNotFoundError
-        UnauthorizedError
-        InternalServerError
-    ]
 }
 
 /// Update account status (freeze, close, reactivate).
 @http(method: "PATCH", uri: "/pb-accounts/{account_id}/status")
-operation UpdatePBAccountStatus {
+operation UpdatePBAccountStatus with [AccountOperation] {
     input := {
         @required
         @httpLabel
@@ -163,16 +139,11 @@ operation UpdatePBAccountStatus {
         status: Status
     }
     output := with [AccountMixin] {}
-    errors: [
-        AccountNotFoundError
-        UnauthorizedError
-        InternalServerError
-    ]
 }
 
 @deprecated(message: "Use UpdatePBAccountStatus.", since: "2026-05-08")
 @http(method: "PATCH", uri: "/accounts/{account_id}/status")
-operation UpdateAccountStatus {
+operation UpdateAccountStatus with [AccountOperation] {
     input := {
         @required
         @httpLabel
@@ -182,11 +153,6 @@ operation UpdateAccountStatus {
         status: Status
     }
     output := with [AccountMixin] {}
-    errors: [
-        AccountNotFoundError
-        UnauthorizedError
-        InternalServerError
-    ]
 }
 
 /// Shared account fields.
