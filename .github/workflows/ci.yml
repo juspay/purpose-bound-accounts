@@ -7,6 +7,9 @@ on:
     branches: [main]
   merge_group:
 
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
   RUST_LOG: pba_service=debug,tower_http=info
@@ -19,6 +22,9 @@ env:
   DB_MIGRATION_MODE: run
   # Auth is disabled in CI; Keycloak will be added when auth-specific E2E tests are introduced
   AUTH_ENABLED: "false"
+  # Zig for tigerbeetle-unofficial-sys: setup-toolchain links it here, the same
+  # path the Dockerfile uses.
+  ZIG_PATH: /opt/zig/zig
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -29,15 +35,19 @@ jobs:
     name: Conventional Commit Check
     runs-on: ubuntu-latest
     steps:
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: stable
-
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: cocogitto
-          checksum: true
+      # cocogitto has no install-action manifest; fetch and verify the release binary.
+      - name: Install cocogitto
+        shell: bash
+        env:
+          COG_VERSION: 7.0.0
+          COG_SHA256: e03938ff2c4c86d71c00c0f3284dbbe95c5ca76fe34a51f33e945c23010d59bb
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o cog.tar.gz "https://github.com/cocogitto/cocogitto/releases/download/${COG_VERSION}/cocogitto-${COG_VERSION}-x86_64-unknown-linux-musl.tar.gz"
+          echo "${COG_SHA256}  cog.tar.gz" | sha256sum -c -
+          tar -xzf cog.tar.gz
+          sudo install -m 0755 x86_64-unknown-linux-musl/cog /usr/local/bin/cog
+          cog --version
 
       - name: Verify PR title follows conventional commit standards
         if: ${{ github.event_name == 'pull_request' }}
@@ -57,8 +67,10 @@ jobs:
     name: Build & Lint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-toolchain
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup-toolchain
       - run: just fmt-check
       - run: just lint
       - run: just build
@@ -82,8 +94,10 @@ jobs:
           --health-timeout=5s
           --health-retries=5
     steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-toolchain
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup-toolchain
         with:
           with-tigerbeetle: "true"
       - run: just build
@@ -111,8 +125,10 @@ jobs:
           --health-timeout=5s
           --health-retries=5
     steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-toolchain
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup-toolchain
         with:
           with-tigerbeetle: "true"
           with-chromium: "true"

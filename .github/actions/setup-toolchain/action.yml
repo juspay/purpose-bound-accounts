@@ -1,6 +1,10 @@
 name: Setup Toolchain
 description: Install Rust, Zig, just, and configure cargo cache
 
+# Actions are pinned to commit SHAs: see .github/pinned_actions.md.
+# Tools are installed into fixed paths, so this action never writes to
+# GITHUB_ENV or GITHUB_PATH.
+
 inputs:
   with-tigerbeetle:
     description: Install TigerBeetle
@@ -14,45 +18,65 @@ inputs:
 runs:
   using: composite
   steps:
+    # rustup reads the channel and components from rust-toolchain.toml.
     - name: Install Rust (from rust-toolchain.toml)
-      uses: dtolnay/rust-toolchain@stable
+      shell: bash
+      run: rustup toolchain install
 
     - name: Install just
-      uses: extractions/setup-just@v2
+      uses: extractions/setup-just@dd310ad5a97d8e7b41793f8ef055398d51ad4de6 # v2.0.0
+      with:
+        just-version: 1.59.0
 
     - name: Cache Rust builds
-      uses: Swatinem/rust-cache@v2
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
     - name: Install Zig 0.14
-      uses: mlugg/setup-zig@v2
+      uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
       with:
         version: 0.14.1
 
-    - name: Set ZIG_PATH
+    # tigerbeetle-unofficial-sys builds with the Zig at ZIG_PATH. ci.yml sets it
+    # to /opt/zig/zig, the path the Dockerfile uses, so link the install there.
+    - name: Link Zig to /opt/zig
       shell: bash
-      run: echo "ZIG_PATH=$(which zig)" >> $GITHUB_ENV
+      run: |
+        sudo ln -sfn "$(dirname "$(readlink -f "$(command -v zig)")")" /opt/zig
+        /opt/zig/zig version
 
     - name: Install process-compose
       if: inputs.with-tigerbeetle == 'true'
       shell: bash
+      env:
+        PC_VERSION: v1.103.0
+        PC_SHA256: 79f79f4efcb26b7abb29d5ce7aa2b9807afa1333b1ef1c5dee607b12fbc0ba89
       run: |
-        PC_VERSION=v1.103.0
-        mkdir -p "$HOME/.local/bin"
-        curl -sL "https://github.com/F1bonacc1/process-compose/releases/download/${PC_VERSION}/process-compose_linux_amd64.tar.gz" | tar xz -C "$HOME/.local/bin" process-compose
-        echo "$HOME/.local/bin" >> $GITHUB_PATH
+        cd "$RUNNER_TEMP"
+        curl -fsSL -o process-compose.tar.gz "https://github.com/F1bonacc1/process-compose/releases/download/${PC_VERSION}/process-compose_linux_amd64.tar.gz"
+        echo "${PC_SHA256}  process-compose.tar.gz" | sha256sum -c -
+        tar -xzf process-compose.tar.gz process-compose
+        sudo install -m 0755 process-compose /usr/local/bin/process-compose
+        rm process-compose process-compose.tar.gz
+        process-compose version
 
     - name: Install TigerBeetle
       if: inputs.with-tigerbeetle == 'true'
       shell: bash
+      env:
+        # Keep in step with tigerbeetle-unofficial-sys (+0.16.78) in Cargo.lock.
+        TB_VERSION: 0.16.78
+        TB_SHA256: d32d7ce6aefd76559eff93efc17e74585243581059d47d988155458e4aaa2beb
       run: |
-        TB_VERSION=0.16.78
-        curl -sLO "https://github.com/tigerbeetle/tigerbeetle/releases/download/${TB_VERSION}/tigerbeetle-x86_64-linux.zip"
-        unzip -q tigerbeetle-x86_64-linux.zip -d "$HOME/.tigerbeetle"
-        rm tigerbeetle-x86_64-linux.zip
-        echo "$HOME/.tigerbeetle" >> $GITHUB_PATH
+        cd "$RUNNER_TEMP"
+        curl -fsSL -o tigerbeetle.zip "https://github.com/tigerbeetle/tigerbeetle/releases/download/${TB_VERSION}/tigerbeetle-x86_64-linux.zip"
+        echo "${TB_SHA256}  tigerbeetle.zip" | sha256sum -c -
+        unzip -q tigerbeetle.zip tigerbeetle
+        sudo install -m 0755 tigerbeetle /usr/local/bin/tigerbeetle
+        rm tigerbeetle tigerbeetle.zip
+        tigerbeetle version
 
     - name: Install Chromium
       if: inputs.with-chromium == 'true'
-      uses: browser-actions/setup-chrome@v1
+      uses: browser-actions/setup-chrome@c785b87e244131f27c9f19c1a33e2ead956ab7ce # v1.7.3
       with:
         chrome-version: stable
