@@ -17,6 +17,12 @@
 //! and a row in the other final state answers 409 (`check_row`). Because the
 //! timeout poller marks rows `voided` on its own, both paths give the same
 //! answer for an expired hold.
+//!
+//! `check_row` trusts a final PG status, so PG and TigerBeetle agree afterwards
+//! for every row the helpers send to TigerBeetle. The poller only voids rows
+//! that are still pending, so it can't overwrite a resolved one. Known gap: if
+//! TigerBeetle accepts a post and the PG write fails, and nobody retries before
+//! the timeout, the poller marks the row voided while TigerBeetle has it posted.
 
 use crate::domain::transaction::{TransactionRecord, TransactionStatus};
 use crate::error::AppError;
@@ -58,6 +64,8 @@ pub enum RowCheck {
     Conflict,
 }
 
+/// Compares a row's current status with the requested action, before
+/// TigerBeetle is asked. A final status is trusted as is.
 pub fn check_row(
     current: TransactionStatus,
     action: HoldAction,
@@ -110,6 +118,8 @@ pub struct HoldUpdate {
     pub conflict: bool,
 }
 
+/// Maps TigerBeetle's answer to the row status to write and whether the caller
+/// gets a 409.
 pub fn plan_hold_update(
     action: HoldAction,
     resolution: HoldResolution,
@@ -143,7 +153,16 @@ pub async fn resolve_hold(
     };
     match result {
         Ok(()) => Ok(HoldResolution::Applied),
-        Err(err) => resolution_from_error(action, err),
+        Err(err) => {
+            let resolution = resolution_from_error(action, err)?;
+            tracing::warn!(
+                tb_transfer_id = %tb_transfer_id,
+                action = ?action,
+                resolution = ?resolution,
+                "hold was already resolved in TigerBeetle"
+            );
+            Ok(resolution)
+        }
     }
 }
 
@@ -296,6 +315,10 @@ mod tests {
             resolution_from_error(HoldAction::Post, AppError::TigerBeetleError("down".into()))
                 .unwrap_err();
         assert!(matches!(err, AppError::TigerBeetleError(_)));
+        let err =
+            resolution_from_error(HoldAction::Void, AppError::TigerBeetleError("down".into()))
+                .unwrap_err();
+        assert!(matches!(err, AppError::TigerBeetleError(_)));
     }
 
     // ── check_row ──
@@ -340,6 +363,11 @@ mod tests {
         );
         assert_eq!(
             check_row(Settled, HoldAction::Void, Settled),
+            RowCheck::Conflict
+        );
+        // A refund row recorded as `posted` is not the requested `settled`.
+        assert_eq!(
+            check_row(Posted, HoldAction::Post, Settled),
             RowCheck::Conflict
         );
     }
