@@ -37,6 +37,58 @@ pub fn de_deposit_http_error(_response_status: u16, _response_headers: &::aws_sm
             ;
             tmp
         }),
+        "FundingTypeRequiredError" => crate::operation::deposit::DepositError::FundingTypeRequiredError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::FundingTypeRequiredErrorBuilder::default();
+                    output = crate::protocol_serde::shape_funding_type_required_error::de_funding_type_required_error_json_err(_response_body, output).map_err(crate::operation::deposit::DepositError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::funding_type_required_error_correct_errors(output).build().map_err(crate::operation::deposit::DepositError::unhandled)?
+                }
+            ;
+            tmp
+        }),
+        "TrustDepositRequiresTransferError" => crate::operation::deposit::DepositError::TrustDepositRequiresTransferError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::TrustDepositRequiresTransferErrorBuilder::default();
+                    output = crate::protocol_serde::shape_trust_deposit_requires_transfer_error::de_trust_deposit_requires_transfer_error_json_err(_response_body, output).map_err(crate::operation::deposit::DepositError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::trust_deposit_requires_transfer_error_correct_errors(output).build().map_err(crate::operation::deposit::DepositError::unhandled)?
+                }
+            ;
+            tmp
+        }),
+        "UnauthorizedError" => crate::operation::deposit::DepositError::UnauthorizedError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::UnauthorizedErrorBuilder::default();
+                    output = crate::protocol_serde::shape_unauthorized_error::de_unauthorized_error_json_err(_response_body, output).map_err(crate::operation::deposit::DepositError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::unauthorized_error_correct_errors(output).build().map_err(crate::operation::deposit::DepositError::unhandled)?
+                }
+            ;
+            tmp
+        }),
+        "InternalServerError" => crate::operation::deposit::DepositError::InternalServerError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::InternalServerErrorBuilder::default();
+                    output = crate::protocol_serde::shape_internal_server_error::de_internal_server_error_json_err(_response_body, output).map_err(crate::operation::deposit::DepositError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::internal_server_error_correct_errors(output).build().map_err(crate::operation::deposit::DepositError::unhandled)?
+                }
+            ;
+            tmp
+        }),
         _ => crate::operation::deposit::DepositError::generic(generic)
     })
 }

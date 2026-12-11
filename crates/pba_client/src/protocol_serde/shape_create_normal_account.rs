@@ -4,7 +4,54 @@ pub fn de_create_normal_account_http_error(_response_status: u16, _response_head
     #[allow(unused_mut)]
     let mut generic_builder = crate::protocol_serde::parse_http_error_metadata(_response_status, _response_headers, _response_body).map_err(crate::operation::create_normal_account::CreateNormalAccountError::unhandled)?;
     let generic = generic_builder.build();
-    Err(crate::operation::create_normal_account::CreateNormalAccountError::generic(generic))
+    let error_code = match generic.code() {
+                                Some(code) => code,
+                                None => return Err(crate::operation::create_normal_account::CreateNormalAccountError::unhandled(generic))
+                            };
+    
+                            let _error_message = generic.message().map(|msg|msg.to_owned());
+    Err(match error_code {
+        "ValidationError" => crate::operation::create_normal_account::CreateNormalAccountError::ValidationError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::ValidationErrorBuilder::default();
+                    output = crate::protocol_serde::shape_validation_error::de_validation_error_json_err(_response_body, output).map_err(crate::operation::create_normal_account::CreateNormalAccountError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::validation_error_correct_errors(output).build().map_err(crate::operation::create_normal_account::CreateNormalAccountError::unhandled)?
+                }
+            ;
+            tmp
+        }),
+        "UnauthorizedError" => crate::operation::create_normal_account::CreateNormalAccountError::UnauthorizedError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::UnauthorizedErrorBuilder::default();
+                    output = crate::protocol_serde::shape_unauthorized_error::de_unauthorized_error_json_err(_response_body, output).map_err(crate::operation::create_normal_account::CreateNormalAccountError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::unauthorized_error_correct_errors(output).build().map_err(crate::operation::create_normal_account::CreateNormalAccountError::unhandled)?
+                }
+            ;
+            tmp
+        }),
+        "InternalServerError" => crate::operation::create_normal_account::CreateNormalAccountError::InternalServerError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::InternalServerErrorBuilder::default();
+                    output = crate::protocol_serde::shape_internal_server_error::de_internal_server_error_json_err(_response_body, output).map_err(crate::operation::create_normal_account::CreateNormalAccountError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::internal_server_error_correct_errors(output).build().map_err(crate::operation::create_normal_account::CreateNormalAccountError::unhandled)?
+                }
+            ;
+            tmp
+        }),
+        _ => crate::operation::create_normal_account::CreateNormalAccountError::generic(generic)
+    })
 }
 
 #[allow(clippy::unnecessary_wraps)]

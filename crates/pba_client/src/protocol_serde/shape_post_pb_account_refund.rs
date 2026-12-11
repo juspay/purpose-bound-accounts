@@ -50,6 +50,32 @@ pub fn de_post_pb_account_refund_http_error(_response_status: u16, _response_hea
             ;
             tmp
         }),
+        "UnauthorizedError" => crate::operation::post_pb_account_refund::PostPBAccountRefundError::UnauthorizedError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::UnauthorizedErrorBuilder::default();
+                    output = crate::protocol_serde::shape_unauthorized_error::de_unauthorized_error_json_err(_response_body, output).map_err(crate::operation::post_pb_account_refund::PostPBAccountRefundError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::unauthorized_error_correct_errors(output).build().map_err(crate::operation::post_pb_account_refund::PostPBAccountRefundError::unhandled)?
+                }
+            ;
+            tmp
+        }),
+        "InternalServerError" => crate::operation::post_pb_account_refund::PostPBAccountRefundError::InternalServerError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::InternalServerErrorBuilder::default();
+                    output = crate::protocol_serde::shape_internal_server_error::de_internal_server_error_json_err(_response_body, output).map_err(crate::operation::post_pb_account_refund::PostPBAccountRefundError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::internal_server_error_correct_errors(output).build().map_err(crate::operation::post_pb_account_refund::PostPBAccountRefundError::unhandled)?
+                }
+            ;
+            tmp
+        }),
         _ => crate::operation::post_pb_account_refund::PostPBAccountRefundError::generic(generic)
     })
 }
