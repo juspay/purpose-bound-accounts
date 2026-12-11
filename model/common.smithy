@@ -108,3 +108,46 @@ structure InternalServerError {
     @required
     message: String
 }
+
+// An operation behind API-key auth.
+@mixin
+operation AuthenticatedOperation {
+    errors: [
+        UnauthorizedError
+    ]
+}
+
+// An operation on one account, addressed by id.
+@mixin
+operation AccountOperation with [AuthenticatedOperation] {
+    errors: [
+        AccountNotFoundError
+    ]
+}
+
+// Moves money into, out of or between accounts. Takes an idempotency key.
+@mixin
+operation MoneyMovementOperation with [AccountOperation] {
+    errors: [
+        AccountNotActiveError
+    ]
+}
+
+// Posts or voids a hold (a pending TigerBeetle transfer).
+@mixin
+operation HoldOperation with [AccountOperation] {
+    errors: [
+        TransactionNotFoundError
+        TransactionNotPendingError
+    ]
+}
+
+// Deposit-specific shapes that older SDK code matches on. The server returns
+// the Transaction* errors instead; listed first so OpenAPI keeps those.
+@mixin
+operation LegacyDepositErrors {
+    errors: [
+        DepositNotFoundError
+        DepositNotPendingError
+    ]
+}
