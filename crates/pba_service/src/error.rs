@@ -1,4 +1,4 @@
-use axum::http::StatusCode;
+use axum::http::{HeaderName, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
 
@@ -210,8 +210,8 @@ impl IntoResponse for AppError {
 
         let mut response = (status, axum::Json(body)).into_response();
         response.headers_mut().insert(
-            axum::http::HeaderName::from_static("x-amzn-errortype"),
-            axum::http::HeaderValue::from_static(shape),
+            HeaderName::from_static("x-amzn-errortype"),
+            HeaderValue::from_static(shape),
         );
         response
     }
@@ -429,15 +429,47 @@ mod smithy_error_type_tests {
         ]
     }
 
+    /// The `@httpError` status of a model shape that is also an `@error`.
+    /// Looks at the trait lines directly above the `structure` line.
+    fn shape_http_status(shape: &str) -> Option<u16> {
+        let header = format!("structure {shape} {{");
+        for file in MODEL_FILES {
+            let lines: Vec<&str> = file.lines().collect();
+            let Some(at) = lines.iter().position(|l| l.trim_end() == header) else {
+                continue;
+            };
+            let traits: Vec<&str> = lines[..at]
+                .iter()
+                .rev()
+                .take_while(|l| l.trim_start().starts_with('@'))
+                .copied()
+                .collect();
+            if !traits.iter().any(|l| l.trim_start().starts_with("@error(")) {
+                return None;
+            }
+            return traits.iter().find_map(|l| {
+                l.trim()
+                    .strip_prefix("@httpError(")?
+                    .strip_suffix(')')?
+                    .parse()
+                    .ok()
+            });
+        }
+        None
+    }
+
     #[test]
-    fn every_error_maps_to_a_shape_defined_in_the_model() {
+    fn every_error_maps_to_a_model_shape_with_the_same_status() {
         for err in one_of_each() {
             let shape = err.smithy_error_type();
-            let needle = format!("structure {shape} {{");
-            let defined = MODEL_FILES.iter().any(|file| file.contains(&needle));
-            assert!(
-                defined,
-                "{err:?} maps to {shape}, which model/*.smithy does not define"
+            let label = format!("{err:?}");
+            let server = err.into_response().status().as_u16();
+            let model = shape_http_status(shape).unwrap_or_else(|| {
+                panic!("{label} maps to {shape}, which model/*.smithy does not define as an @error with @httpError")
+            });
+            assert_eq!(
+                model, server,
+                "{label} maps to {shape}: model says {model}, server returns {server}"
             );
         }
     }
