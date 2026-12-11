@@ -11,6 +11,19 @@ pub fn de_create_pb_account_http_error(_response_status: u16, _response_headers:
     
                             let _error_message = generic.message().map(|msg|msg.to_owned());
     Err(match error_code {
+        "UnauthorizedError" => crate::operation::create_pb_account::CreatePBAccountError::UnauthorizedError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::UnauthorizedErrorBuilder::default();
+                    output = crate::protocol_serde::shape_unauthorized_error::de_unauthorized_error_json_err(_response_body, output).map_err(crate::operation::create_pb_account::CreatePBAccountError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::unauthorized_error_correct_errors(output).build().map_err(crate::operation::create_pb_account::CreatePBAccountError::unhandled)?
+                }
+            ;
+            tmp
+        }),
         "PurposeTypeNotFoundError" => crate::operation::create_pb_account::CreatePBAccountError::PurposeTypeNotFoundError({
             #[allow(unused_mut)]
             let mut tmp =
@@ -33,19 +46,6 @@ pub fn de_create_pb_account_http_error(_response_status: u16, _response_headers:
                     output = crate::protocol_serde::shape_validation_error::de_validation_error_json_err(_response_body, output).map_err(crate::operation::create_pb_account::CreatePBAccountError::unhandled)?;
                     let output = output.meta(generic);
                     crate::serde_util::validation_error_correct_errors(output).build().map_err(crate::operation::create_pb_account::CreatePBAccountError::unhandled)?
-                }
-            ;
-            tmp
-        }),
-        "UnauthorizedError" => crate::operation::create_pb_account::CreatePBAccountError::UnauthorizedError({
-            #[allow(unused_mut)]
-            let mut tmp =
-                 {
-                    #[allow(unused_mut)]
-                    let mut output = crate::types::error::builders::UnauthorizedErrorBuilder::default();
-                    output = crate::protocol_serde::shape_unauthorized_error::de_unauthorized_error_json_err(_response_body, output).map_err(crate::operation::create_pb_account::CreatePBAccountError::unhandled)?;
-                    let output = output.meta(generic);
-                    crate::serde_util::unauthorized_error_correct_errors(output).build().map_err(crate::operation::create_pb_account::CreatePBAccountError::unhandled)?
                 }
             ;
             tmp

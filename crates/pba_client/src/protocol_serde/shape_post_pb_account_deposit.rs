@@ -11,19 +11,6 @@ pub fn de_post_pb_account_deposit_http_error(_response_status: u16, _response_he
     
                             let _error_message = generic.message().map(|msg|msg.to_owned());
     Err(match error_code {
-        "AccountNotFoundError" => crate::operation::post_pb_account_deposit::PostPBAccountDepositError::AccountNotFoundError({
-            #[allow(unused_mut)]
-            let mut tmp =
-                 {
-                    #[allow(unused_mut)]
-                    let mut output = crate::types::error::builders::AccountNotFoundErrorBuilder::default();
-                    output = crate::protocol_serde::shape_account_not_found_error::de_account_not_found_error_json_err(_response_body, output).map_err(crate::operation::post_pb_account_deposit::PostPBAccountDepositError::unhandled)?;
-                    let output = output.meta(generic);
-                    crate::serde_util::account_not_found_error_correct_errors(output).build().map_err(crate::operation::post_pb_account_deposit::PostPBAccountDepositError::unhandled)?
-                }
-            ;
-            tmp
-        }),
         "DepositNotFoundError" => crate::operation::post_pb_account_deposit::PostPBAccountDepositError::DepositNotFoundError({
             #[allow(unused_mut)]
             let mut tmp =
@@ -50,6 +37,32 @@ pub fn de_post_pb_account_deposit_http_error(_response_status: u16, _response_he
             ;
             tmp
         }),
+        "UnauthorizedError" => crate::operation::post_pb_account_deposit::PostPBAccountDepositError::UnauthorizedError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::UnauthorizedErrorBuilder::default();
+                    output = crate::protocol_serde::shape_unauthorized_error::de_unauthorized_error_json_err(_response_body, output).map_err(crate::operation::post_pb_account_deposit::PostPBAccountDepositError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::unauthorized_error_correct_errors(output).build().map_err(crate::operation::post_pb_account_deposit::PostPBAccountDepositError::unhandled)?
+                }
+            ;
+            tmp
+        }),
+        "AccountNotFoundError" => crate::operation::post_pb_account_deposit::PostPBAccountDepositError::AccountNotFoundError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::AccountNotFoundErrorBuilder::default();
+                    output = crate::protocol_serde::shape_account_not_found_error::de_account_not_found_error_json_err(_response_body, output).map_err(crate::operation::post_pb_account_deposit::PostPBAccountDepositError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::account_not_found_error_correct_errors(output).build().map_err(crate::operation::post_pb_account_deposit::PostPBAccountDepositError::unhandled)?
+                }
+            ;
+            tmp
+        }),
         "TransactionNotFoundError" => crate::operation::post_pb_account_deposit::PostPBAccountDepositError::TransactionNotFoundError({
             #[allow(unused_mut)]
             let mut tmp =
@@ -72,19 +85,6 @@ pub fn de_post_pb_account_deposit_http_error(_response_status: u16, _response_he
                     output = crate::protocol_serde::shape_transaction_not_pending_error::de_transaction_not_pending_error_json_err(_response_body, output).map_err(crate::operation::post_pb_account_deposit::PostPBAccountDepositError::unhandled)?;
                     let output = output.meta(generic);
                     crate::serde_util::transaction_not_pending_error_correct_errors(output).build().map_err(crate::operation::post_pb_account_deposit::PostPBAccountDepositError::unhandled)?
-                }
-            ;
-            tmp
-        }),
-        "UnauthorizedError" => crate::operation::post_pb_account_deposit::PostPBAccountDepositError::UnauthorizedError({
-            #[allow(unused_mut)]
-            let mut tmp =
-                 {
-                    #[allow(unused_mut)]
-                    let mut output = crate::types::error::builders::UnauthorizedErrorBuilder::default();
-                    output = crate::protocol_serde::shape_unauthorized_error::de_unauthorized_error_json_err(_response_body, output).map_err(crate::operation::post_pb_account_deposit::PostPBAccountDepositError::unhandled)?;
-                    let output = output.meta(generic);
-                    crate::serde_util::unauthorized_error_correct_errors(output).build().map_err(crate::operation::post_pb_account_deposit::PostPBAccountDepositError::unhandled)?
                 }
             ;
             tmp

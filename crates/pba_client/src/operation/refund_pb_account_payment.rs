@@ -203,8 +203,12 @@ builder
 #[non_exhaustive]
 #[derive(::std::fmt::Debug)]
 pub enum RefundPBAccountPaymentError {
+    /// Missing or invalid credentials.
+    UnauthorizedError(crate::types::error::UnauthorizedError),
     #[allow(missing_docs)] // documentation missing in model
     AccountNotFoundError(crate::types::error::AccountNotFoundError),
+    /// The idempotency key was already used for a different request; the message names what differs. Also returned when a concurrent request with the same key commits first: retrying with the same key returns that request's result if the two requests match. Use a new key for a new request.
+    IdempotencyKeyConflictError(crate::types::error::IdempotencyKeyConflictError),
     #[allow(missing_docs)] // documentation missing in model
     AccountNotActiveError(crate::types::error::AccountNotActiveError),
     #[allow(missing_docs)] // documentation missing in model
@@ -215,10 +219,6 @@ pub enum RefundPBAccountPaymentError {
     RefundAmountInvalidError(crate::types::error::RefundAmountInvalidError),
     #[allow(missing_docs)] // documentation missing in model
     PaymentFullyRefundedError(crate::types::error::PaymentFullyRefundedError),
-    /// The idempotency key was already used for a different request. The message names what differs. Use a new key for a new request.
-    IdempotencyKeyConflictError(crate::types::error::IdempotencyKeyConflictError),
-    /// Missing or invalid credentials.
-    UnauthorizedError(crate::types::error::UnauthorizedError),
     /// An unexpected failure in the service, its database or its ledger. Retry with the same idempotency key where the operation takes one.
     InternalServerError(crate::types::error::InternalServerError),
     /// An unexpected error occurred (e.g., invalid JSON returned by the service or an unknown error code).
@@ -246,21 +246,29 @@ impl RefundPBAccountPaymentError {
     /// 
     pub fn meta(&self) -> &::aws_smithy_types::error::ErrorMetadata {
         match self {
+            Self::UnauthorizedError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::AccountNotFoundError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
+            Self::IdempotencyKeyConflictError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::AccountNotActiveError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::TransactionNotFoundError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::RefundNotRefundableError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::RefundAmountInvalidError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::PaymentFullyRefundedError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
-            Self::IdempotencyKeyConflictError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
-            Self::UnauthorizedError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::InternalServerError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::Unhandled(e) => &e.meta,
         }
     }
+    /// Returns `true` if the error kind is `RefundPBAccountPaymentError::UnauthorizedError`.
+    pub fn is_unauthorized_error(&self) -> bool {
+        matches!(self, Self::UnauthorizedError(_))
+    }
     /// Returns `true` if the error kind is `RefundPBAccountPaymentError::AccountNotFoundError`.
     pub fn is_account_not_found_error(&self) -> bool {
         matches!(self, Self::AccountNotFoundError(_))
+    }
+    /// Returns `true` if the error kind is `RefundPBAccountPaymentError::IdempotencyKeyConflictError`.
+    pub fn is_idempotency_key_conflict_error(&self) -> bool {
+        matches!(self, Self::IdempotencyKeyConflictError(_))
     }
     /// Returns `true` if the error kind is `RefundPBAccountPaymentError::AccountNotActiveError`.
     pub fn is_account_not_active_error(&self) -> bool {
@@ -282,14 +290,6 @@ impl RefundPBAccountPaymentError {
     pub fn is_payment_fully_refunded_error(&self) -> bool {
         matches!(self, Self::PaymentFullyRefundedError(_))
     }
-    /// Returns `true` if the error kind is `RefundPBAccountPaymentError::IdempotencyKeyConflictError`.
-    pub fn is_idempotency_key_conflict_error(&self) -> bool {
-        matches!(self, Self::IdempotencyKeyConflictError(_))
-    }
-    /// Returns `true` if the error kind is `RefundPBAccountPaymentError::UnauthorizedError`.
-    pub fn is_unauthorized_error(&self) -> bool {
-        matches!(self, Self::UnauthorizedError(_))
-    }
     /// Returns `true` if the error kind is `RefundPBAccountPaymentError::InternalServerError`.
     pub fn is_internal_server_error(&self) -> bool {
         matches!(self, Self::InternalServerError(_))
@@ -298,7 +298,13 @@ impl RefundPBAccountPaymentError {
 impl ::std::error::Error for RefundPBAccountPaymentError {
     fn source(&self) -> ::std::option::Option<&(dyn ::std::error::Error + 'static)> {
         match self {
+            Self::UnauthorizedError(_inner) =>
+            ::std::option::Option::Some(_inner)
+            ,
             Self::AccountNotFoundError(_inner) =>
+            ::std::option::Option::Some(_inner)
+            ,
+            Self::IdempotencyKeyConflictError(_inner) =>
             ::std::option::Option::Some(_inner)
             ,
             Self::AccountNotActiveError(_inner) =>
@@ -314,12 +320,6 @@ impl ::std::error::Error for RefundPBAccountPaymentError {
             ::std::option::Option::Some(_inner)
             ,
             Self::PaymentFullyRefundedError(_inner) =>
-            ::std::option::Option::Some(_inner)
-            ,
-            Self::IdempotencyKeyConflictError(_inner) =>
-            ::std::option::Option::Some(_inner)
-            ,
-            Self::UnauthorizedError(_inner) =>
             ::std::option::Option::Some(_inner)
             ,
             Self::InternalServerError(_inner) =>
@@ -334,7 +334,13 @@ impl ::std::error::Error for RefundPBAccountPaymentError {
 impl ::std::fmt::Display for RefundPBAccountPaymentError {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         match self {
+            Self::UnauthorizedError(_inner) =>
+            _inner.fmt(f)
+            ,
             Self::AccountNotFoundError(_inner) =>
+            _inner.fmt(f)
+            ,
+            Self::IdempotencyKeyConflictError(_inner) =>
             _inner.fmt(f)
             ,
             Self::AccountNotActiveError(_inner) =>
@@ -350,12 +356,6 @@ impl ::std::fmt::Display for RefundPBAccountPaymentError {
             _inner.fmt(f)
             ,
             Self::PaymentFullyRefundedError(_inner) =>
-            _inner.fmt(f)
-            ,
-            Self::IdempotencyKeyConflictError(_inner) =>
-            _inner.fmt(f)
-            ,
-            Self::UnauthorizedError(_inner) =>
             _inner.fmt(f)
             ,
             Self::InternalServerError(_inner) =>
@@ -382,7 +382,13 @@ impl ::aws_smithy_types::retry::ProvideErrorKind for RefundPBAccountPaymentError
 impl ::aws_smithy_types::error::metadata::ProvideErrorMetadata for RefundPBAccountPaymentError {
     fn meta(&self) -> &::aws_smithy_types::error::ErrorMetadata {
         match self {
+            Self::UnauthorizedError(_inner) =>
+            ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
+            ,
             Self::AccountNotFoundError(_inner) =>
+            ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
+            ,
+            Self::IdempotencyKeyConflictError(_inner) =>
             ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
             ,
             Self::AccountNotActiveError(_inner) =>
@@ -398,12 +404,6 @@ impl ::aws_smithy_types::error::metadata::ProvideErrorMetadata for RefundPBAccou
             ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
             ,
             Self::PaymentFullyRefundedError(_inner) =>
-            ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
-            ,
-            Self::IdempotencyKeyConflictError(_inner) =>
-            ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
-            ,
-            Self::UnauthorizedError(_inner) =>
             ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
             ,
             Self::InternalServerError(_inner) =>

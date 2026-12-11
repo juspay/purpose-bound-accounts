@@ -11,19 +11,6 @@ pub fn de_update_pb_account_status_http_error(_response_status: u16, _response_h
     
                             let _error_message = generic.message().map(|msg|msg.to_owned());
     Err(match error_code {
-        "AccountNotFoundError" => crate::operation::update_pb_account_status::UpdatePBAccountStatusError::AccountNotFoundError({
-            #[allow(unused_mut)]
-            let mut tmp =
-                 {
-                    #[allow(unused_mut)]
-                    let mut output = crate::types::error::builders::AccountNotFoundErrorBuilder::default();
-                    output = crate::protocol_serde::shape_account_not_found_error::de_account_not_found_error_json_err(_response_body, output).map_err(crate::operation::update_pb_account_status::UpdatePBAccountStatusError::unhandled)?;
-                    let output = output.meta(generic);
-                    crate::serde_util::account_not_found_error_correct_errors(output).build().map_err(crate::operation::update_pb_account_status::UpdatePBAccountStatusError::unhandled)?
-                }
-            ;
-            tmp
-        }),
         "UnauthorizedError" => crate::operation::update_pb_account_status::UpdatePBAccountStatusError::UnauthorizedError({
             #[allow(unused_mut)]
             let mut tmp =
@@ -33,6 +20,19 @@ pub fn de_update_pb_account_status_http_error(_response_status: u16, _response_h
                     output = crate::protocol_serde::shape_unauthorized_error::de_unauthorized_error_json_err(_response_body, output).map_err(crate::operation::update_pb_account_status::UpdatePBAccountStatusError::unhandled)?;
                     let output = output.meta(generic);
                     crate::serde_util::unauthorized_error_correct_errors(output).build().map_err(crate::operation::update_pb_account_status::UpdatePBAccountStatusError::unhandled)?
+                }
+            ;
+            tmp
+        }),
+        "AccountNotFoundError" => crate::operation::update_pb_account_status::UpdatePBAccountStatusError::AccountNotFoundError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::AccountNotFoundErrorBuilder::default();
+                    output = crate::protocol_serde::shape_account_not_found_error::de_account_not_found_error_json_err(_response_body, output).map_err(crate::operation::update_pb_account_status::UpdatePBAccountStatusError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::account_not_found_error_correct_errors(output).build().map_err(crate::operation::update_pb_account_status::UpdatePBAccountStatusError::unhandled)?
                 }
             ;
             tmp

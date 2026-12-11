@@ -11,6 +11,19 @@ pub fn de_refund_pb_account_payment_http_error(_response_status: u16, _response_
     
                             let _error_message = generic.message().map(|msg|msg.to_owned());
     Err(match error_code {
+        "UnauthorizedError" => crate::operation::refund_pb_account_payment::RefundPBAccountPaymentError::UnauthorizedError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::UnauthorizedErrorBuilder::default();
+                    output = crate::protocol_serde::shape_unauthorized_error::de_unauthorized_error_json_err(_response_body, output).map_err(crate::operation::refund_pb_account_payment::RefundPBAccountPaymentError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::unauthorized_error_correct_errors(output).build().map_err(crate::operation::refund_pb_account_payment::RefundPBAccountPaymentError::unhandled)?
+                }
+            ;
+            tmp
+        }),
         "AccountNotFoundError" => crate::operation::refund_pb_account_payment::RefundPBAccountPaymentError::AccountNotFoundError({
             #[allow(unused_mut)]
             let mut tmp =
@@ -20,6 +33,19 @@ pub fn de_refund_pb_account_payment_http_error(_response_status: u16, _response_
                     output = crate::protocol_serde::shape_account_not_found_error::de_account_not_found_error_json_err(_response_body, output).map_err(crate::operation::refund_pb_account_payment::RefundPBAccountPaymentError::unhandled)?;
                     let output = output.meta(generic);
                     crate::serde_util::account_not_found_error_correct_errors(output).build().map_err(crate::operation::refund_pb_account_payment::RefundPBAccountPaymentError::unhandled)?
+                }
+            ;
+            tmp
+        }),
+        "IdempotencyKeyConflictError" => crate::operation::refund_pb_account_payment::RefundPBAccountPaymentError::IdempotencyKeyConflictError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::IdempotencyKeyConflictErrorBuilder::default();
+                    output = crate::protocol_serde::shape_idempotency_key_conflict_error::de_idempotency_key_conflict_error_json_err(_response_body, output).map_err(crate::operation::refund_pb_account_payment::RefundPBAccountPaymentError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::idempotency_key_conflict_error_correct_errors(output).build().map_err(crate::operation::refund_pb_account_payment::RefundPBAccountPaymentError::unhandled)?
                 }
             ;
             tmp
@@ -85,32 +111,6 @@ pub fn de_refund_pb_account_payment_http_error(_response_status: u16, _response_
                     output = crate::protocol_serde::shape_payment_fully_refunded_error::de_payment_fully_refunded_error_json_err(_response_body, output).map_err(crate::operation::refund_pb_account_payment::RefundPBAccountPaymentError::unhandled)?;
                     let output = output.meta(generic);
                     crate::serde_util::payment_fully_refunded_error_correct_errors(output).build().map_err(crate::operation::refund_pb_account_payment::RefundPBAccountPaymentError::unhandled)?
-                }
-            ;
-            tmp
-        }),
-        "IdempotencyKeyConflictError" => crate::operation::refund_pb_account_payment::RefundPBAccountPaymentError::IdempotencyKeyConflictError({
-            #[allow(unused_mut)]
-            let mut tmp =
-                 {
-                    #[allow(unused_mut)]
-                    let mut output = crate::types::error::builders::IdempotencyKeyConflictErrorBuilder::default();
-                    output = crate::protocol_serde::shape_idempotency_key_conflict_error::de_idempotency_key_conflict_error_json_err(_response_body, output).map_err(crate::operation::refund_pb_account_payment::RefundPBAccountPaymentError::unhandled)?;
-                    let output = output.meta(generic);
-                    crate::serde_util::idempotency_key_conflict_error_correct_errors(output).build().map_err(crate::operation::refund_pb_account_payment::RefundPBAccountPaymentError::unhandled)?
-                }
-            ;
-            tmp
-        }),
-        "UnauthorizedError" => crate::operation::refund_pb_account_payment::RefundPBAccountPaymentError::UnauthorizedError({
-            #[allow(unused_mut)]
-            let mut tmp =
-                 {
-                    #[allow(unused_mut)]
-                    let mut output = crate::types::error::builders::UnauthorizedErrorBuilder::default();
-                    output = crate::protocol_serde::shape_unauthorized_error::de_unauthorized_error_json_err(_response_body, output).map_err(crate::operation::refund_pb_account_payment::RefundPBAccountPaymentError::unhandled)?;
-                    let output = output.meta(generic);
-                    crate::serde_util::unauthorized_error_correct_errors(output).build().map_err(crate::operation::refund_pb_account_payment::RefundPBAccountPaymentError::unhandled)?
                 }
             ;
             tmp
