@@ -49,6 +49,9 @@ pub enum AppError {
     },
     /// Payment has already been fully refunded (sum of refunds == original).
     PaymentFullyRefunded(String),
+    /// An idempotency key was reused for a different request. The message
+    /// names the key and what differs.
+    IdempotencyKeyConflict(String),
     /// Transfer rejected by TigerBeetle because debit would exceed credits (overdraft).
     /// This is retryable with a fresh balance read.
     ExceedsBalance,
@@ -116,6 +119,7 @@ impl std::fmt::Display for AppError {
             Self::PaymentFullyRefunded(id) => {
                 write!(f, "Payment {id} has already been fully refunded")
             }
+            Self::IdempotencyKeyConflict(msg) => write!(f, "{msg}"),
             Self::ExceedsBalance => write!(f, "Transfer exceeds available balance"),
             Self::TbPendingAlreadyPosted => write!(f, "Pending TB transfer already posted"),
             Self::TbPendingAlreadyVoided => write!(f, "Pending TB transfer already voided"),
@@ -156,6 +160,7 @@ impl AppError {
             Self::RefundNotRefundable(_, _) => "RefundNotRefundableError",
             Self::RefundAmountInvalid { .. } => "RefundAmountInvalidError",
             Self::PaymentFullyRefunded(_) => "PaymentFullyRefundedError",
+            Self::IdempotencyKeyConflict(_) => "IdempotencyKeyConflictError",
             Self::Validation(_) => "ValidationError",
             Self::Unauthorized(_) => "UnauthorizedError",
             Self::Forbidden(_) => "ForbiddenError",
@@ -196,6 +201,7 @@ impl IntoResponse for AppError {
                 (StatusCode::BAD_REQUEST, "RefundAmountInvalid")
             }
             AppError::PaymentFullyRefunded(_) => (StatusCode::CONFLICT, "PaymentFullyRefunded"),
+            AppError::IdempotencyKeyConflict(_) => (StatusCode::CONFLICT, "IdempotencyKeyConflict"),
             AppError::ExceedsBalance => (StatusCode::UNPROCESSABLE_ENTITY, "InsufficientFunds"),
             AppError::TbPendingAlreadyPosted
             | AppError::TbPendingAlreadyVoided
@@ -426,6 +432,7 @@ mod smithy_error_type_tests {
                 remaining: 1,
             },
             AppError::PaymentFullyRefunded("t".into()),
+            AppError::IdempotencyKeyConflict("k".into()),
             AppError::ExceedsBalance,
             AppError::TbPendingAlreadyPosted,
             AppError::TbPendingAlreadyVoided,

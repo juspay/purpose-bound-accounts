@@ -132,6 +132,7 @@ operation ReverseNormalAccountTransfer {
         TransferNotReversibleError
         TransferAlreadyReversedError
         ReversalAmountInvalidError
+        IdempotencyKeyConflictError
         InsufficientFundsError
         ValidationError
         UnauthorizedError

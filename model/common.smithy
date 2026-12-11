@@ -108,3 +108,14 @@ structure InternalServerError {
     @required
     message: String
 }
+
+/// The idempotency key was already used for a different request. The message
+/// names what differs. Use a new key for a new request.
+@error("client")
+@httpError(409)
+structure IdempotencyKeyConflictError {
+    @required
+    error: String
+    @required
+    message: String
+}

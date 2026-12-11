@@ -188,6 +188,7 @@ operation RefundPBAccountPayment {
         RefundNotRefundableError
         RefundAmountInvalidError
         PaymentFullyRefundedError
+        IdempotencyKeyConflictError
         UnauthorizedError
         InternalServerError
     ]

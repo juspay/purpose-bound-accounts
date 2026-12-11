@@ -308,6 +308,8 @@ operation VoidDeposit {
     ]
 }
 
+/// Not returned by the server: deposit post and void return TransactionNotFoundError / TransactionNotPendingError.
+/// Kept so existing SDK code that matches it still compiles.
 @error("client")
 @httpError(404)
 structure DepositNotFoundError {
@@ -317,6 +319,8 @@ structure DepositNotFoundError {
     message: String
 }
 
+/// Not returned by the server: deposit post and void return TransactionNotFoundError / TransactionNotPendingError.
+/// Kept so existing SDK code that matches it still compiles.
 @error("client")
 @httpError(409)
 structure DepositNotPendingError {
