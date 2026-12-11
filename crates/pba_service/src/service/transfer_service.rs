@@ -639,10 +639,7 @@ impl TransferService {
         amount: u64,
         key: &str,
     ) -> Result<ReversalResult, AppError> {
-        ensure_refund_row(&existing, TransactionType::Transfer, key)?;
-        let stored_original = existing.reverses_transaction_id.ok_or_else(|| {
-            AppError::DatabaseError("reversal row missing reverses_transaction_id".to_string())
-        })?;
+        let stored_original = ensure_refund_row(&existing, TransactionType::Transfer, key)?;
         check_replay(
             &ReplayFingerprint::refund(
                 TransactionType::Transfer,

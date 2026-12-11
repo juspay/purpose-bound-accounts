@@ -26,7 +26,8 @@ pub struct ReplayFingerprint {
 }
 
 impl ReplayFingerprint {
-    /// A refund-style request: undo `amount` of `original` on one account.
+    /// A request that undoes `amount` of the earlier transaction `original` on
+    /// one account: a payment refund or a transfer reversal.
     pub fn refund(
         transaction_type: TransactionType,
         account_kind: AccountKind,
@@ -81,20 +82,21 @@ fn first_difference(a: &ReplayFingerprint, b: &ReplayFingerprint) -> Option<&'st
     None
 }
 
-/// A replayed refund or reversal key must belong to a row of `expected_type`
-/// that undoes an earlier transaction. Anything else (a deposit, a payment, a
-/// normal transfer) means the key was used for a different operation.
+/// For operations that undo an earlier transaction (payment refunds and
+/// transfer reversals): a replayed key must belong to a row of
+/// `expected_type` that undoes something. Returns the id of the transaction
+/// that row undoes. Anything else (a deposit, a payment, a normal transfer)
+/// means the key was used for a different operation.
 pub fn ensure_refund_row(
     existing: &TransactionRecord,
     expected_type: TransactionType,
     key: &str,
-) -> Result<(), AppError> {
-    if existing.transaction_type == expected_type && existing.reverses_transaction_id.is_some() {
-        Ok(())
-    } else {
-        Err(AppError::IdempotencyKeyConflict(format!(
+) -> Result<Uuid, AppError> {
+    match existing.reverses_transaction_id {
+        Some(original) if existing.transaction_type == expected_type => Ok(original),
+        _ => Err(AppError::IdempotencyKeyConflict(format!(
             "idempotency key '{key}' was already used for a different operation"
-        )))
+        ))),
     }
 }
 
@@ -163,6 +165,33 @@ mod tests {
     }
 
     #[test]
+    fn different_account_kind_alone_conflicts_as_account() {
+        let msg = conflict_message(ReplayFingerprint {
+            account_kind: AccountKind::Normal,
+            ..base()
+        });
+        assert!(msg.contains("account differs"), "{msg}");
+    }
+
+    #[test]
+    fn different_number_of_extra_fields_conflicts() {
+        let stored = ReplayFingerprint {
+            extra: vec![("pool", "self".into())],
+            ..base()
+        };
+        let requested = ReplayFingerprint {
+            extra: vec![("pool", "self".into()), ("category", "x".into())],
+            ..base()
+        };
+        match check_replay(&stored, &requested, "k-1") {
+            Err(AppError::IdempotencyKeyConflict(msg)) => {
+                assert!(msg.contains("extra fields differs"), "{msg}")
+            }
+            other => panic!("expected IdempotencyKeyConflict, got {other:?}"),
+        }
+    }
+
+    #[test]
     fn different_extra_field_is_named() {
         let stored = ReplayFingerprint {
             extra: vec![("pool", "self".into())],
@@ -208,7 +237,10 @@ mod tests {
     #[test]
     fn refund_row_of_the_expected_type_is_accepted() {
         let r = row(TransactionType::Payment, Some(Uuid::from_u128(2)));
-        assert!(ensure_refund_row(&r, TransactionType::Payment, "k-1").is_ok());
+        assert_eq!(
+            ensure_refund_row(&r, TransactionType::Payment, "k-1").ok(),
+            Some(Uuid::from_u128(2))
+        );
     }
 
     #[test]
