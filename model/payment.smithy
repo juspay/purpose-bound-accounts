@@ -58,6 +58,8 @@ operation MakePBAccountPayment {
         AccountNotActiveError
         InvalidMccError
         InsufficientFundsError
+        UnauthorizedError
+        InternalServerError
     ]
 }
 
@@ -116,6 +118,8 @@ operation MakePayment {
         AccountNotActiveError
         InvalidMccError
         InsufficientFundsError
+        UnauthorizedError
+        InternalServerError
     ]
 }
 
@@ -178,10 +182,14 @@ operation RefundPBAccountPayment {
     }
     output := with [RefundResponseMixin] {}
     errors: [
-        AccountNotFoundError,
-        RefundNotRefundableError,
-        RefundAmountInvalidError,
-        PaymentFullyRefundedError,
+        AccountNotFoundError
+        AccountNotActiveError
+        TransactionNotFoundError
+        RefundNotRefundableError
+        RefundAmountInvalidError
+        PaymentFullyRefundedError
+        UnauthorizedError
+        InternalServerError
     ]
 }
 
@@ -224,7 +232,13 @@ operation PostPBAccountRefund {
         refund_id: String
     }
     output := with [RefundResponseMixin] {}
-    errors: [AccountNotFoundError, TransactionNotFoundError, TransactionNotPendingError]
+    errors: [
+        AccountNotFoundError
+        TransactionNotFoundError
+        TransactionNotPendingError
+        UnauthorizedError
+        InternalServerError
+    ]
 }
 
 @http(method: "POST", uri: "/pb-accounts/{account_id}/refunds/{refund_id}/void", code: 200)
@@ -239,7 +253,13 @@ operation VoidPBAccountRefund {
         refund_id: String
     }
     output := with [RefundResponseMixin] {}
-    errors: [AccountNotFoundError, TransactionNotFoundError, TransactionNotPendingError]
+    errors: [
+        AccountNotFoundError
+        TransactionNotFoundError
+        TransactionNotPendingError
+        UnauthorizedError
+        InternalServerError
+    ]
 }
 
 @error("client")
