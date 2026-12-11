@@ -209,3 +209,13 @@ Feature: Refund of PB → merchant payments
     And 5 concurrent refunds of 5000 paisa with idempotency key "rf-idem-lee-1" are attempted on the last payment
     Then all 5 concurrent refunds succeed with one correlation_id
     And the PB account others-pool balance is 5000
+
+  Scenario: More concurrent same-key refunds than database connections still make one refund
+    Given a normal account exists for holder "rf-s24-max"
+    And the normal account has balance 20000
+    And a "health" account exists for holder "rf-s24-max" with origin IFSC "HDFC0030024" and account number "9030024001"
+    When I transfer 20000 paisa from the normal account to the PB account
+    And I pay 20000 to merchant "HOSP24" with MCC "8062" described as "many concurrent idem"
+    And 20 concurrent refunds of 5000 paisa with idempotency key "rf-idem-max-1" are attempted on the last payment
+    Then all 20 concurrent refunds succeed with one correlation_id
+    And the PB account others-pool balance is 5000

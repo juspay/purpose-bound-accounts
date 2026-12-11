@@ -251,18 +251,8 @@ impl PbPaymentService {
         gateway_ref: Option<&str>,
         idempotency_key: Option<&str>,
     ) -> Result<RefundResult, AppError> {
-        // Step 1: open a PG transaction up front and load the original payment
-        // rows under `SELECT … FOR UPDATE`. The lock is held until commit (after
-        // the TB transfer below), so a concurrent refund of the same payment
-        // blocks here instead of racing the remaining-amount check.
-        let mut tx = self.transaction_repo.pool().begin().await?;
-        let original_rows = self
-            .transaction_repo
-            .find_by_correlation_id_for_update(&mut tx, original_payment_id)
-            .await?;
-
-        // Idempotency replay, checked under the lock: a concurrent request with
-        // the same key waits above until the first one commits, then replays it.
+        // Step 1: a key that is already committed replays without taking the
+        // payment's row lock.
         if let Some(key) = idempotency_key {
             if let Some(existing) = self
                 .transaction_repo
@@ -275,6 +265,42 @@ impl PbPaymentService {
             }
         }
 
+        // Step 2: load the PB account before taking the lock, so no query
+        // needs a second pool connection while the lock is held. Its result
+        // is checked in step 8, after the payment checks, as before.
+        let account = self.account_repo.get_account(pb_account_id).await;
+
+        // Step 3: open a PG transaction and load the original payment rows
+        // under `SELECT … FOR UPDATE`. The lock is held until commit (after the
+        // TB transfer below), so a concurrent refund of the same payment blocks
+        // here instead of racing the remaining-amount check. Every query below
+        // runs on this transaction's connection.
+        let mut tx = self.transaction_repo.pool().begin().await?;
+        let original_rows = self
+            .transaction_repo
+            .find_by_correlation_id_for_update(&mut tx, original_payment_id)
+            .await?;
+
+        // Step 4: check the key again under the lock. A concurrent request for
+        // the same payment with the same key waits on the lock above until the
+        // first one commits, then finds its key here. Roll back first, so the
+        // replay's reads don't run while this connection holds the lock. A
+        // same-key request for a different payment locks other rows; if it
+        // races this one, the unique index on the key rejects the later insert.
+        if let Some(key) = idempotency_key {
+            if let Some(existing) = self
+                .transaction_repo
+                .find_by_idempotency_key_in_tx(&mut tx, AccountKind::Pb, pb_account_id, key)
+                .await?
+            {
+                tx.rollback().await?;
+                return self
+                    .replay_refund(existing, pb_account_id, original_payment_id, amount, key)
+                    .await;
+            }
+        }
+
+        // Step 5: the original must be a settled payment on this account.
         if original_rows.is_empty() {
             return Err(AppError::TransactionNotFound(
                 original_payment_id.to_string(),
@@ -314,7 +340,7 @@ impl PbPaymentService {
             .iter()
             .find(|r| r.pool.as_deref() == Some("others"));
 
-        // Step 3: per-pool remaining (reads run inside the locked transaction so
+        // Step 6: per-pool remaining (reads run inside the locked transaction so
         // they observe every committed refund against these original rows).
         let self_remaining = match p_self {
             Some(r) => r.amount.saturating_sub(
@@ -334,7 +360,7 @@ impl PbPaymentService {
         };
         let total_remaining = self_remaining + others_remaining;
 
-        // Step 4: amount validation.
+        // Step 7: amount validation.
         if amount == 0 || amount > total_remaining {
             if total_remaining == 0 {
                 return Err(AppError::PaymentFullyRefunded(
@@ -347,13 +373,13 @@ impl PbPaymentService {
             });
         }
 
-        // Step 5: PB account active check.
-        let account = self.account_repo.get_account(pb_account_id).await?;
+        // Step 8: PB account active check (loaded in step 2).
+        let account = account?;
         if !account.status.is_active() {
             return Err(AppError::PbAccountNotActive(pb_account_id.to_string()));
         }
 
-        // Step 2 (extended): compute row status and timeout once.
+        // Step 9: compute row status and timeout once.
         let row_status = if pending {
             TransactionStatus::Pending
         } else {
@@ -365,14 +391,14 @@ impl PbPaymentService {
             None
         };
 
-        // Step 6: allocate self-first.
+        // Step 10: allocate self-first.
         let take_self = amount.min(self_remaining);
         let take_others = amount - take_self;
 
         let original_amount: u64 = original_rows.iter().map(|r| r.amount).sum();
         let remaining_refundable = total_remaining - amount;
 
-        // Step 7: insert refund rows in the locked transaction.
+        // Step 11: insert refund rows in the locked transaction.
         let refund_correlation_id = Uuid::now_v7();
 
         // Primary leg gets row_id == refund_correlation_id (mirrors make_payment's
@@ -444,7 +470,7 @@ impl PbPaymentService {
                 .await?;
         }
 
-        // Step 8: TB transfer(s).
+        // Step 12: TB transfer(s).
         let (tb_self_id, tb_others_id): (Option<u128>, Option<u128>) =
             if take_self > 0 && take_others > 0 {
                 if pending {
@@ -504,7 +530,7 @@ impl PbPaymentService {
                 (None, None)
             };
 
-        // Step 4 (brief): persist returned TB ids when pending.
+        // Step 13: persist returned TB ids when pending.
         if pending {
             if let Some(tb_id) = tb_self_id {
                 sqlx::query(
