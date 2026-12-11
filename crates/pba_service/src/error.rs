@@ -125,6 +125,40 @@ impl std::fmt::Display for AppError {
     }
 }
 
+impl AppError {
+    /// Name of the Smithy error shape for this error. It is sent in the
+    /// `x-amzn-errortype` header, which generated SDK clients use to return a
+    /// typed error. The match has no wildcard: a new variant does not compile
+    /// until it is mapped here.
+    pub fn smithy_error_type(&self) -> &'static str {
+        match self {
+            Self::PbAccountNotFound(_) | Self::NormalAccountNotFound(_) => "AccountNotFoundError",
+            Self::PbAccountNotActive(_) | Self::NormalAccountNotActive(_) => {
+                "AccountNotActiveError"
+            }
+            Self::PurposeTypeNotFound(_) => "PurposeTypeNotFoundError",
+            Self::InsufficientFunds { .. } | Self::ExceedsBalance => "InsufficientFundsError",
+            Self::InvalidMcc { .. } => "InvalidMccError",
+            Self::TransactionNotFound(_) => "TransactionNotFoundError",
+            Self::TransactionNotPending(_) | Self::TbPendingAlreadyResolved => {
+                "TransactionNotPendingError"
+            }
+            Self::FundingTypeRequired => "FundingTypeRequiredError",
+            Self::TrustDepositRequiresTransfer => "TrustDepositRequiresTransferError",
+            Self::TransferNotReversible(_, _) => "TransferNotReversibleError",
+            Self::TransferAlreadyReversed(_) => "TransferAlreadyReversedError",
+            Self::ReversalAmountInvalid { .. } => "ReversalAmountInvalidError",
+            Self::RefundNotRefundable(_, _) => "RefundNotRefundableError",
+            Self::RefundAmountInvalid { .. } => "RefundAmountInvalidError",
+            Self::PaymentFullyRefunded(_) => "PaymentFullyRefundedError",
+            Self::Validation(_) => "ValidationError",
+            Self::Unauthorized(_) => "UnauthorizedError",
+            Self::Forbidden(_) => "ForbiddenError",
+            Self::TigerBeetleError(_) | Self::DatabaseError(_) => "InternalServerError",
+        }
+    }
+}
+
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
         let (status, error_type) = match &self {
@@ -168,12 +202,18 @@ impl IntoResponse for AppError {
             AppError::Validation(_) => (StatusCode::BAD_REQUEST, "ValidationError"),
         };
 
+        let shape = self.smithy_error_type();
         let body = ErrorBody {
             error: error_type.to_string(),
             message: self.to_string(),
         };
 
-        (status, axum::Json(body)).into_response()
+        let mut response = (status, axum::Json(body)).into_response();
+        response.headers_mut().insert(
+            axum::http::HeaderName::from_static("x-amzn-errortype"),
+            axum::http::HeaderValue::from_static(shape),
+        );
+        response
     }
 }
 
@@ -268,5 +308,68 @@ mod reversal_error_tests {
         let body = body_json(resp).await;
         assert_eq!(body["error"], "PaymentFullyRefunded");
         assert!(body["message"].as_str().unwrap().contains("xyz"));
+    }
+}
+
+#[cfg(test)]
+mod smithy_error_type_tests {
+    use super::*;
+    use axum::response::IntoResponse;
+    use http_body_util::BodyExt;
+
+    async fn body_json(resp: axum::response::Response) -> serde_json::Value {
+        let (_parts, body) = resp.into_parts();
+        let bytes = body.collect().await.unwrap().to_bytes();
+        serde_json::from_slice(&bytes).unwrap()
+    }
+
+    #[test]
+    fn pb_and_normal_not_active_share_one_shape() {
+        assert_eq!(
+            AppError::PbAccountNotActive("a".into()).smithy_error_type(),
+            "AccountNotActiveError"
+        );
+        assert_eq!(
+            AppError::NormalAccountNotActive("a".into()).smithy_error_type(),
+            "AccountNotActiveError"
+        );
+    }
+
+    #[test]
+    fn exceeds_balance_is_insufficient_funds() {
+        assert_eq!(
+            AppError::ExceedsBalance.smithy_error_type(),
+            "InsufficientFundsError"
+        );
+    }
+
+    #[test]
+    fn database_and_ledger_failures_are_internal_server_errors() {
+        assert_eq!(
+            AppError::DatabaseError("x".into()).smithy_error_type(),
+            "InternalServerError"
+        );
+        assert_eq!(
+            AppError::TigerBeetleError("x".into()).smithy_error_type(),
+            "InternalServerError"
+        );
+    }
+
+    #[tokio::test]
+    async fn response_names_the_shape_in_the_errortype_header() {
+        let resp = AppError::PbAccountNotActive("acc-1".into()).into_response();
+        assert_eq!(resp.status(), axum::http::StatusCode::CONFLICT);
+        assert_eq!(
+            resp.headers().get("x-amzn-errortype").unwrap(),
+            "AccountNotActiveError"
+        );
+    }
+
+    #[tokio::test]
+    async fn json_body_is_unchanged() {
+        let resp = AppError::PbAccountNotActive("acc-1".into()).into_response();
+        let body = body_json(resp).await;
+        assert_eq!(body["error"], "PbAccountNotActive");
+        assert_eq!(body["message"], "PB account not active: acc-1");
     }
 }
