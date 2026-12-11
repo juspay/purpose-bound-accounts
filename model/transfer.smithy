@@ -30,7 +30,14 @@ operation TransferToPBAccount {
         idempotency_key: String
     }
     output := with [TransferResponseMixin] {}
-    errors: [AccountNotFoundError]
+    errors: [
+        AccountNotFoundError
+        AccountNotActiveError
+        InsufficientFundsError
+        ValidationError
+        UnauthorizedError
+        InternalServerError
+    ]
 }
 
 /// Post a pending transfer — both legs flip to 'posted' atomically via correlation_id.
@@ -46,7 +53,13 @@ operation PostNormalAccountTransfer {
         transfer_id: String
     }
     output := with [TransferResponseMixin] {}
-    errors: [AccountNotFoundError]
+    errors: [
+        AccountNotFoundError
+        TransactionNotFoundError
+        TransactionNotPendingError
+        UnauthorizedError
+        InternalServerError
+    ]
 }
 
 /// Void a pending transfer — both legs flip to 'voided'.
@@ -62,7 +75,13 @@ operation VoidNormalAccountTransfer {
         transfer_id: String
     }
     output := with [TransferResponseMixin] {}
-    errors: [AccountNotFoundError]
+    errors: [
+        AccountNotFoundError
+        TransactionNotFoundError
+        TransactionNotPendingError
+        UnauthorizedError
+        InternalServerError
+    ]
 }
 
 /// Reverse a posted normal→PB transfer.
@@ -106,7 +125,18 @@ operation ReverseNormalAccountTransfer {
         idempotency_key: String
     }
     output := with [ReversalResponseMixin] {}
-    errors: [AccountNotFoundError]
+    errors: [
+        AccountNotFoundError
+        AccountNotActiveError
+        TransactionNotFoundError
+        TransferNotReversibleError
+        TransferAlreadyReversedError
+        ReversalAmountInvalidError
+        InsufficientFundsError
+        ValidationError
+        UnauthorizedError
+        InternalServerError
+    ]
 }
 
 @mixin
@@ -161,4 +191,35 @@ structure TransferResponseMixin {
 
     @required
     created_at: DateTime
+}
+
+/// The transfer can't be reversed in its current state. The message names the
+/// reason: `not_posted`, `is_itself_a_reversal` or `wrong_type`.
+@error("client")
+@httpError(409)
+structure TransferNotReversibleError {
+    @required
+    error: String
+    @required
+    message: String
+}
+
+/// The transfer has already been reversed.
+@error("client")
+@httpError(409)
+structure TransferAlreadyReversedError {
+    @required
+    error: String
+    @required
+    message: String
+}
+
+/// The reversal amount is zero or larger than the transfer.
+@error("client")
+@httpError(400)
+structure ReversalAmountInvalidError {
+    @required
+    error: String
+    @required
+    message: String
 }

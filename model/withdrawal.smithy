@@ -30,6 +30,8 @@ operation WithdrawFromPBAccount {
         AccountNotFoundError
         AccountNotActiveError
         InsufficientFundsError
+        UnauthorizedError
+        InternalServerError
     ]
 }
 
@@ -61,5 +63,7 @@ operation Withdraw {
         AccountNotFoundError
         AccountNotActiveError
         InsufficientFundsError
+        UnauthorizedError
+        InternalServerError
     ]
 }

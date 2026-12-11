@@ -10,6 +10,9 @@ operation ListPurposeTypes {
         @required
         purpose_types: PurposeTypeList
     }
+    errors: [
+        InternalServerError
+    ]
 }
 
 /// Get a specific purpose type and its allowed MCCs.
@@ -29,7 +32,10 @@ operation GetPurposeType {
         @required
         allowed_mccs: MccEntryList
     }
-    errors: [PurposeTypeNotFoundError]
+    errors: [
+        PurposeTypeNotFoundError
+        InternalServerError
+    ]
 }
 
 list PurposeTypeList {

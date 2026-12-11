@@ -54,7 +54,14 @@ operation DepositToPBAccount {
 
         timeout_seconds: Integer
     }
-    errors: [AccountNotFoundError, AccountNotActiveError]
+    errors: [
+        AccountNotFoundError
+        AccountNotActiveError
+        FundingTypeRequiredError
+        TrustDepositRequiresTransferError
+        UnauthorizedError
+        InternalServerError
+    ]
 }
 
 @deprecated(message: "Use DepositToPBAccount.", since: "2026-05-08")
@@ -107,7 +114,14 @@ operation Deposit {
 
         timeout_seconds: Integer
     }
-    errors: [AccountNotFoundError, AccountNotActiveError]
+    errors: [
+        AccountNotFoundError
+        AccountNotActiveError
+        FundingTypeRequiredError
+        TrustDepositRequiresTransferError
+        UnauthorizedError
+        InternalServerError
+    ]
 }
 
 /// Confirm a pending deposit (post the held funds).
@@ -144,7 +158,15 @@ operation PostPBAccountDeposit {
 
         timeout_seconds: Integer
     }
-    errors: [AccountNotFoundError, DepositNotFoundError, DepositNotPendingError]
+    errors: [
+        AccountNotFoundError
+        DepositNotFoundError
+        DepositNotPendingError
+        TransactionNotFoundError
+        TransactionNotPendingError
+        UnauthorizedError
+        InternalServerError
+    ]
 }
 
 @deprecated(message: "Use PostPBAccountDeposit.", since: "2026-05-08")
@@ -181,7 +203,15 @@ operation PostDeposit {
 
         timeout_seconds: Integer
     }
-    errors: [AccountNotFoundError, DepositNotFoundError, DepositNotPendingError]
+    errors: [
+        AccountNotFoundError
+        DepositNotFoundError
+        DepositNotPendingError
+        TransactionNotFoundError
+        TransactionNotPendingError
+        UnauthorizedError
+        InternalServerError
+    ]
 }
 
 /// Cancel a pending deposit (void the held funds).
@@ -220,7 +250,15 @@ operation VoidPBAccountDeposit {
 
         timeout_seconds: Integer
     }
-    errors: [AccountNotFoundError, DepositNotFoundError, DepositNotPendingError]
+    errors: [
+        AccountNotFoundError
+        DepositNotFoundError
+        DepositNotPendingError
+        TransactionNotFoundError
+        TransactionNotPendingError
+        UnauthorizedError
+        InternalServerError
+    ]
 }
 
 @deprecated(message: "Use VoidPBAccountDeposit.", since: "2026-05-08")
@@ -259,7 +297,15 @@ operation VoidDeposit {
 
         timeout_seconds: Integer
     }
-    errors: [AccountNotFoundError, DepositNotFoundError, DepositNotPendingError]
+    errors: [
+        AccountNotFoundError
+        DepositNotFoundError
+        DepositNotPendingError
+        TransactionNotFoundError
+        TransactionNotPendingError
+        UnauthorizedError
+        InternalServerError
+    ]
 }
 
 @error("client")
@@ -274,6 +320,26 @@ structure DepositNotFoundError {
 @error("client")
 @httpError(409)
 structure DepositNotPendingError {
+    @required
+    error: String
+    @required
+    message: String
+}
+
+/// A deposit without origin bank details must say who funded it (`funding_type`).
+@error("client")
+@httpError(400)
+structure FundingTypeRequiredError {
+    @required
+    error: String
+    @required
+    message: String
+}
+
+/// Trust-funded money reaches a PB account through a normal-account transfer, not a deposit.
+@error("client")
+@httpError(400)
+structure TrustDepositRequiresTransferError {
     @required
     error: String
     @required

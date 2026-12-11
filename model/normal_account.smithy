@@ -13,6 +13,11 @@ operation CreateNormalAccount {
         origin_account_number: String
     }
     output := with [NormalAccountMixin] {}
+    errors: [
+        ValidationError
+        UnauthorizedError
+        InternalServerError
+    ]
 }
 
 /// Get normal account metadata.
@@ -25,7 +30,11 @@ operation GetNormalAccount {
         account_id: String
     }
     output := with [NormalAccountMixin] {}
-    errors: [AccountNotFoundError]
+    errors: [
+        AccountNotFoundError
+        UnauthorizedError
+        InternalServerError
+    ]
 }
 
 /// List all normal accounts.
@@ -45,6 +54,10 @@ operation ListNormalAccounts {
         @required
         limit: Long
     }
+    errors: [
+        UnauthorizedError
+        InternalServerError
+    ]
 }
 
 /// Update normal account status (freeze, close, reactivate).
@@ -59,7 +72,12 @@ operation UpdateNormalAccountStatus {
         status: String
     }
     output := with [NormalAccountMixin] {}
-    errors: [AccountNotFoundError]
+    errors: [
+        AccountNotFoundError
+        ValidationError
+        UnauthorizedError
+        InternalServerError
+    ]
 }
 
 /// Get balance for a normal account.
@@ -81,7 +99,11 @@ operation GetNormalAccountBalance {
         @required
         pending: Money
     }
-    errors: [AccountNotFoundError]
+    errors: [
+        AccountNotFoundError
+        UnauthorizedError
+        InternalServerError
+    ]
 }
 
 /// Deposit funds into a normal account.
@@ -120,7 +142,13 @@ operation DepositToNormalAccount {
 
         timeout_seconds: Integer
     }
-    errors: [AccountNotFoundError, AccountNotActiveError]
+    errors: [
+        AccountNotFoundError
+        AccountNotActiveError
+        ValidationError
+        UnauthorizedError
+        InternalServerError
+    ]
 }
 
 /// Confirm a pending normal-account deposit (post the held funds).
@@ -152,7 +180,15 @@ operation PostNormalAccountDeposit {
 
         timeout_seconds: Integer
     }
-    errors: [AccountNotFoundError, DepositNotFoundError, DepositNotPendingError]
+    errors: [
+        AccountNotFoundError
+        DepositNotFoundError
+        DepositNotPendingError
+        TransactionNotFoundError
+        TransactionNotPendingError
+        UnauthorizedError
+        InternalServerError
+    ]
 }
 
 /// Cancel a pending normal-account deposit (void the held funds).
@@ -184,7 +220,15 @@ operation VoidNormalAccountDeposit {
 
         timeout_seconds: Integer
     }
-    errors: [AccountNotFoundError, DepositNotFoundError, DepositNotPendingError]
+    errors: [
+        AccountNotFoundError
+        DepositNotFoundError
+        DepositNotPendingError
+        TransactionNotFoundError
+        TransactionNotPendingError
+        UnauthorizedError
+        InternalServerError
+    ]
 }
 
 /// Withdraw funds from a normal account.
@@ -211,7 +255,14 @@ operation WithdrawFromNormalAccount {
 
         gateway_ref: String
     }
-    errors: [AccountNotFoundError, AccountNotActiveError, InsufficientFundsError]
+    errors: [
+        AccountNotFoundError
+        AccountNotActiveError
+        InsufficientFundsError
+        ValidationError
+        UnauthorizedError
+        InternalServerError
+    ]
 }
 
 /// List transactions for a normal account with offset/limit pagination.
@@ -248,7 +299,11 @@ operation ListNormalAccountTransactions {
         @required
         limit: Long
     }
-    errors: [AccountNotFoundError]
+    errors: [
+        AccountNotFoundError
+        UnauthorizedError
+        InternalServerError
+    ]
 }
 
 /// Shared normal account fields.

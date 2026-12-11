@@ -372,4 +372,73 @@ mod smithy_error_type_tests {
         assert_eq!(body["error"], "PbAccountNotActive");
         assert_eq!(body["message"], "PB account not active: acc-1");
     }
+
+    /// Every Smithy model file, compiled in so the test can check shape names.
+    const MODEL_FILES: [&str; 10] = [
+        include_str!("../../../model/account.smithy"),
+        include_str!("../../../model/common.smithy"),
+        include_str!("../../../model/deposit.smithy"),
+        include_str!("../../../model/main.smithy"),
+        include_str!("../../../model/normal_account.smithy"),
+        include_str!("../../../model/payment.smithy"),
+        include_str!("../../../model/purpose.smithy"),
+        include_str!("../../../model/transaction.smithy"),
+        include_str!("../../../model/transfer.smithy"),
+        include_str!("../../../model/withdrawal.smithy"),
+    ];
+
+    /// One value of every `AppError` variant. Add new variants here too.
+    fn one_of_each() -> Vec<AppError> {
+        vec![
+            AppError::PbAccountNotFound("a".into()),
+            AppError::PbAccountNotActive("a".into()),
+            AppError::NormalAccountNotFound("a".into()),
+            AppError::NormalAccountNotActive("a".into()),
+            AppError::PurposeTypeNotFound("p".into()),
+            AppError::InsufficientFunds {
+                requested: 2,
+                available: 1,
+            },
+            AppError::InvalidMcc {
+                mcc: "1".into(),
+                purpose_code: "p".into(),
+            },
+            AppError::TransactionNotFound("t".into()),
+            AppError::TransactionNotPending("t".into()),
+            AppError::FundingTypeRequired,
+            AppError::TrustDepositRequiresTransfer,
+            AppError::TransferNotReversible("t".into(), "not_posted".into()),
+            AppError::TransferAlreadyReversed("t".into()),
+            AppError::ReversalAmountInvalid {
+                requested: 2,
+                original: 1,
+            },
+            AppError::RefundNotRefundable("t".into(), "wrong_type".into()),
+            AppError::RefundAmountInvalid {
+                requested: 2,
+                remaining: 1,
+            },
+            AppError::PaymentFullyRefunded("t".into()),
+            AppError::ExceedsBalance,
+            AppError::TbPendingAlreadyResolved,
+            AppError::TigerBeetleError("x".into()),
+            AppError::DatabaseError("x".into()),
+            AppError::Unauthorized("x".into()),
+            AppError::Forbidden("x".into()),
+            AppError::Validation("x".into()),
+        ]
+    }
+
+    #[test]
+    fn every_error_maps_to_a_shape_defined_in_the_model() {
+        for err in one_of_each() {
+            let shape = err.smithy_error_type();
+            let needle = format!("structure {shape} {{");
+            let defined = MODEL_FILES.iter().any(|file| file.contains(&needle));
+            assert!(
+                defined,
+                "{err:?} maps to {shape}, which model/*.smithy does not define"
+            );
+        }
+    }
 }

@@ -67,3 +67,44 @@ structure ErrorResponse {
     @required
     message: String
 }
+
+/// The request is malformed or a field is out of range.
+@error("client")
+@httpError(400)
+structure ValidationError {
+    @required
+    error: String
+    @required
+    message: String
+}
+
+/// Missing or invalid credentials.
+@error("client")
+@httpError(401)
+structure UnauthorizedError {
+    @required
+    error: String
+    @required
+    message: String
+}
+
+/// The caller is authenticated but may not do this.
+@error("client")
+@httpError(403)
+structure ForbiddenError {
+    @required
+    error: String
+    @required
+    message: String
+}
+
+/// An unexpected failure in the service, its database or its ledger.
+/// Retry with the same idempotency key where the operation takes one.
+@error("server")
+@httpError(500)
+structure InternalServerError {
+    @required
+    error: String
+    @required
+    message: String
+}

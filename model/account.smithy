@@ -16,7 +16,12 @@ operation CreatePBAccount {
         origin_account_number: String
     }
     output := with [AccountMixin] {}
-    errors: [PurposeTypeNotFoundError]
+    errors: [
+        PurposeTypeNotFoundError
+        ValidationError
+        UnauthorizedError
+        InternalServerError
+    ]
 }
 
 @deprecated(message: "Use CreatePBAccount.", since: "2026-05-08")
@@ -34,7 +39,12 @@ operation CreateAccount {
         origin_account_number: String
     }
     output := with [AccountMixin] {}
-    errors: [PurposeTypeNotFoundError]
+    errors: [
+        PurposeTypeNotFoundError
+        ValidationError
+        UnauthorizedError
+        InternalServerError
+    ]
 }
 
 /// Get account metadata.
@@ -47,7 +57,11 @@ operation GetPBAccount {
         account_id: String
     }
     output := with [AccountMixin] {}
-    errors: [AccountNotFoundError]
+    errors: [
+        AccountNotFoundError
+        UnauthorizedError
+        InternalServerError
+    ]
 }
 
 @deprecated(message: "Use GetPBAccount.", since: "2026-05-08")
@@ -60,7 +74,11 @@ operation GetAccount {
         account_id: String
     }
     output := with [AccountMixin] {}
-    errors: [AccountNotFoundError]
+    errors: [
+        AccountNotFoundError
+        UnauthorizedError
+        InternalServerError
+    ]
 }
 
 /// Get pool balances for an account.
@@ -91,7 +109,11 @@ operation GetPBAccountBalance {
         @required
         pending_others: Money
     }
-    errors: [AccountNotFoundError]
+    errors: [
+        AccountNotFoundError
+        UnauthorizedError
+        InternalServerError
+    ]
 }
 
 @deprecated(message: "Use GetPBAccountBalance.", since: "2026-05-08")
@@ -122,7 +144,11 @@ operation GetBalance {
         @required
         pending_others: Money
     }
-    errors: [AccountNotFoundError]
+    errors: [
+        AccountNotFoundError
+        UnauthorizedError
+        InternalServerError
+    ]
 }
 
 /// Update account status (freeze, close, reactivate).
@@ -137,7 +163,11 @@ operation UpdatePBAccountStatus {
         status: Status
     }
     output := with [AccountMixin] {}
-    errors: [AccountNotFoundError]
+    errors: [
+        AccountNotFoundError
+        UnauthorizedError
+        InternalServerError
+    ]
 }
 
 @deprecated(message: "Use UpdatePBAccountStatus.", since: "2026-05-08")
@@ -152,7 +182,11 @@ operation UpdateAccountStatus {
         status: Status
     }
     output := with [AccountMixin] {}
-    errors: [AccountNotFoundError]
+    errors: [
+        AccountNotFoundError
+        UnauthorizedError
+        InternalServerError
+    ]
 }
 
 /// Shared account fields.

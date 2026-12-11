@@ -35,7 +35,11 @@ operation ListPBAccountTransactions {
         @required
         limit: Long
     }
-    errors: [AccountNotFoundError]
+    errors: [
+        AccountNotFoundError
+        UnauthorizedError
+        InternalServerError
+    ]
 }
 
 @deprecated(message: "Use ListPBAccountTransactions.", since: "2026-05-08")
@@ -72,7 +76,11 @@ operation ListTransactions {
         @required
         limit: Long
     }
-    errors: [AccountNotFoundError]
+    errors: [
+        AccountNotFoundError
+        UnauthorizedError
+        InternalServerError
+    ]
 }
 
 /// List all transactions across all accounts with offset/limit pagination.
@@ -105,6 +113,10 @@ operation ListAllTransactions {
         @required
         limit: Long
     }
+    errors: [
+        UnauthorizedError
+        InternalServerError
+    ]
 }
 
 list TransactionList {
