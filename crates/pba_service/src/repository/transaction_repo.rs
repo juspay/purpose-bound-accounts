@@ -6,6 +6,7 @@ use crate::domain::transaction::{
     TransactionDirection, TransactionRecord, TransactionStatus, TransactionType,
 };
 use crate::error::AppError;
+use crate::repository::insert_error::map_insert_error;
 
 #[derive(Debug, Default)]
 pub struct PoolSummaryExtended {
@@ -187,7 +188,7 @@ impl TransactionRepo {
         .bind(reverses_transaction_id)
         .fetch_one(tx.as_mut())
         .await
-        .map_err(|e| AppError::DatabaseError(e.to_string()))?;
+        .map_err(|e| map_insert_error(e, idempotency_key))?;
 
         Ok(row.into_domain())
     }

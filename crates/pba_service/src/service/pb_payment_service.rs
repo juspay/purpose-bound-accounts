@@ -286,7 +286,8 @@ impl PbPaymentService {
         // first one commits, then finds its key here. Roll back first, so the
         // replay's reads don't run while this connection holds the lock. A
         // same-key request for a different payment locks other rows; if it
-        // races this one, the unique index on the key rejects the later insert.
+        // races this one, the unique index on the key turns the later insert
+        // into `IdempotencyKeyConflict`.
         if let Some(key) = idempotency_key {
             if let Some(existing) = self
                 .transaction_repo
