@@ -287,6 +287,8 @@ impl TransferService {
 
     /// Posts or voids a pending transfer or reversal. Both legs share one
     /// TigerBeetle transfer, so both rows take the state TigerBeetle reports.
+    /// A row on this account that isn't a transfer is reported as not found,
+    /// the same rule the deposit routes apply to rows that aren't deposits.
     async fn resolve_transfer(
         &self,
         source_normal_id: Uuid,
@@ -298,7 +300,7 @@ impl TransferService {
             .get_by_id(transfer_id, source_normal_id)
             .await?;
         if source_row.transaction_type != TransactionType::Transfer {
-            return Err(AppError::TransactionNotPending(transfer_id.to_string()));
+            return Err(AppError::TransactionNotFound(transfer_id.to_string()));
         }
         let correlation_id = source_row.correlation_id.ok_or_else(|| {
             AppError::DatabaseError("transfer source row missing correlation_id".to_string())

@@ -27,7 +27,8 @@
 | Void of an expired hold | 500 for deposits and transfers. | 200 with the row `voided` (D3). |
 | Post that finds the hold already voided in TigerBeetle while PG still says pending | Payment refunds: rows marked `settled` (K3). Others: 409, row left `pending`. | 409 `TransactionNotPending`, rows `voided`. |
 | Repeating a deposit post or void | 409 `TransactionNotPending`. | 200 with the row unchanged (**D13**), like transfers and refunds already do. The opposite action still gets 409. |
-| Posting or voiding a transfer leg through a deposit endpoint | Posts the TigerBeetle transfer and updates only that one row. | 404 `TransactionNotFound`. |
+| Posting or voiding either leg of a transfer (the normal-account leg or the PB-side leg) through a deposit endpoint | Posts the TigerBeetle transfer and updates only that one row. | 404 `TransactionNotFound`. |
+| Posting or voiding a non-transfer row through a transfer endpoint | 409 `TransactionNotPending`. | 404 `TransactionNotFound`. |
 | Payment refund or reversal with a reused key and a different request | Returns the earlier row, or 500 if the key belongs to another operation (K2). | 409 `IdempotencyKeyConflict` naming the field that differs. |
 | Two concurrent payment refunds with the same key | The second gets 500 (unique index). | Both get the same refund. |
 
@@ -1951,7 +1952,9 @@ In `crates/pba_service/src/service/pb_payment_service.rs`:
     }
 ```
 
-If a TigerBeetle call fails partway through the loop, the transaction rolls back and the rows stay `pending`. A retry then hears "already posted" for the legs TigerBeetle already resolved and writes them, so the state still converges.
+If a TigerBeetle call fails partway through the loop, the transaction rolls back and the rows stay `pending`. If the caller retries the same action before the hold times out, the retry hears "already posted" (or "already voided") for the legs TigerBeetle already resolved and writes them, so the state converges. If nobody retries in time, the poller voids the still-pending rows from its own clock, and a leg TigerBeetle already posted stays posted in TigerBeetle but `voided` in PG (known gap; see the module doc of `service/hold.rs`).
+
+The two legs of a split refund are posted or voided in separate TigerBeetle calls, so the refund as a whole is not atomic: a post that straddles the timeout can leave one row `settled` and the other `voided` (409). Each row still matches TigerBeetle, and `resolve_refund` logs a warning when the legs disagree.
 
 - [ ] **Step 5: Run the refund scenarios**
 

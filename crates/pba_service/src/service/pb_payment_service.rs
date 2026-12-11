@@ -10,9 +10,7 @@ use crate::error::AppError;
 use crate::repository::ledger_repo::{LedgerRepo, MERCHANT_SETTLEMENT_TB_ID};
 use crate::repository::pb_account_repo::PbAccountRepo;
 use crate::repository::transaction_repo::TransactionRepo;
-use crate::service::hold::{
-    check_row, plan_hold_update, resolve_hold, HoldAction, HoldResolution, RowCheck,
-};
+use crate::service::hold::{check_row, plan_hold_update, resolve_hold, HoldAction, RowCheck};
 use crate::service::idempotency::{check_replay, ensure_refund_row, ReplayFingerprint};
 
 const PAYMENT_TRANSFER_CODE: u16 = 200;
@@ -583,6 +581,13 @@ impl PbPaymentService {
     /// Posts or voids a pending refund. Each leg is its own TigerBeetle transfer,
     /// so each row takes the state TigerBeetle reports for its leg. Posted
     /// refunds are `settled`, like the payments they undo.
+    ///
+    /// Known limitation: a refund split across the self and others pools has
+    /// two legs, posted or voided in separate TigerBeetle calls, so the refund
+    /// as a whole is not atomic. The legs can end in different states, e.g. a
+    /// post that straddles the timeout settles one leg and finds the other
+    /// expired (rows `settled` and `voided`, answer 409). Each row still
+    /// matches TigerBeetle; a warning is logged when the legs disagree.
     async fn resolve_refund(
         &self,
         pb_account_id: Uuid,
@@ -626,24 +631,43 @@ impl PbPaymentService {
             return Err(AppError::TransactionNotPending(refund_id.to_string()));
         }
 
-        let mut conflict = false;
-        for r in rows
+        // Every pending refund leg is a TigerBeetle hold. A leg without one
+        // can't be resolved safely, so refuse before asking TigerBeetle about
+        // any leg (the transaction rolls back).
+        if let Some(r) = rows
             .iter()
-            .filter(|r| r.status == TransactionStatus::Pending)
+            .find(|r| r.status == TransactionStatus::Pending && r.tb_transfer_id == 0)
         {
-            let resolution = if r.tb_transfer_id == 0 {
-                HoldResolution::Applied
-            } else {
-                resolve_hold(&self.ledger_repo, r.tb_transfer_id, action).await?
-            };
+            return Err(AppError::DatabaseError(format!(
+                "refund leg {} has no TigerBeetle transfer",
+                r.id
+            )));
+        }
+
+        let mut conflict = false;
+        let mut statuses = Vec::with_capacity(rows.len());
+        for r in &rows {
+            if r.status != TransactionStatus::Pending {
+                statuses.push(r.status);
+                continue;
+            }
+            let resolution = resolve_hold(&self.ledger_repo, r.tb_transfer_id, action).await?;
             let update = plan_hold_update(action, resolution, TransactionStatus::Settled);
             self.transaction_repo
                 .update_status_in_tx(&mut tx, r.id, update.row_status)
                 .await?;
             conflict |= update.conflict;
+            statuses.push(update.row_status);
         }
         tx.commit().await?;
 
+        if statuses.windows(2).any(|pair| pair[0] != pair[1]) {
+            tracing::warn!(
+                refund_id = %refund_id,
+                statuses = ?statuses,
+                "refund legs ended in different states"
+            );
+        }
         if conflict {
             return Err(AppError::TransactionNotPending(refund_id.to_string()));
         }
