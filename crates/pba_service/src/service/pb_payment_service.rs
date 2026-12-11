@@ -16,6 +16,24 @@ use crate::service::idempotency::{check_replay, ensure_refund_row, ReplayFingerp
 const PAYMENT_TRANSFER_CODE: u16 = 200;
 const MAX_SPLIT_RETRIES: u32 = 3;
 
+/// What resolving a refund's legs left behind.
+struct RefundLegsOutcome {
+    /// Every leg's status afterwards; legs that weren't pending keep theirs.
+    statuses: Vec<TransactionStatus>,
+    /// Whether the caller gets a 409 (TigerBeetle had gone the other way, or
+    /// the hold expired before a post).
+    conflict: bool,
+}
+
+/// A refund leg on the PB account `pb_account_id`: a payment-type row that
+/// undoes an earlier payment.
+fn is_refund_leg_of(row: &TransactionRecord, pb_account_id: Uuid) -> bool {
+    row.account_kind == AccountKind::Pb
+        && row.account_id == pb_account_id
+        && row.transaction_type == TransactionType::Payment
+        && row.reverses_transaction_id.is_some()
+}
+
 pub struct PbPaymentService {
     pub account_repo: Arc<PbAccountRepo>,
     pub ledger_repo: Arc<LedgerRepo>,
@@ -627,17 +645,8 @@ impl PbPaymentService {
             .transaction_repo
             .find_by_correlation_id_for_update(&mut tx, refund_id)
             .await?;
-        if rows.is_empty() {
+        if rows.is_empty() || !rows.iter().all(|r| is_refund_leg_of(r, pb_account_id)) {
             return Err(AppError::TransactionNotFound(refund_id.to_string()));
-        }
-        for r in &rows {
-            if r.account_kind != crate::domain::account_kind::AccountKind::Pb
-                || r.account_id != pb_account_id
-                || r.transaction_type != TransactionType::Payment
-                || r.reverses_transaction_id.is_none()
-            {
-                return Err(AppError::TransactionNotFound(refund_id.to_string()));
-            }
         }
 
         let checks: Vec<RowCheck> = rows
@@ -658,9 +667,38 @@ impl PbPaymentService {
             return Err(AppError::TransactionNotPending(refund_id.to_string()));
         }
 
+        let outcome = self.resolve_refund_legs(&mut tx, &rows, action).await?;
+        tx.commit().await?;
+
+        if outcome.statuses.windows(2).any(|pair| pair[0] != pair[1]) {
+            tracing::warn!(
+                refund_id = %refund_id,
+                statuses = ?outcome.statuses,
+                "refund legs ended in different states"
+            );
+        }
+        if outcome.conflict {
+            return Err(AppError::TransactionNotPending(refund_id.to_string()));
+        }
+        let updated = self
+            .transaction_repo
+            .find_by_correlation_id(refund_id)
+            .await?;
+        self.build_refund_result_from_rows(pb_account_id, refund_id, &updated)
+            .await
+    }
+
+    /// Asks TigerBeetle to post or void each pending leg of a refund, one call
+    /// per leg, and writes the state it reports to that leg's row in `tx`.
+    async fn resolve_refund_legs(
+        &self,
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        rows: &[TransactionRecord],
+        action: HoldAction,
+    ) -> Result<RefundLegsOutcome, AppError> {
         // Every pending refund leg is a TigerBeetle hold. A leg without one
         // can't be resolved safely, so refuse before asking TigerBeetle about
-        // any leg (the transaction rolls back).
+        // any leg (the caller's transaction rolls back).
         if let Some(r) = rows
             .iter()
             .find(|r| r.status == TransactionStatus::Pending && r.tb_transfer_id == 0)
@@ -673,7 +711,7 @@ impl PbPaymentService {
 
         let mut conflict = false;
         let mut statuses = Vec::with_capacity(rows.len());
-        for r in &rows {
+        for r in rows {
             if r.status != TransactionStatus::Pending {
                 statuses.push(r.status);
                 continue;
@@ -681,29 +719,12 @@ impl PbPaymentService {
             let resolution = resolve_hold(&self.ledger_repo, r.tb_transfer_id, action).await?;
             let update = plan_hold_update(action, resolution, TransactionStatus::Settled);
             self.transaction_repo
-                .update_status_in_tx(&mut tx, r.id, update.row_status)
+                .update_status_in_tx(tx, r.id, update.row_status)
                 .await?;
             conflict |= update.conflict;
             statuses.push(update.row_status);
         }
-        tx.commit().await?;
-
-        if statuses.windows(2).any(|pair| pair[0] != pair[1]) {
-            tracing::warn!(
-                refund_id = %refund_id,
-                statuses = ?statuses,
-                "refund legs ended in different states"
-            );
-        }
-        if conflict {
-            return Err(AppError::TransactionNotPending(refund_id.to_string()));
-        }
-        let updated = self
-            .transaction_repo
-            .find_by_correlation_id(refund_id)
-            .await?;
-        self.build_refund_result_from_rows(pb_account_id, refund_id, &updated)
-            .await
+        Ok(RefundLegsOutcome { statuses, conflict })
     }
 
     /// Returns the refund an idempotency key already made, if this request
@@ -716,10 +737,7 @@ impl PbPaymentService {
         amount: u64,
         key: &str,
     ) -> Result<RefundResult, AppError> {
-        ensure_refund_row(&existing, TransactionType::Payment, key)?;
-        let reverses_id = existing.reverses_transaction_id.ok_or_else(|| {
-            AppError::DatabaseError("refund row missing reverses_transaction_id".into())
-        })?;
+        let reverses_id = ensure_refund_row(&existing, TransactionType::Payment, key)?;
         let refund_id = existing.correlation_id.unwrap_or(existing.id);
         let refund_rows = self
             .transaction_repo
