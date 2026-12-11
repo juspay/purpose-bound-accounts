@@ -63,3 +63,56 @@ async fn concurrent_refunds_share_one_id(world: &mut PbaWorld, count: usize) {
         "expected one correlation_id, got {ids:?}"
     );
 }
+
+#[when(
+    regex = r#"^refunds of (\d+) paisa from the remembered and the last payment are sent at once with idempotency key "([^"]*)"$"#
+)]
+async fn concurrent_refunds_two_payments_same_key(world: &mut PbaWorld, amount: i64, key: String) {
+    let account_id = world.account_id.clone().expect("No account ID");
+    let first = world
+        .remembered_payment_id
+        .clone()
+        .expect("No remembered payment_id");
+    let second = world
+        .last_payment
+        .as_ref()
+        .expect("No prior payment")
+        .payment_id
+        .clone();
+    let requests = [first, second].map(|payment_id| {
+        let client = world.client.clone();
+        let account_id = account_id.clone();
+        let key = key.clone();
+        async move {
+            client
+                .refund_pb_account_payment()
+                .account_id(&account_id)
+                .payment_id(&payment_id)
+                .amount(amount)
+                .idempotency_key(&key)
+                .send()
+                .await
+        }
+    });
+    let results = futures::future::join_all(requests).await;
+    world.concurrent_successes = Some(results.iter().filter(|r| r.is_ok()).count());
+    let errors: Vec<crate::PbaError> = results
+        .iter()
+        .filter_map(|r| r.as_ref().err().map(|e| crate::pba_error(e)))
+        .collect();
+    world.concurrent_failures = Some(errors.len());
+    world.last_error = errors.into_iter().next();
+}
+
+#[then(regex = r#"^one of them succeeds and the other fails with "([^"]*)"$"#)]
+async fn one_succeeds_other_fails(world: &mut PbaWorld, expected_kind: String) {
+    assert_eq!(
+        world.concurrent_successes,
+        Some(1),
+        "expected one success; error: {:?}",
+        world.last_error
+    );
+    assert_eq!(world.concurrent_failures, Some(1));
+    let err = world.last_error.as_ref().expect("expected an error");
+    assert_eq!(err.kind, expected_kind, "message: {:?}", err.message);
+}

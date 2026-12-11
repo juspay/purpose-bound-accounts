@@ -219,3 +219,15 @@ Feature: Refund of PB → merchant payments
     And 20 concurrent refunds of 5000 paisa with idempotency key "rf-idem-max-1" are attempted on the last payment
     Then all 20 concurrent refunds succeed with one correlation_id
     And the PB account others-pool balance is 5000
+
+  Scenario: Concurrent refunds of two payments with the same key make one refund
+    Given a normal account exists for holder "rf-s25-ned"
+    And the normal account has balance 20000
+    And a "health" account exists for holder "rf-s25-ned" with origin IFSC "HDFC0030025" and account number "9030025001"
+    When I transfer 20000 paisa from the normal account to the PB account
+    And I pay 10000 to merchant "HOSP25" with MCC "8062" described as "first payment"
+    And I remember the payment_id
+    And I pay 10000 to merchant "HOSP25" with MCC "8062" described as "second payment"
+    And refunds of 2000 paisa from the remembered and the last payment are sent at once with idempotency key "rf-idem-ned-1"
+    Then one of them succeeds and the other fails with "IdempotencyKeyConflict"
+    And the PB account others-pool balance is 2000
