@@ -109,6 +109,19 @@ structure InternalServerError {
     message: String
 }
 
+/// The idempotency key was already used for a different request; the message
+/// names what differs. Also returned when a concurrent request with the same
+/// key commits first: retrying with the same key returns that request's
+/// result if the two requests match. Use a new key for a new request.
+@error("client")
+@httpError(409)
+structure IdempotencyKeyConflictError {
+    @required
+    error: String
+    @required
+    message: String
+}
+
 // An operation behind API-key auth.
 @mixin
 operation AuthenticatedOperation {
@@ -129,6 +142,7 @@ operation AccountOperation with [AuthenticatedOperation] {
 @mixin
 operation MoneyMovementOperation with [AccountOperation] {
     errors: [
+        IdempotencyKeyConflictError
         AccountNotActiveError
     ]
 }

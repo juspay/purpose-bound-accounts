@@ -49,6 +49,9 @@ pub enum AppError {
     },
     /// Payment has already been fully refunded (sum of refunds == original).
     PaymentFullyRefunded(String),
+    /// An idempotency key was reused for a different request. The message
+    /// names the key and what differs.
+    IdempotencyKeyConflict(String),
     /// Transfer rejected by TigerBeetle because debit would exceed credits (overdraft).
     /// This is retryable with a fresh balance read.
     ExceedsBalance,
@@ -116,6 +119,7 @@ impl std::fmt::Display for AppError {
             Self::PaymentFullyRefunded(id) => {
                 write!(f, "Payment {id} has already been fully refunded")
             }
+            Self::IdempotencyKeyConflict(msg) => write!(f, "{msg}"),
             Self::ExceedsBalance => write!(f, "Transfer exceeds available balance"),
             Self::PendingAlreadyPosted => write!(f, "Pending transfer already posted"),
             Self::PendingAlreadyVoided => write!(f, "Pending transfer already voided"),
@@ -171,6 +175,9 @@ impl AppError {
                 (StatusCode::BAD_REQUEST, "RefundAmountInvalidError")
             }
             Self::PaymentFullyRefunded(_) => (StatusCode::CONFLICT, "PaymentFullyRefundedError"),
+            Self::IdempotencyKeyConflict(_) => {
+                (StatusCode::CONFLICT, "IdempotencyKeyConflictError")
+            }
             Self::TigerBeetleError(_) | Self::DatabaseError(_) => {
                 (StatusCode::INTERNAL_SERVER_ERROR, "InternalServerError")
             }
@@ -407,6 +414,7 @@ mod response_parts_tests {
                 remaining: 1,
             },
             AppError::PaymentFullyRefunded("t".into()),
+            AppError::IdempotencyKeyConflict("k".into()),
             AppError::ExceedsBalance,
             AppError::PendingAlreadyPosted,
             AppError::PendingAlreadyVoided,
