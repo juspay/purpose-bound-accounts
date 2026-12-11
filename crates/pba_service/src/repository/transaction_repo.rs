@@ -260,6 +260,24 @@ impl TransactionRepo {
         Ok(result.rows_affected() > 0)
     }
 
+    /// Voids every row sharing `correlation_id` that is still `pending`;
+    /// returns how many rows changed. The guarded twin of
+    /// `update_status_by_correlation`, for the timeout poller: it writes from
+    /// its own clock, not from TigerBeetle, so it must only touch legs no
+    /// request has resolved yet.
+    pub async fn void_pending_by_correlation(&self, correlation_id: Uuid) -> Result<u64, AppError> {
+        let result = sqlx::query(
+            r#"UPDATE transactions SET status = $2, updated_at = now()
+               WHERE correlation_id = $1 AND status = $3"#,
+        )
+        .bind(correlation_id)
+        .bind(TransactionStatus::Voided.as_str())
+        .bind(TransactionStatus::Pending.as_str())
+        .execute(&self.pool)
+        .await?;
+        Ok(result.rows_affected())
+    }
+
     pub async fn update_status(
         &self,
         id: Uuid,

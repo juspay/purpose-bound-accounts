@@ -31,19 +31,14 @@ pub async fn run_pending_timeout_poller(
                             // Already handled this pair via the other leg in this cycle.
                             continue;
                         }
-                        match sqlx::query(
-                            r#"UPDATE transactions
-                               SET status = 'voided', updated_at = now()
-                               WHERE correlation_id = $1 AND status = 'pending'"#,
-                        )
-                        .bind(correlation_id)
-                        .execute(transaction_repo.pool())
-                        .await
+                        match transaction_repo
+                            .void_pending_by_correlation(correlation_id)
+                            .await
                         {
-                            Ok(result) => {
+                            Ok(rows_voided) => {
                                 tracing::warn!(
                                     correlation_id = %correlation_id,
-                                    rows_voided = result.rows_affected(),
+                                    rows_voided,
                                     "Pending transaction timed out and voided (all legs)"
                                 );
                             }
