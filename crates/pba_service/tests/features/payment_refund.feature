@@ -159,3 +159,53 @@ Feature: Refund of PB → merchant payments
     When I pay 1000 to merchant "HOSP12" with MCC "8062" described as "concurrent refund base"
     And 5 concurrent refunds of 300 paisa each are attempted on the last payment
     Then the total refunded amount across all refunds is at most 1000 paisa
+
+  # ── Idempotency key checks ────────────────────────────────────────────────
+
+  Scenario: Same idempotency key with a different amount is refused
+    Given a normal account exists for holder "rf-s20-ivy"
+    And the normal account has balance 20000
+    And a "health" account exists for holder "rf-s20-ivy" with origin IFSC "HDFC0030020" and account number "9030020001"
+    When I transfer 20000 paisa from the normal account to the PB account
+    And I pay 20000 to merchant "HOSP20" with MCC "8062" described as "idem amount"
+    And I refund 5000 paisa from the last payment with idempotency key "rf-idem-ivy-1"
+    Then the refund is successful
+    When I refund 6000 paisa from the last payment with idempotency key "rf-idem-ivy-1"
+    Then the refund fails with "IdempotencyKeyConflict"
+    And the error message contains "amount differs"
+    And the PB account others-pool balance is 5000
+
+  Scenario: Same idempotency key on a different payment is refused
+    Given a normal account exists for holder "rf-s21-jon"
+    And the normal account has balance 20000
+    And a "health" account exists for holder "rf-s21-jon" with origin IFSC "HDFC0030021" and account number "9030021001"
+    When I transfer 20000 paisa from the normal account to the PB account
+    And I pay 10000 to merchant "HOSP21" with MCC "8062" described as "first payment"
+    And I refund 2000 paisa from the last payment with idempotency key "rf-idem-jon-1"
+    Then the refund is successful
+    When I pay 10000 to merchant "HOSP21" with MCC "8062" described as "second payment"
+    And I refund 2000 paisa from the last payment with idempotency key "rf-idem-jon-1"
+    Then the refund fails with "IdempotencyKeyConflict"
+    And the error message contains "original transaction differs"
+    And the PB account others-pool balance is 2000
+
+  Scenario: Idempotency key already used by a payment is refused
+    Given a normal account exists for holder "rf-s22-kim"
+    And the normal account has balance 20000
+    And a "health" account exists for holder "rf-s22-kim" with origin IFSC "HDFC0030022" and account number "9030022001"
+    When I transfer 20000 paisa from the normal account to the PB account
+    And I pay 20000 to merchant "HOSP22" with MCC "8062" described as "keyed payment" with idempotency key "rf-idem-kim-1"
+    And I refund 5000 paisa from the last payment with idempotency key "rf-idem-kim-1"
+    Then the refund fails with "IdempotencyKeyConflict"
+    And the error message contains "different operation"
+    And the PB account others-pool balance is 0
+
+  Scenario: Concurrent refunds with the same idempotency key make one refund
+    Given a normal account exists for holder "rf-s23-lee"
+    And the normal account has balance 20000
+    And a "health" account exists for holder "rf-s23-lee" with origin IFSC "HDFC0030023" and account number "9030023001"
+    When I transfer 20000 paisa from the normal account to the PB account
+    And I pay 20000 to merchant "HOSP23" with MCC "8062" described as "concurrent idem"
+    And 5 concurrent refunds of 5000 paisa with idempotency key "rf-idem-lee-1" are attempted on the last payment
+    Then all 5 concurrent refunds succeed with one correlation_id
+    And the PB account others-pool balance is 5000
