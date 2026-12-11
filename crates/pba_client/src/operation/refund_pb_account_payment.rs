@@ -215,6 +215,8 @@ pub enum RefundPBAccountPaymentError {
     RefundAmountInvalidError(crate::types::error::RefundAmountInvalidError),
     #[allow(missing_docs)] // documentation missing in model
     PaymentFullyRefundedError(crate::types::error::PaymentFullyRefundedError),
+    /// The idempotency key was already used for a different request. The message names what differs. Use a new key for a new request.
+    IdempotencyKeyConflictError(crate::types::error::IdempotencyKeyConflictError),
     /// Missing or invalid credentials.
     UnauthorizedError(crate::types::error::UnauthorizedError),
     /// An unexpected failure in the service, its database or its ledger. Retry with the same idempotency key where the operation takes one.
@@ -250,6 +252,7 @@ impl RefundPBAccountPaymentError {
             Self::RefundNotRefundableError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::RefundAmountInvalidError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::PaymentFullyRefundedError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
+            Self::IdempotencyKeyConflictError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::UnauthorizedError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::InternalServerError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::Unhandled(e) => &e.meta,
@@ -279,6 +282,10 @@ impl RefundPBAccountPaymentError {
     pub fn is_payment_fully_refunded_error(&self) -> bool {
         matches!(self, Self::PaymentFullyRefundedError(_))
     }
+    /// Returns `true` if the error kind is `RefundPBAccountPaymentError::IdempotencyKeyConflictError`.
+    pub fn is_idempotency_key_conflict_error(&self) -> bool {
+        matches!(self, Self::IdempotencyKeyConflictError(_))
+    }
     /// Returns `true` if the error kind is `RefundPBAccountPaymentError::UnauthorizedError`.
     pub fn is_unauthorized_error(&self) -> bool {
         matches!(self, Self::UnauthorizedError(_))
@@ -307,6 +314,9 @@ impl ::std::error::Error for RefundPBAccountPaymentError {
             ::std::option::Option::Some(_inner)
             ,
             Self::PaymentFullyRefundedError(_inner) =>
+            ::std::option::Option::Some(_inner)
+            ,
+            Self::IdempotencyKeyConflictError(_inner) =>
             ::std::option::Option::Some(_inner)
             ,
             Self::UnauthorizedError(_inner) =>
@@ -340,6 +350,9 @@ impl ::std::fmt::Display for RefundPBAccountPaymentError {
             _inner.fmt(f)
             ,
             Self::PaymentFullyRefundedError(_inner) =>
+            _inner.fmt(f)
+            ,
+            Self::IdempotencyKeyConflictError(_inner) =>
             _inner.fmt(f)
             ,
             Self::UnauthorizedError(_inner) =>
@@ -385,6 +398,9 @@ impl ::aws_smithy_types::error::metadata::ProvideErrorMetadata for RefundPBAccou
             ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
             ,
             Self::PaymentFullyRefundedError(_inner) =>
+            ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
+            ,
+            Self::IdempotencyKeyConflictError(_inner) =>
             ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
             ,
             Self::UnauthorizedError(_inner) =>

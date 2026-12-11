@@ -345,6 +345,12 @@ if builder.message.is_none() { builder.message = Some(Default::default()) }
                 builder
             }
 
+pub(crate) fn idempotency_key_conflict_error_correct_errors(mut builder: crate::types::error::builders::IdempotencyKeyConflictErrorBuilder) -> crate::types::error::builders::IdempotencyKeyConflictErrorBuilder {
+                if builder.error.is_none() { builder.error = Some(Default::default()) }
+if builder.message.is_none() { builder.message = Some(Default::default()) }
+                builder
+            }
+
 pub(crate) fn refund_pb_account_payment_output_output_correct_errors(mut builder: crate::operation::refund_pb_account_payment::builders::RefundPbAccountPaymentOutputBuilder) -> crate::operation::refund_pb_account_payment::builders::RefundPbAccountPaymentOutputBuilder {
                 if builder.refund_id.is_none() { builder.refund_id = Some(Default::default()) }
 if builder.original_payment_id.is_none() { builder.original_payment_id = Some(Default::default()) }

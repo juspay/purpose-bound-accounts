@@ -33,6 +33,8 @@ pub use crate::types::error::_refund_amount_invalid_error::RefundAmountInvalidEr
 
 pub use crate::types::error::_payment_fully_refunded_error::PaymentFullyRefundedError;
 
+pub use crate::types::error::_idempotency_key_conflict_error::IdempotencyKeyConflictError;
+
 pub use crate::types::error::_transfer_not_reversible_error::TransferNotReversibleError;
 
 pub use crate::types::error::_transfer_already_reversed_error::TransferAlreadyReversedError;
@@ -48,6 +50,8 @@ mod _deposit_not_found_error;
 mod _deposit_not_pending_error;
 
 mod _funding_type_required_error;
+
+mod _idempotency_key_conflict_error;
 
 mod _insufficient_funds_error;
 

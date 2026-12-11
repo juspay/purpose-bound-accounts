@@ -33,6 +33,8 @@ pub use crate::types::error::_refund_amount_invalid_error::RefundAmountInvalidEr
 
 pub use crate::types::error::_payment_fully_refunded_error::PaymentFullyRefundedErrorBuilder;
 
+pub use crate::types::error::_idempotency_key_conflict_error::IdempotencyKeyConflictErrorBuilder;
+
 pub use crate::types::error::_transfer_not_reversible_error::TransferNotReversibleErrorBuilder;
 
 pub use crate::types::error::_transfer_already_reversed_error::TransferAlreadyReversedErrorBuilder;

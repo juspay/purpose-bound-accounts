@@ -1642,11 +1642,11 @@
                         }
                     },
                     "409": {
-                        "description": "TransferAlreadyReversedError 409 response",
+                        "description": "IdempotencyKeyConflictError 409 response",
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/TransferAlreadyReversedErrorResponseContent"
+                                    "$ref": "#/components/schemas/IdempotencyKeyConflictErrorResponseContent"
                                 }
                             }
                         }
@@ -2443,11 +2443,11 @@
                         }
                     },
                     "409": {
-                        "description": "PaymentFullyRefundedError 409 response",
+                        "description": "IdempotencyKeyConflictError 409 response",
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/PaymentFullyRefundedErrorResponseContent"
+                                    "$ref": "#/components/schemas/IdempotencyKeyConflictErrorResponseContent"
                                 }
                             }
                         }
@@ -3749,6 +3749,22 @@
                     "purpose_code"
                 ]
             },
+            "IdempotencyKeyConflictErrorResponseContent": {
+                "type": "object",
+                "description": "The idempotency key was already used for a different request. The message\nnames what differs. Use a new key for a new request.",
+                "properties": {
+                    "error": {
+                        "type": "string"
+                    },
+                    "message": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "error",
+                    "message"
+                ]
+            },
             "InsufficientFundsErrorResponseContent": {
                 "type": "object",
                 "properties": {
@@ -4131,21 +4147,6 @@
                     "kyc_tier",
                     "status",
                     "updated_at"
-                ]
-            },
-            "PaymentFullyRefundedErrorResponseContent": {
-                "type": "object",
-                "properties": {
-                    "error": {
-                        "type": "string"
-                    },
-                    "message": {
-                        "type": "string"
-                    }
-                },
-                "required": [
-                    "error",
-                    "message"
                 ]
             },
             "PoolType": {
@@ -4696,22 +4697,6 @@
                     "deposit",
                     "payment",
                     "withdrawal"
-                ]
-            },
-            "TransferAlreadyReversedErrorResponseContent": {
-                "type": "object",
-                "description": "The transfer has already been reversed.",
-                "properties": {
-                    "error": {
-                        "type": "string"
-                    },
-                    "message": {
-                        "type": "string"
-                    }
-                },
-                "required": [
-                    "error",
-                    "message"
                 ]
             },
             "TransferToPBAccountRequestContent": {

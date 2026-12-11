@@ -215,6 +215,8 @@ pub enum ReverseNormalAccountTransferError {
     TransferAlreadyReversedError(crate::types::error::TransferAlreadyReversedError),
     /// The reversal amount is zero or larger than the transfer.
     ReversalAmountInvalidError(crate::types::error::ReversalAmountInvalidError),
+    /// The idempotency key was already used for a different request. The message names what differs. Use a new key for a new request.
+    IdempotencyKeyConflictError(crate::types::error::IdempotencyKeyConflictError),
     #[allow(missing_docs)] // documentation missing in model
     InsufficientFundsError(crate::types::error::InsufficientFundsError),
     /// The request is malformed or a field is out of range.
@@ -254,6 +256,7 @@ impl ReverseNormalAccountTransferError {
             Self::TransferNotReversibleError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::TransferAlreadyReversedError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::ReversalAmountInvalidError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
+            Self::IdempotencyKeyConflictError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::InsufficientFundsError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::ValidationError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::UnauthorizedError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
@@ -284,6 +287,10 @@ impl ReverseNormalAccountTransferError {
     /// Returns `true` if the error kind is `ReverseNormalAccountTransferError::ReversalAmountInvalidError`.
     pub fn is_reversal_amount_invalid_error(&self) -> bool {
         matches!(self, Self::ReversalAmountInvalidError(_))
+    }
+    /// Returns `true` if the error kind is `ReverseNormalAccountTransferError::IdempotencyKeyConflictError`.
+    pub fn is_idempotency_key_conflict_error(&self) -> bool {
+        matches!(self, Self::IdempotencyKeyConflictError(_))
     }
     /// Returns `true` if the error kind is `ReverseNormalAccountTransferError::InsufficientFundsError`.
     pub fn is_insufficient_funds_error(&self) -> bool {
@@ -323,6 +330,9 @@ impl ::std::error::Error for ReverseNormalAccountTransferError {
             Self::ReversalAmountInvalidError(_inner) =>
             ::std::option::Option::Some(_inner)
             ,
+            Self::IdempotencyKeyConflictError(_inner) =>
+            ::std::option::Option::Some(_inner)
+            ,
             Self::InsufficientFundsError(_inner) =>
             ::std::option::Option::Some(_inner)
             ,
@@ -360,6 +370,9 @@ impl ::std::fmt::Display for ReverseNormalAccountTransferError {
             _inner.fmt(f)
             ,
             Self::ReversalAmountInvalidError(_inner) =>
+            _inner.fmt(f)
+            ,
+            Self::IdempotencyKeyConflictError(_inner) =>
             _inner.fmt(f)
             ,
             Self::InsufficientFundsError(_inner) =>
@@ -411,6 +424,9 @@ impl ::aws_smithy_types::error::metadata::ProvideErrorMetadata for ReverseNormal
             ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
             ,
             Self::ReversalAmountInvalidError(_inner) =>
+            ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
+            ,
+            Self::IdempotencyKeyConflictError(_inner) =>
             ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
             ,
             Self::InsufficientFundsError(_inner) =>

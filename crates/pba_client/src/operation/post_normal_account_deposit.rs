@@ -201,9 +201,9 @@ builder
 pub enum PostNormalAccountDepositError {
     #[allow(missing_docs)] // documentation missing in model
     AccountNotFoundError(crate::types::error::AccountNotFoundError),
-    #[allow(missing_docs)] // documentation missing in model
+    /// Not returned by the server: deposit post and void return TransactionNotFoundError / TransactionNotPendingError. Kept so existing SDK code that matches it still compiles.
     DepositNotFoundError(crate::types::error::DepositNotFoundError),
-    #[allow(missing_docs)] // documentation missing in model
+    /// Not returned by the server: deposit post and void return TransactionNotFoundError / TransactionNotPendingError. Kept so existing SDK code that matches it still compiles.
     DepositNotPendingError(crate::types::error::DepositNotPendingError),
     #[allow(missing_docs)] // documentation missing in model
     TransactionNotFoundError(crate::types::error::TransactionNotFoundError),
