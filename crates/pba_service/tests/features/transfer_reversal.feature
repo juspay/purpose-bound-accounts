@@ -103,6 +103,41 @@ Feature: Reversal of normal → PB transfers
     When I reverse 1500 paisa from the transfer with idempotency key "rev-jay-key-1"
     Then the reversal is successful
 
+  Scenario: Same idempotency key with a different reversal amount is refused
+    Given a normal account exists for holder "rev-ian-01"
+    And the normal account has balance 5000
+    And a "health" account exists for holder "rev-ian-01" with origin IFSC "HDFC0031010" and account number "9031010001"
+    When I transfer 3000 paisa from the normal account to the PB account
+    And I reverse 1000 paisa from the transfer with idempotency key "rev-ian-key-1"
+    Then the reversal is successful
+    When I reverse 2000 paisa from the transfer with idempotency key "rev-ian-key-1"
+    Then the reversal fails with "IdempotencyKeyConflict"
+    And the error message contains "amount differs"
+    And the normal account balance is 3000
+
+  Scenario: Same idempotency key on a different transfer is refused
+    Given a normal account exists for holder "rev-jon-01"
+    And the normal account has balance 5000
+    And a "health" account exists for holder "rev-jon-01" with origin IFSC "HDFC0031011" and account number "9031011001"
+    When I transfer 1000 paisa from the normal account to the PB account
+    And I reverse 500 paisa from the transfer with idempotency key "rev-jon-key-1"
+    Then the reversal is successful
+    When I transfer 1000 paisa from the normal account to the PB account
+    And I reverse 500 paisa from the transfer with idempotency key "rev-jon-key-1"
+    Then the reversal fails with "IdempotencyKeyConflict"
+    And the error message contains "original transaction differs"
+    And the normal account balance is 3500
+
+  Scenario: Idempotency key already used by a transfer is refused
+    Given a normal account exists for holder "rev-kim-01"
+    And the normal account has balance 5000
+    And a "health" account exists for holder "rev-kim-01" with origin IFSC "HDFC0031012" and account number "9031012001"
+    When I transfer 1000 paisa from the normal account to the PB account with idempotency key "rev-kim-key-1"
+    And I reverse 500 paisa from the transfer with idempotency key "rev-kim-key-1"
+    Then the reversal fails with "IdempotencyKeyConflict"
+    And the error message contains "different operation"
+    And the normal account balance is 4000
+
   Scenario: Wrong source account in URL returns not-found
     Given a normal account exists for holder "rev-kay-01"
     And the normal account has balance 5000
