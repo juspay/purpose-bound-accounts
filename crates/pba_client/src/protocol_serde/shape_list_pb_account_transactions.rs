@@ -24,6 +24,32 @@ pub fn de_list_pb_account_transactions_http_error(_response_status: u16, _respon
             ;
             tmp
         }),
+        "UnauthorizedError" => crate::operation::list_pb_account_transactions::ListPBAccountTransactionsError::UnauthorizedError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::UnauthorizedErrorBuilder::default();
+                    output = crate::protocol_serde::shape_unauthorized_error::de_unauthorized_error_json_err(_response_body, output).map_err(crate::operation::list_pb_account_transactions::ListPBAccountTransactionsError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::unauthorized_error_correct_errors(output).build().map_err(crate::operation::list_pb_account_transactions::ListPBAccountTransactionsError::unhandled)?
+                }
+            ;
+            tmp
+        }),
+        "InternalServerError" => crate::operation::list_pb_account_transactions::ListPBAccountTransactionsError::InternalServerError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::InternalServerErrorBuilder::default();
+                    output = crate::protocol_serde::shape_internal_server_error::de_internal_server_error_json_err(_response_body, output).map_err(crate::operation::list_pb_account_transactions::ListPBAccountTransactionsError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::internal_server_error_correct_errors(output).build().map_err(crate::operation::list_pb_account_transactions::ListPBAccountTransactionsError::unhandled)?
+                }
+            ;
+            tmp
+        }),
         _ => crate::operation::list_pb_account_transactions::ListPBAccountTransactionsError::generic(generic)
     })
 }

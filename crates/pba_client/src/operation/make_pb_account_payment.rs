@@ -205,6 +205,10 @@ pub enum MakePBAccountPaymentError {
     InvalidMccError(crate::types::error::InvalidMccError),
     #[allow(missing_docs)] // documentation missing in model
     InsufficientFundsError(crate::types::error::InsufficientFundsError),
+    /// Missing or invalid credentials.
+    UnauthorizedError(crate::types::error::UnauthorizedError),
+    /// An unexpected failure in the service, its database or its ledger. Retry with the same idempotency key where the operation takes one.
+    InternalServerError(crate::types::error::InternalServerError),
     /// An unexpected error occurred (e.g., invalid JSON returned by the service or an unknown error code).
                     #[deprecated(note = "Matching `Unhandled` directly is not forwards compatible. Instead, match using a \
     variable wildcard pattern and check `.code()`:
@@ -234,6 +238,8 @@ impl MakePBAccountPaymentError {
             Self::AccountNotActiveError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::InvalidMccError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::InsufficientFundsError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
+            Self::UnauthorizedError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
+            Self::InternalServerError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::Unhandled(e) => &e.meta,
         }
     }
@@ -253,6 +259,14 @@ impl MakePBAccountPaymentError {
     pub fn is_insufficient_funds_error(&self) -> bool {
         matches!(self, Self::InsufficientFundsError(_))
     }
+    /// Returns `true` if the error kind is `MakePBAccountPaymentError::UnauthorizedError`.
+    pub fn is_unauthorized_error(&self) -> bool {
+        matches!(self, Self::UnauthorizedError(_))
+    }
+    /// Returns `true` if the error kind is `MakePBAccountPaymentError::InternalServerError`.
+    pub fn is_internal_server_error(&self) -> bool {
+        matches!(self, Self::InternalServerError(_))
+    }
 }
 impl ::std::error::Error for MakePBAccountPaymentError {
     fn source(&self) -> ::std::option::Option<&(dyn ::std::error::Error + 'static)> {
@@ -267,6 +281,12 @@ impl ::std::error::Error for MakePBAccountPaymentError {
             ::std::option::Option::Some(_inner)
             ,
             Self::InsufficientFundsError(_inner) =>
+            ::std::option::Option::Some(_inner)
+            ,
+            Self::UnauthorizedError(_inner) =>
+            ::std::option::Option::Some(_inner)
+            ,
+            Self::InternalServerError(_inner) =>
             ::std::option::Option::Some(_inner)
             ,
             Self::Unhandled(_inner) => {
@@ -288,6 +308,12 @@ impl ::std::fmt::Display for MakePBAccountPaymentError {
             _inner.fmt(f)
             ,
             Self::InsufficientFundsError(_inner) =>
+            _inner.fmt(f)
+            ,
+            Self::UnauthorizedError(_inner) =>
+            _inner.fmt(f)
+            ,
+            Self::InternalServerError(_inner) =>
             _inner.fmt(f)
             ,
             Self::Unhandled(_inner) => {
@@ -323,6 +349,12 @@ impl ::aws_smithy_types::error::metadata::ProvideErrorMetadata for MakePBAccount
             Self::InsufficientFundsError(_inner) =>
             ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
             ,
+            Self::UnauthorizedError(_inner) =>
+            ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
+            ,
+            Self::InternalServerError(_inner) =>
+            ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
+            ,
             Self::Unhandled(_inner) => {
                 &_inner.meta
             }
@@ -338,9 +370,9 @@ impl ::aws_smithy_runtime_api::client::result::CreateUnhandledError for MakePBAc
     }
 }
 
-pub use crate::operation::make_pb_account_payment::_make_pb_account_payment_output::MakePbAccountPaymentOutput;
-
 pub use crate::operation::make_pb_account_payment::_make_pb_account_payment_input::MakePbAccountPaymentInput;
+
+pub use crate::operation::make_pb_account_payment::_make_pb_account_payment_output::MakePbAccountPaymentOutput;
 
 mod _make_pb_account_payment_input;
 

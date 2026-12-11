@@ -209,6 +209,14 @@ pub enum VoidPBAccountDepositError {
     DepositNotFoundError(crate::types::error::DepositNotFoundError),
     #[allow(missing_docs)] // documentation missing in model
     DepositNotPendingError(crate::types::error::DepositNotPendingError),
+    #[allow(missing_docs)] // documentation missing in model
+    TransactionNotFoundError(crate::types::error::TransactionNotFoundError),
+    #[allow(missing_docs)] // documentation missing in model
+    TransactionNotPendingError(crate::types::error::TransactionNotPendingError),
+    /// Missing or invalid credentials.
+    UnauthorizedError(crate::types::error::UnauthorizedError),
+    /// An unexpected failure in the service, its database or its ledger. Retry with the same idempotency key where the operation takes one.
+    InternalServerError(crate::types::error::InternalServerError),
     /// An unexpected error occurred (e.g., invalid JSON returned by the service or an unknown error code).
                     #[deprecated(note = "Matching `Unhandled` directly is not forwards compatible. Instead, match using a \
     variable wildcard pattern and check `.code()`:
@@ -237,6 +245,10 @@ impl VoidPBAccountDepositError {
             Self::AccountNotFoundError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::DepositNotFoundError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::DepositNotPendingError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
+            Self::TransactionNotFoundError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
+            Self::TransactionNotPendingError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
+            Self::UnauthorizedError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
+            Self::InternalServerError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::Unhandled(e) => &e.meta,
         }
     }
@@ -252,6 +264,22 @@ impl VoidPBAccountDepositError {
     pub fn is_deposit_not_pending_error(&self) -> bool {
         matches!(self, Self::DepositNotPendingError(_))
     }
+    /// Returns `true` if the error kind is `VoidPBAccountDepositError::TransactionNotFoundError`.
+    pub fn is_transaction_not_found_error(&self) -> bool {
+        matches!(self, Self::TransactionNotFoundError(_))
+    }
+    /// Returns `true` if the error kind is `VoidPBAccountDepositError::TransactionNotPendingError`.
+    pub fn is_transaction_not_pending_error(&self) -> bool {
+        matches!(self, Self::TransactionNotPendingError(_))
+    }
+    /// Returns `true` if the error kind is `VoidPBAccountDepositError::UnauthorizedError`.
+    pub fn is_unauthorized_error(&self) -> bool {
+        matches!(self, Self::UnauthorizedError(_))
+    }
+    /// Returns `true` if the error kind is `VoidPBAccountDepositError::InternalServerError`.
+    pub fn is_internal_server_error(&self) -> bool {
+        matches!(self, Self::InternalServerError(_))
+    }
 }
 impl ::std::error::Error for VoidPBAccountDepositError {
     fn source(&self) -> ::std::option::Option<&(dyn ::std::error::Error + 'static)> {
@@ -263,6 +291,18 @@ impl ::std::error::Error for VoidPBAccountDepositError {
             ::std::option::Option::Some(_inner)
             ,
             Self::DepositNotPendingError(_inner) =>
+            ::std::option::Option::Some(_inner)
+            ,
+            Self::TransactionNotFoundError(_inner) =>
+            ::std::option::Option::Some(_inner)
+            ,
+            Self::TransactionNotPendingError(_inner) =>
+            ::std::option::Option::Some(_inner)
+            ,
+            Self::UnauthorizedError(_inner) =>
+            ::std::option::Option::Some(_inner)
+            ,
+            Self::InternalServerError(_inner) =>
             ::std::option::Option::Some(_inner)
             ,
             Self::Unhandled(_inner) => {
@@ -281,6 +321,18 @@ impl ::std::fmt::Display for VoidPBAccountDepositError {
             _inner.fmt(f)
             ,
             Self::DepositNotPendingError(_inner) =>
+            _inner.fmt(f)
+            ,
+            Self::TransactionNotFoundError(_inner) =>
+            _inner.fmt(f)
+            ,
+            Self::TransactionNotPendingError(_inner) =>
+            _inner.fmt(f)
+            ,
+            Self::UnauthorizedError(_inner) =>
+            _inner.fmt(f)
+            ,
+            Self::InternalServerError(_inner) =>
             _inner.fmt(f)
             ,
             Self::Unhandled(_inner) => {
@@ -313,6 +365,18 @@ impl ::aws_smithy_types::error::metadata::ProvideErrorMetadata for VoidPBAccount
             Self::DepositNotPendingError(_inner) =>
             ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
             ,
+            Self::TransactionNotFoundError(_inner) =>
+            ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
+            ,
+            Self::TransactionNotPendingError(_inner) =>
+            ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
+            ,
+            Self::UnauthorizedError(_inner) =>
+            ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
+            ,
+            Self::InternalServerError(_inner) =>
+            ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
+            ,
             Self::Unhandled(_inner) => {
                 &_inner.meta
             }
@@ -328,9 +392,9 @@ impl ::aws_smithy_runtime_api::client::result::CreateUnhandledError for VoidPBAc
     }
 }
 
-pub use crate::operation::void_pb_account_deposit::_void_pb_account_deposit_output::VoidPbAccountDepositOutput;
-
 pub use crate::operation::void_pb_account_deposit::_void_pb_account_deposit_input::VoidPbAccountDepositInput;
+
+pub use crate::operation::void_pb_account_deposit::_void_pb_account_deposit_output::VoidPbAccountDepositOutput;
 
 mod _void_pb_account_deposit_input;
 
