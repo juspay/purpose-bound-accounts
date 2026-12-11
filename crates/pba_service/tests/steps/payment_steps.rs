@@ -68,22 +68,7 @@ async fn attempt_payment(
             world.last_error = None;
         }
         Err(e) => {
-            let err_str = format!("{e:?}");
-            let kind = if err_str.contains("AccountNotActive") || err_str.contains("409") {
-                "account_not_active"
-            } else if err_str.contains("InvalidMcc") {
-                "invalid_mcc"
-            } else if err_str.contains("InsufficientFunds") {
-                "insufficient_funds"
-            } else if err_str.contains("422") {
-                "insufficient_funds"
-            } else {
-                "unknown"
-            };
-            world.last_error = Some(crate::PbaError {
-                kind: kind.to_string(),
-                message: None,
-            });
+            world.last_error = Some(crate::pba_error(&e));
         }
     }
 }
@@ -172,8 +157,8 @@ async fn payment_rejected_insufficient(world: &mut PbaWorld) {
         .as_ref()
         .expect("Expected an error but got success (last_error is None)");
     assert_eq!(
-        err.kind, "insufficient_funds",
-        "Expected insufficient_funds but got: {}",
+        err.kind, "InsufficientFunds",
+        "Expected InsufficientFunds but got: {}",
         err.kind
     );
 }
@@ -181,7 +166,7 @@ async fn payment_rejected_insufficient(world: &mut PbaWorld) {
 #[then("the payment should be rejected as invalid MCC")]
 async fn payment_rejected_invalid_mcc(world: &mut PbaWorld) {
     let err = world.last_error.as_ref().expect("Expected an error");
-    assert_eq!(err.kind, "invalid_mcc");
+    assert_eq!(err.kind, "InvalidMcc");
 }
 
 #[then("the payment should be rejected as account not active")]
@@ -191,8 +176,8 @@ async fn payment_rejected_not_active(world: &mut PbaWorld) {
         .as_ref()
         .expect("Expected an error but got success");
     assert_eq!(
-        err.kind, "account_not_active",
-        "Expected account_not_active but got: {}",
+        err.kind, "AccountNotActive",
+        "Expected AccountNotActive but got: {}",
         err.kind
     );
 }
@@ -341,25 +326,6 @@ async fn list_transactions_for_current_account(world: &mut PbaWorld) {
 
 // ── Refund step bindings ──────────────────────────────────────────────────────
 
-// Helper: extract PascalCase error kind from the SDK error Debug string.
-fn classify_refund_error(err_str: &str) -> &'static str {
-    if err_str.contains("RefundNotRefundable") {
-        "RefundNotRefundable"
-    } else if err_str.contains("RefundAmountInvalid") {
-        "RefundAmountInvalid"
-    } else if err_str.contains("PaymentFullyRefunded") {
-        "PaymentFullyRefunded"
-    } else if err_str.contains("PbAccountNotActive") {
-        "PbAccountNotActive"
-    } else if err_str.contains("TransactionNotPending") {
-        "TransactionNotPending"
-    } else if err_str.contains("TransactionNotFound") {
-        "TransactionNotFound"
-    } else {
-        "unknown"
-    }
-}
-
 #[when(regex = r#"^I refund (\d+) paisa from the last payment$"#)]
 async fn refund_last_payment(world: &mut PbaWorld, amount: i64) {
     // Save previous correlation for idempotency-replay assertion.
@@ -389,11 +355,7 @@ async fn refund_last_payment(world: &mut PbaWorld, amount: i64) {
             world.last_error = None;
         }
         Err(e) => {
-            let s = format!("{e:?}");
-            world.last_error = Some(crate::PbaError {
-                kind: classify_refund_error(&s).to_string(),
-                message: Some(s),
-            });
+            world.last_error = Some(crate::pba_error(&e));
         }
     }
 }
@@ -432,11 +394,7 @@ async fn refund_with_idem(world: &mut PbaWorld, amount: i64, key: String) {
             world.last_error = None;
         }
         Err(e) => {
-            let s = format!("{e:?}");
-            world.last_error = Some(crate::PbaError {
-                kind: classify_refund_error(&s).to_string(),
-                message: Some(s),
-            });
+            world.last_error = Some(crate::pba_error(&e));
         }
     }
 }
@@ -460,11 +418,7 @@ async fn attempt_refund_last_refund(world: &mut PbaWorld, amount: i64) {
     match result {
         Ok(_) => panic!("expected refund-of-refund to fail"),
         Err(e) => {
-            let s = format!("{e:?}");
-            world.last_error = Some(crate::PbaError {
-                kind: classify_refund_error(&s).to_string(),
-                message: Some(s),
-            });
+            world.last_error = Some(crate::pba_error(&e));
         }
     }
 }
@@ -492,11 +446,7 @@ async fn attempt_refund_wrong_account(world: &mut PbaWorld, amount: i64) {
     match result {
         Ok(_) => panic!("expected refund with wrong account to fail"),
         Err(e) => {
-            let s = format!("{e:?}");
-            world.last_error = Some(crate::PbaError {
-                kind: classify_refund_error(&s).to_string(),
-                message: Some(s),
-            });
+            world.last_error = Some(crate::pba_error(&e));
         }
     }
 }
@@ -657,11 +607,7 @@ async fn initiate_pending_refund(world: &mut PbaWorld, amount: i64) {
             world.last_error = None;
         }
         Err(e) => {
-            let s = format!("{e:?}");
-            world.last_error = Some(crate::PbaError {
-                kind: classify_refund_error(&s).to_string(),
-                message: Some(s),
-            });
+            world.last_error = Some(crate::pba_error(&e));
         }
     }
 }
@@ -691,11 +637,7 @@ async fn post_pending_refund(world: &mut PbaWorld) {
             world.last_error = None;
         }
         Err(e) => {
-            let s = format!("{e:?}");
-            world.last_error = Some(crate::PbaError {
-                kind: classify_refund_error(&s).to_string(),
-                message: Some(s),
-            });
+            world.last_error = Some(crate::pba_error(&e));
         }
     }
 }
@@ -718,11 +660,7 @@ async fn void_pending_refund(world: &mut PbaWorld) {
             world.last_error = None;
         }
         Err(e) => {
-            let s = format!("{e:?}");
-            world.last_error = Some(crate::PbaError {
-                kind: classify_refund_error(&s).to_string(),
-                message: Some(s),
-            });
+            world.last_error = Some(crate::pba_error(&e));
         }
     }
 }
@@ -811,11 +749,7 @@ async fn initiate_pending_refund_with_timeout(
             world.last_error = None;
         }
         Err(e) => {
-            let s = format!("{e:?}");
-            world.last_error = Some(crate::PbaError {
-                kind: classify_refund_error(&s).to_string(),
-                message: Some(s),
-            });
+            world.last_error = Some(crate::pba_error(&e));
         }
     }
 }

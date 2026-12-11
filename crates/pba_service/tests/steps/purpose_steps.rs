@@ -66,11 +66,8 @@ async fn attempt_get_purpose_type(world: &mut PbaWorld, purpose_code: String) {
             world.last_purpose_code = Some(output.purpose_code().to_string());
             world.last_error = None;
         }
-        Err(_) => {
-            world.last_error = Some(crate::PbaError {
-                kind: "not_found".into(),
-                message: None,
-            });
+        Err(e) => {
+            world.last_error = Some(crate::pba_error(&e));
         }
     }
 }
@@ -81,5 +78,9 @@ async fn purpose_type_not_found(world: &mut PbaWorld) {
         .last_error
         .as_ref()
         .expect("Expected an error but got success");
-    assert_eq!(err.kind, "not_found");
+    assert_eq!(
+        err.kind, "PurposeTypeNotFound",
+        "got error message: {:?}",
+        err.message
+    );
 }

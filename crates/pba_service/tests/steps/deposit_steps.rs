@@ -92,11 +92,8 @@ async fn attempt_deposit(world: &mut PbaWorld, amount: i64, ifsc: String, accoun
             world.last_deposit_pool = Some(output.pool().to_string());
             world.last_error = None;
         }
-        Err(_) => {
-            world.last_error = Some(crate::PbaError {
-                kind: "account_not_active".into(),
-                message: None,
-            });
+        Err(e) => {
+            world.last_error = Some(crate::pba_error(&e));
         }
     }
 }
@@ -156,9 +153,14 @@ async fn total_balance_should_be(world: &mut PbaWorld, expected: i64) {
 
 #[then("the deposit should be rejected as account not active")]
 async fn deposit_rejected_not_active(world: &mut PbaWorld) {
-    assert!(
-        world.last_error.is_some(),
-        "Expected deposit to be rejected"
+    let err = world
+        .last_error
+        .as_ref()
+        .expect("Expected deposit to be rejected");
+    assert_eq!(
+        err.kind, "AccountNotActive",
+        "got error message: {:?}",
+        err.message
     );
 }
 
@@ -325,11 +327,8 @@ async fn attempt_post_deposit(world: &mut PbaWorld, deposit_id: String) {
         Ok(_) => {
             world.last_error = None;
         }
-        Err(_) => {
-            world.last_error = Some(crate::PbaError {
-                kind: "deposit_error".into(),
-                message: None,
-            });
+        Err(e) => {
+            world.last_error = Some(crate::pba_error(&e));
         }
     }
 }
@@ -348,11 +347,8 @@ async fn attempt_void_deposit(world: &mut PbaWorld, deposit_id: String) {
         Ok(_) => {
             world.last_error = None;
         }
-        Err(_) => {
-            world.last_error = Some(crate::PbaError {
-                kind: "deposit_error".into(),
-                message: None,
-            });
+        Err(e) => {
+            world.last_error = Some(crate::pba_error(&e));
         }
     }
 }
@@ -376,11 +372,8 @@ async fn attempt_post_again(world: &mut PbaWorld) {
         Ok(_) => {
             world.last_error = None;
         }
-        Err(_) => {
-            world.last_error = Some(crate::PbaError {
-                kind: "deposit_not_pending".into(),
-                message: None,
-            });
+        Err(e) => {
+            world.last_error = Some(crate::pba_error(&e));
         }
     }
 }
@@ -404,20 +397,22 @@ async fn attempt_void_again(world: &mut PbaWorld) {
         Ok(_) => {
             world.last_error = None;
         }
-        Err(_) => {
-            world.last_error = Some(crate::PbaError {
-                kind: "deposit_not_pending".into(),
-                message: None,
-            });
+        Err(e) => {
+            world.last_error = Some(crate::pba_error(&e));
         }
     }
 }
 
 #[then("the operation should be rejected")]
 async fn operation_rejected(world: &mut PbaWorld) {
-    assert!(
-        world.last_error.is_some(),
-        "Expected operation to be rejected, but no error was recorded"
+    let err = world
+        .last_error
+        .as_ref()
+        .expect("Expected operation to be rejected, but no error was recorded");
+    assert_ne!(
+        err.kind, "unknown",
+        "expected a typed server error, got message: {:?}",
+        err.message
     );
 }
 
@@ -514,11 +509,8 @@ async fn attempt_deposit_without_funding_type(
             world.last_deposit_pool = Some(output.pool().to_string());
             world.last_error = None;
         }
-        Err(_) => {
-            world.last_error = Some(crate::PbaError {
-                kind: "funding_type_required".into(),
-                message: None,
-            });
+        Err(e) => {
+            world.last_error = Some(crate::pba_error(&e));
         }
     }
 }
@@ -552,10 +544,7 @@ async fn attempt_deposit_with_funding_type(
             world.last_error = None;
         }
         Err(e) => {
-            world.last_error = Some(crate::PbaError {
-                kind: format!("{e:?}"),
-                message: None,
-            });
+            world.last_error = Some(crate::pba_error(&e));
         }
     }
 }
