@@ -52,6 +52,16 @@ Feature: Expired holds
     And the normal account balance is 5000
     And the PB account others-pool balance is 0
 
+  Scenario: A deposit cannot be posted through the transfer endpoint
+    Given a normal account exists for holder "hx-s07-gus"
+    When I create a pending deposit of 3000 paisa to the normal account with timeout 120
+    And I attempt to post the normal account deposit through the transfer endpoint
+    Then the operation fails with "TransactionNotFound"
+    And the normal account balance is 0
+    When I attempt to void the normal account deposit
+    Then the response is successful
+    And the normal account balance is 0
+
   Scenario: Posting an expired transfer is refused and voiding it succeeds
     Given a normal account exists for holder "hx-s03-cat"
     And the normal account has balance 5000
