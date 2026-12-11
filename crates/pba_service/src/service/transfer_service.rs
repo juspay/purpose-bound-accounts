@@ -14,6 +14,7 @@ use crate::repository::normal_account_repo::NormalAccountRepo;
 use crate::repository::pb_account_repo::PbAccountRepo;
 use crate::repository::transaction_repo::TransactionRepo;
 use crate::service::hold::{check_row, plan_hold_update, resolve_hold, HoldAction, RowCheck};
+use crate::service::idempotency::{check_replay, ensure_refund_row, ReplayFingerprint};
 
 const MAX_RETRIES: u32 = 3;
 
@@ -393,28 +394,15 @@ impl TransferService {
                 .find_by_idempotency_key(AccountKind::Normal, source_normal_id, key)
                 .await?
             {
-                let correlation_id = existing.correlation_id.ok_or_else(|| {
-                    AppError::DatabaseError(
-                        "reversal source row missing correlation_id".to_string(),
+                return self
+                    .replay_reversal(
+                        existing,
+                        source_normal_id,
+                        original_transfer_id,
+                        amount,
+                        key,
                     )
-                })?;
-                let legs = self
-                    .transaction_repo
-                    .find_by_correlation_id(correlation_id)
-                    .await?;
-                if legs.len() != 2 {
-                    return Err(AppError::DatabaseError(
-                        "reversal correlation has != 2 legs".to_string(),
-                    ));
-                }
-                let mut result = self.reversal_legs_to_result(&legs, source_normal_id);
-                // Best-effort lookup of the original amount via the reverses_transaction_id link.
-                if let Some(orig_id) = legs.iter().find_map(|l| l.reverses_transaction_id) {
-                    if let Ok(orig) = self.transaction_repo.get_transaction(orig_id).await {
-                        result.original_amount = orig.amount;
-                    }
-                }
-                return Ok(result);
+                    .await;
             }
         }
 
@@ -636,6 +624,60 @@ impl TransferService {
             }
             Err(e) => Err(e),
         }
+    }
+
+    /// Returns the reversal an idempotency key already made, if this request
+    /// matches it. Refuses the key if it was used for anything else. The key is
+    /// stored on the normal-side reversal row, which links to the original.
+    async fn replay_reversal(
+        &self,
+        existing: TransactionRecord,
+        source_normal_id: Uuid,
+        original_transfer_id: Uuid,
+        amount: u64,
+        key: &str,
+    ) -> Result<ReversalResult, AppError> {
+        ensure_refund_row(&existing, TransactionType::Transfer, key)?;
+        let stored_original = existing.reverses_transaction_id.ok_or_else(|| {
+            AppError::DatabaseError("reversal row missing reverses_transaction_id".to_string())
+        })?;
+        check_replay(
+            &ReplayFingerprint::refund(
+                TransactionType::Transfer,
+                AccountKind::Normal,
+                existing.account_id,
+                stored_original,
+                existing.amount,
+            ),
+            &ReplayFingerprint::refund(
+                TransactionType::Transfer,
+                AccountKind::Normal,
+                source_normal_id,
+                original_transfer_id,
+                amount,
+            ),
+            key,
+        )?;
+
+        let correlation_id = existing.correlation_id.ok_or_else(|| {
+            AppError::DatabaseError("reversal source row missing correlation_id".to_string())
+        })?;
+        let legs = self
+            .transaction_repo
+            .find_by_correlation_id(correlation_id)
+            .await?;
+        if legs.len() != 2 {
+            return Err(AppError::DatabaseError(
+                "reversal correlation has != 2 legs".to_string(),
+            ));
+        }
+        let mut result = self.reversal_legs_to_result(&legs, source_normal_id);
+        result.original_amount = self
+            .transaction_repo
+            .get_transaction(original_transfer_id)
+            .await?
+            .amount;
+        Ok(result)
     }
 
     fn reversal_legs_to_result(
