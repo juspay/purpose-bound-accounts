@@ -122,6 +122,33 @@ pub struct PbaError {
     pub message: Option<String>,
 }
 
+/// The Smithy error shape the server named in `x-amzn-errortype`, without the
+/// trailing `Error`: `AccountNotActiveError` → `AccountNotActive`.
+/// "unknown" means the response carried no error type (for example, the call
+/// failed before the server answered).
+pub fn error_kind<E: pba_client::error::ProvideErrorMetadata>(err: &E) -> String {
+    match err.code() {
+        Some(code) => code.strip_suffix("Error").unwrap_or(code).to_string(),
+        None => "unknown".to_string(),
+    }
+}
+
+/// A recorded SDK error: the shape kind and the server's message. The message
+/// falls back to the SDK error's Debug text when the server sent none.
+pub fn pba_error<E>(err: &E) -> PbaError
+where
+    E: pba_client::error::ProvideErrorMetadata + std::fmt::Debug,
+{
+    PbaError {
+        kind: error_kind(err),
+        message: Some(
+            err.message()
+                .map(str::to_string)
+                .unwrap_or_else(|| format!("{err:?}")),
+        ),
+    }
+}
+
 impl Default for PbaWorld {
     fn default() -> Self {
         let base_url =

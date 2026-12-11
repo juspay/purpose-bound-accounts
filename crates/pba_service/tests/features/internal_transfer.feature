@@ -44,7 +44,8 @@ Feature: Internal transfers from normal accounts to PB accounts
     And a "health" account exists for holder "fay-tx-01" with origin IFSC "HDFC0015005" and account number "9015005001"
     When I freeze the normal account
     And I attempt to transfer 1000 paisa from the normal account to the PB account
-    Then the transfer fails with "NormalAccountNotActive"
+    Then the transfer fails with "AccountNotActive"
+    And the error message contains "Normal account not active"
 
   Scenario: Destination frozen rejects transfer
     Given a normal account exists for holder "gus-tx-01"
@@ -52,7 +53,8 @@ Feature: Internal transfers from normal accounts to PB accounts
     And a "health" account exists for holder "gus-tx-01" with origin IFSC "HDFC0016006" and account number "9016006001"
     When I freeze the PB account
     And I attempt to transfer 1000 paisa from the normal account to the PB account
-    Then the transfer fails with "PbAccountNotActive"
+    Then the transfer fails with "AccountNotActive"
+    And the error message contains "PB account not active"
 
   Scenario: Idempotency replay returns the same transfer
     Given a normal account exists for holder "han-tx-01"

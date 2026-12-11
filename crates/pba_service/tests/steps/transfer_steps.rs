@@ -28,9 +28,7 @@ async fn transfer_to_pb(world: &mut PbaWorld, amount: i64) {
             world.last_error = None;
         }
         Err(e) => {
-            let kind = extract_transfer_error_kind(&e);
-            let message = extract_transfer_error_message(&e);
-            world.last_error = Some(crate::PbaError { kind, message });
+            world.last_error = Some(crate::pba_error(&e));
         }
     }
 }
@@ -69,9 +67,7 @@ async fn transfer_to_pb_with_idempotency(
             world.last_error = None;
         }
         Err(e) => {
-            let kind = extract_transfer_error_kind(&e);
-            let message = extract_transfer_error_message(&e);
-            world.last_error = Some(crate::PbaError { kind, message });
+            world.last_error = Some(crate::pba_error(&e));
         }
     }
 }
@@ -100,9 +96,7 @@ async fn attempt_transfer_to_pb(world: &mut PbaWorld, amount: i64) {
             world.last_error = None;
         }
         Err(e) => {
-            let kind = extract_transfer_error_kind(&e);
-            let message = extract_transfer_error_message(&e);
-            world.last_error = Some(crate::PbaError { kind, message });
+            world.last_error = Some(crate::pba_error(&e));
         }
     }
 }
@@ -197,9 +191,7 @@ async fn post_pending_transfer(world: &mut PbaWorld) {
             world.last_error = None;
         }
         Err(e) => {
-            let kind = extract_transfer_error_kind(&e);
-            let message = extract_transfer_error_message(&e);
-            world.last_error = Some(crate::PbaError { kind, message });
+            world.last_error = Some(crate::pba_error(&e));
         }
     }
 }
@@ -257,9 +249,7 @@ async fn void_pending_transfer(world: &mut PbaWorld) {
             world.last_error = None;
         }
         Err(e) => {
-            let kind = extract_transfer_error_kind(&e);
-            let message = extract_transfer_error_message(&e);
-            world.last_error = Some(crate::PbaError { kind, message });
+            world.last_error = Some(crate::pba_error(&e));
         }
     }
 }
@@ -322,9 +312,7 @@ async fn retry_transfer_with_idempotency(world: &mut PbaWorld, idempotency_key: 
             world.last_error = None;
         }
         Err(e) => {
-            let kind = extract_transfer_error_kind(&e);
-            let message = extract_transfer_error_message(&e);
-            world.last_error = Some(crate::PbaError { kind, message });
+            world.last_error = Some(crate::pba_error(&e));
         }
     }
 }
@@ -403,11 +391,10 @@ async fn transfer_fails_with(world: &mut PbaWorld, expected_kind: String) {
         .last_error
         .as_ref()
         .expect("Expected transfer failure but no error was recorded");
-    assert!(
-        err.kind.contains(&expected_kind),
-        "expected error containing '{}' but got '{}'",
-        expected_kind,
-        err.kind
+    assert_eq!(
+        err.kind, expected_kind,
+        "got error message: {:?}",
+        err.message
     );
 }
 
@@ -642,45 +629,11 @@ async fn error_code_is(world: &mut PbaWorld, expected_code: String) {
         .last_error
         .as_ref()
         .expect("Expected an error but none was recorded");
-    assert!(
-        err.kind.contains(&expected_code),
-        "expected error code '{}' in error but got '{}'",
-        expected_code,
-        err.kind
+    assert_eq!(
+        err.kind, expected_code,
+        "got error message: {:?}",
+        err.message
     );
-}
-
-// ── Private helpers ───────────────────────────────────────────────────────────
-
-fn extract_transfer_error_kind<E>(e: &E) -> String
-where
-    E: std::fmt::Debug + std::fmt::Display,
-{
-    let s = format!("{e:?}");
-    for code in &[
-        "InsufficientFunds",
-        "NormalAccountNotActive",
-        "PbAccountNotActive",
-        "AccountNotFound",
-        "AccountNotActive",
-        "TransferNotReversible",
-        "TransferAlreadyReversed",
-        "ReversalAmountInvalid",
-        "TransactionNotFound",
-        "TransactionNotPending",
-    ] {
-        if s.contains(code) {
-            return code.to_string();
-        }
-    }
-    s
-}
-
-fn extract_transfer_error_message<E>(e: &E) -> Option<String>
-where
-    E: std::fmt::Debug,
-{
-    Some(format!("{e:?}"))
 }
 
 // ── Reversal ──────────────────────────────────────────────────────────────────
@@ -714,9 +667,7 @@ async fn reverse_transfer(world: &mut PbaWorld, amount: i64) {
             world.last_error = None;
         }
         Err(e) => {
-            let kind = extract_transfer_error_kind(&e);
-            let message = extract_transfer_error_message(&e);
-            world.last_error = Some(crate::PbaError { kind, message });
+            world.last_error = Some(crate::pba_error(&e));
         }
     }
 }
@@ -760,9 +711,7 @@ async fn reverse_transfer_with_idempotency(
             world.last_error = None;
         }
         Err(e) => {
-            let kind = extract_transfer_error_kind(&e);
-            let message = extract_transfer_error_message(&e);
-            world.last_error = Some(crate::PbaError { kind, message });
+            world.last_error = Some(crate::pba_error(&e));
         }
     }
 }
@@ -925,9 +874,7 @@ async fn initiate_pending_reversal(world: &mut PbaWorld, amount: i64) {
             world.last_error = None;
         }
         Err(e) => {
-            let kind = extract_transfer_error_kind(&e);
-            let message = extract_transfer_error_message(&e);
-            world.last_error = Some(crate::PbaError { kind, message });
+            world.last_error = Some(crate::pba_error(&e));
         }
     }
 }
@@ -1005,9 +952,7 @@ async fn attempt_void_reversal(world: &mut PbaWorld) {
     match result {
         Ok(_) => panic!("void should have failed but succeeded"),
         Err(e) => {
-            let kind = extract_transfer_error_kind(&e);
-            let message = extract_transfer_error_message(&e);
-            world.last_error = Some(crate::PbaError { kind, message });
+            world.last_error = Some(crate::pba_error(&e));
         }
     }
 }
@@ -1066,9 +1011,7 @@ async fn initiate_pending_reversal_with_timeout(
             world.last_error = None;
         }
         Err(e) => {
-            let kind = extract_transfer_error_kind(&e);
-            let message = extract_transfer_error_message(&e);
-            world.last_error = Some(crate::PbaError { kind, message });
+            world.last_error = Some(crate::pba_error(&e));
         }
     }
 }
