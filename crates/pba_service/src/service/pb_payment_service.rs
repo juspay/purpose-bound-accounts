@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use uuid::Uuid;
 
+use crate::domain::account_kind::AccountKind;
 use crate::domain::pool::PaymentSplit;
 use crate::domain::transaction::{
     TransactionDirection, TransactionRecord, TransactionStatus, TransactionType,
@@ -12,6 +13,7 @@ use crate::repository::transaction_repo::TransactionRepo;
 use crate::service::hold::{
     check_row, plan_hold_update, resolve_hold, HoldAction, HoldResolution, RowCheck,
 };
+use crate::service::idempotency::{check_replay, ensure_refund_row, ReplayFingerprint};
 
 const PAYMENT_TRANSFER_CODE: u16 = 200;
 const MAX_SPLIT_RETRIES: u32 = 3;
@@ -251,74 +253,7 @@ impl PbPaymentService {
         gateway_ref: Option<&str>,
         idempotency_key: Option<&str>,
     ) -> Result<RefundResult, AppError> {
-        // Step 1: idempotency replay.
-        if let Some(key) = idempotency_key {
-            if let Some(existing) = self
-                .transaction_repo
-                .find_by_idempotency_key(
-                    crate::domain::account_kind::AccountKind::Pb,
-                    pb_account_id,
-                    key,
-                )
-                .await?
-            {
-                let correlation_id = existing.correlation_id.unwrap_or(existing.id);
-                let refund_rows = self
-                    .transaction_repo
-                    .find_by_correlation_id(correlation_id)
-                    .await?;
-                let amount_to_self: u64 = refund_rows
-                    .iter()
-                    .filter(|r| r.pool.as_deref() == Some("self"))
-                    .map(|r| r.amount)
-                    .sum();
-                let amount_to_others: u64 = refund_rows
-                    .iter()
-                    .filter(|r| r.pool.as_deref() == Some("others"))
-                    .map(|r| r.amount)
-                    .sum();
-                let total_amount = amount_to_self + amount_to_others;
-
-                // Recover original_payment_id from a refund row's reverses_transaction_id.
-                let reverses_id = refund_rows
-                    .first()
-                    .and_then(|r| r.reverses_transaction_id)
-                    .ok_or_else(|| {
-                        AppError::DatabaseError("refund row missing reverses_transaction_id".into())
-                    })?;
-                let original_row = self.transaction_repo.get_transaction(reverses_id).await?;
-                let original_payment_id_resolved =
-                    original_row.correlation_id.unwrap_or(original_row.id);
-                let originals = self
-                    .transaction_repo
-                    .find_by_correlation_id(original_payment_id_resolved)
-                    .await?;
-                let original_amount: u64 = originals.iter().map(|r| r.amount).sum();
-                // `originals.len()` is 1 or 2 for payments written by make_payment
-                // (others-pool row, optional self-pool row).
-                let mut total_refunded: u64 = 0;
-                for o in &originals {
-                    total_refunded += self.transaction_repo.sum_refunds_of(o.id).await?;
-                }
-                let remaining_refundable = original_amount.saturating_sub(total_refunded);
-
-                return Ok(RefundResult {
-                    refund_id: correlation_id,
-                    original_payment_id: original_payment_id_resolved,
-                    account_id: pb_account_id,
-                    amount: total_amount,
-                    amount_to_self,
-                    amount_to_others,
-                    original_amount,
-                    remaining_refundable,
-                    status: existing.status,
-                    correlation_id,
-                    created_at: existing.created_at,
-                });
-            }
-        }
-
-        // Step 2: open a PG transaction up front and load the original payment
+        // Step 1: open a PG transaction up front and load the original payment
         // rows under `SELECT … FOR UPDATE`. The lock is held until commit (after
         // the TB transfer below), so a concurrent refund of the same payment
         // blocks here instead of racing the remaining-amount check.
@@ -327,6 +262,21 @@ impl PbPaymentService {
             .transaction_repo
             .find_by_correlation_id_for_update(&mut tx, original_payment_id)
             .await?;
+
+        // Idempotency replay, checked under the lock: a concurrent request with
+        // the same key waits above until the first one commits, then replays it.
+        if let Some(key) = idempotency_key {
+            if let Some(existing) = self
+                .transaction_repo
+                .find_by_idempotency_key(AccountKind::Pb, pb_account_id, key)
+                .await?
+            {
+                return self
+                    .replay_refund(existing, pb_account_id, original_payment_id, amount, key)
+                    .await;
+            }
+        }
+
         if original_rows.is_empty() {
             return Err(AppError::TransactionNotFound(
                 original_payment_id.to_string(),
@@ -702,6 +652,50 @@ impl PbPaymentService {
             .find_by_correlation_id(refund_id)
             .await?;
         self.build_refund_result_from_rows(pb_account_id, refund_id, &updated)
+            .await
+    }
+
+    /// Returns the refund an idempotency key already made, if this request
+    /// matches it. Refuses the key if it was used for anything else.
+    async fn replay_refund(
+        &self,
+        existing: TransactionRecord,
+        pb_account_id: Uuid,
+        original_payment_id: Uuid,
+        amount: u64,
+        key: &str,
+    ) -> Result<RefundResult, AppError> {
+        ensure_refund_row(&existing, TransactionType::Payment, key)?;
+        let reverses_id = existing.reverses_transaction_id.ok_or_else(|| {
+            AppError::DatabaseError("refund row missing reverses_transaction_id".into())
+        })?;
+        let refund_id = existing.correlation_id.unwrap_or(existing.id);
+        let refund_rows = self
+            .transaction_repo
+            .find_by_correlation_id(refund_id)
+            .await?;
+        let original_row = self.transaction_repo.get_transaction(reverses_id).await?;
+        let stored_original = original_row.correlation_id.unwrap_or(original_row.id);
+        let stored_amount: u64 = refund_rows.iter().map(|r| r.amount).sum();
+
+        check_replay(
+            &ReplayFingerprint::refund(
+                TransactionType::Payment,
+                AccountKind::Pb,
+                existing.account_id,
+                stored_original,
+                stored_amount,
+            ),
+            &ReplayFingerprint::refund(
+                TransactionType::Payment,
+                AccountKind::Pb,
+                pb_account_id,
+                original_payment_id,
+                amount,
+            ),
+            key,
+        )?;
+        self.build_refund_result_from_rows(pb_account_id, refund_id, &refund_rows)
             .await
     }
 

@@ -99,6 +99,8 @@ pub struct PbaWorld {
     previous_refund_correlation_id: Option<String>,
     /// Total refunded amount across a concurrent-refund burst
     concurrent_refund_total_amount: Option<i64>,
+    /// Correlation ids of the successful refunds in a concurrent burst
+    concurrent_refund_correlation_ids: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone)]
@@ -214,6 +216,7 @@ impl Default for PbaWorld {
             last_refund_status: None,
             previous_refund_correlation_id: None,
             concurrent_refund_total_amount: None,
+            concurrent_refund_correlation_ids: None,
         }
     }
 }
