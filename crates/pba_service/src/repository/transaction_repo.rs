@@ -47,6 +47,16 @@ pub struct TransactionRepo {
     pool: PgPool,
 }
 
+const FIND_BY_IDEMPOTENCY_KEY_SQL: &str = r#"
+    SELECT id, account_id, account_kind, type, status, amount, pool, direction,
+           source_ifsc, source_account, gateway_ref, timeout_seconds,
+           merchant_id, merchant_mcc, description, funding_type,
+           tb_transfer_id::text as tb_transfer_id, idempotency_key, correlation_id,
+           reverses_transaction_id, created_at, updated_at
+    FROM transactions
+    WHERE account_kind = $1 AND account_id = $2 AND idempotency_key = $3
+"#;
+
 #[derive(sqlx::FromRow)]
 struct TransactionRow {
     id: Uuid,
@@ -342,22 +352,32 @@ impl TransactionRepo {
         account_id: Uuid,
         key: &str,
     ) -> Result<Option<TransactionRecord>, AppError> {
-        let row = sqlx::query_as::<_, TransactionRow>(
-            r#"
-            SELECT id, account_id, account_kind, type, status, amount, pool, direction,
-                   source_ifsc, source_account, gateway_ref, timeout_seconds,
-                   merchant_id, merchant_mcc, description, funding_type,
-                   tb_transfer_id::text as tb_transfer_id, idempotency_key, correlation_id,
-                   reverses_transaction_id, created_at, updated_at
-            FROM transactions
-            WHERE account_kind = $1 AND account_id = $2 AND idempotency_key = $3
-            "#,
-        )
-        .bind(account_kind.as_str())
-        .bind(account_id)
-        .bind(key)
-        .fetch_optional(&self.pool)
-        .await?;
+        let row = sqlx::query_as::<_, TransactionRow>(FIND_BY_IDEMPOTENCY_KEY_SQL)
+            .bind(account_kind.as_str())
+            .bind(account_id)
+            .bind(key)
+            .fetch_optional(&self.pool)
+            .await?;
+
+        Ok(row.map(|r| r.into_domain()))
+    }
+
+    /// `find_by_idempotency_key` inside `tx`, so a caller holding a row lock
+    /// doesn't need a second pool connection, and sees every row committed
+    /// before its lock was granted.
+    pub async fn find_by_idempotency_key_in_tx(
+        &self,
+        tx: &mut PgTransaction<'_, Postgres>,
+        account_kind: crate::domain::account_kind::AccountKind,
+        account_id: Uuid,
+        key: &str,
+    ) -> Result<Option<TransactionRecord>, AppError> {
+        let row = sqlx::query_as::<_, TransactionRow>(FIND_BY_IDEMPOTENCY_KEY_SQL)
+            .bind(account_kind.as_str())
+            .bind(account_id)
+            .bind(key)
+            .fetch_optional(tx.as_mut())
+            .await?;
 
         Ok(row.map(|r| r.into_domain()))
     }
