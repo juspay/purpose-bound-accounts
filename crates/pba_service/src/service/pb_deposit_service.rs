@@ -201,7 +201,10 @@ impl PbDepositService {
         account_id: Uuid,
         deposit_id: Uuid,
     ) -> Result<TransactionRecord, AppError> {
-        let txn = self.find_deposit(account_id, deposit_id).await?;
+        let txn = self
+            .transaction_repo
+            .get_deposit(deposit_id, account_id)
+            .await?;
         let updated = resolve_single_row_hold(
             &self.ledger_repo,
             &self.transaction_repo,
@@ -220,7 +223,10 @@ impl PbDepositService {
         deposit_id: Uuid,
         _reason: Option<&str>,
     ) -> Result<TransactionRecord, AppError> {
-        let txn = self.find_deposit(account_id, deposit_id).await?;
+        let txn = self
+            .transaction_repo
+            .get_deposit(deposit_id, account_id)
+            .await?;
         let updated = resolve_single_row_hold(
             &self.ledger_repo,
             &self.transaction_repo,
@@ -231,23 +237,6 @@ impl PbDepositService {
         .await?;
         tracing::info!(deposit_id = %deposit_id, account_id = %account_id, amount = updated.amount, "Deposit voided");
         Ok(updated)
-    }
-
-    /// The deposit `deposit_id` on this account. Any other row is reported as
-    /// not found, so a transfer leg can't be posted through the deposit route.
-    async fn find_deposit(
-        &self,
-        account_id: Uuid,
-        deposit_id: Uuid,
-    ) -> Result<TransactionRecord, AppError> {
-        let txn = self
-            .transaction_repo
-            .get_by_id(deposit_id, account_id)
-            .await?;
-        if !txn.is_deposit() {
-            return Err(AppError::TransactionNotFound(deposit_id.to_string()));
-        }
-        Ok(txn)
     }
 }
 

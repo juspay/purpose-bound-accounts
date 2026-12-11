@@ -123,11 +123,16 @@ pub struct TransactionRecord {
 }
 
 impl TransactionRecord {
-    /// A deposit: money into the account from outside PBA. Other rows (transfer
-    /// legs, payments, refunds) can't be posted or voided as deposits.
+    /// A solo deposit: money into the account from outside PBA, recorded as one
+    /// row with no `correlation_id`. The PB-side leg of a transfer is also an
+    /// inbound `Deposit` row, but it shares its TigerBeetle transfer with the
+    /// normal-account leg, so it carries a `correlation_id` and is not a
+    /// deposit here. Only solo deposits can be posted or voided as deposits;
+    /// transfer legs, payments and refunds go through their own routes.
     pub fn is_deposit(&self) -> bool {
         self.transaction_type == TransactionType::Deposit
             && self.direction == TransactionDirection::Inbound
+            && self.correlation_id.is_none()
     }
 
     pub fn amount_display(&self) -> String {
@@ -216,5 +221,82 @@ mod tests {
     fn type_label_renders_payment_when_no_reverses_link() {
         let r = make(TransactionType::Payment, None);
         assert_eq!(r.type_label(), "Payment");
+    }
+
+    /// A pending row with the fields `is_deposit` looks at.
+    fn pending_row(
+        account_kind: AccountKind,
+        transaction_type: TransactionType,
+        direction: TransactionDirection,
+        correlation_id: Option<Uuid>,
+        reverses: Option<Uuid>,
+    ) -> TransactionRecord {
+        TransactionRecord {
+            account_kind,
+            status: TransactionStatus::Pending,
+            direction,
+            correlation_id,
+            ..make(transaction_type, reverses)
+        }
+    }
+
+    #[test]
+    fn solo_pb_deposit_is_a_deposit() {
+        let r = pending_row(
+            AccountKind::Pb,
+            TransactionType::Deposit,
+            TransactionDirection::Inbound,
+            None,
+            None,
+        );
+        assert!(r.is_deposit());
+    }
+
+    #[test]
+    fn solo_normal_account_deposit_is_a_deposit() {
+        let r = pending_row(
+            AccountKind::Normal,
+            TransactionType::Deposit,
+            TransactionDirection::Inbound,
+            None,
+            None,
+        );
+        assert!(r.is_deposit());
+    }
+
+    #[test]
+    fn pb_side_leg_of_a_transfer_is_not_a_deposit() {
+        let r = pending_row(
+            AccountKind::Pb,
+            TransactionType::Deposit,
+            TransactionDirection::Inbound,
+            Some(Uuid::now_v7()),
+            None,
+        );
+        assert!(!r.is_deposit());
+    }
+
+    #[test]
+    fn normal_side_leg_of_a_transfer_is_not_a_deposit() {
+        let r = pending_row(
+            AccountKind::Normal,
+            TransactionType::Transfer,
+            TransactionDirection::Outbound,
+            Some(Uuid::now_v7()),
+            None,
+        );
+        assert!(!r.is_deposit());
+    }
+
+    #[test]
+    fn refund_row_is_not_a_deposit() {
+        let r = pending_row(
+            AccountKind::Pb,
+            TransactionType::Payment,
+            TransactionDirection::Inbound,
+            Some(Uuid::now_v7()),
+            Some(Uuid::now_v7()),
+        );
+        assert!(!r.is_deposit());
     }
 }
