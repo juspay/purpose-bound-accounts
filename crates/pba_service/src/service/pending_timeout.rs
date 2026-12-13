@@ -23,6 +23,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
+use sqlx::{Postgres, Transaction as PgTransaction};
 use uuid::Uuid;
 
 use crate::domain::transaction::{TransactionRecord, TransactionStatus};
@@ -99,25 +100,45 @@ async fn expire_hold(
         return Ok(());
     }
     let (untracked, pending) = split_untracked(pending);
-    for write in &untracked {
+    void_untracked(transactions, &mut tx, &untracked).await?;
+    if !pending.is_empty() {
+        let holds = distinct_holds(&pending);
+        let resolutions = resolve_holds(ledger, &holds, HoldAction::Void).await?;
+        let writes = plan_expiry(&pending, &holds, &resolutions);
+        record_expiry(transactions, &mut tx, &writes).await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Writes `voided` to timed-out rows that have no TigerBeetle transfer, in
+/// `tx` (see `split_untracked`).
+async fn void_untracked(
+    transactions: &TransactionRepo,
+    tx: &mut PgTransaction<'_, Postgres>,
+    writes: &[ExpiryWrite],
+) -> Result<(), AppError> {
+    for write in writes {
         transactions
-            .update_status_in_tx(&mut tx, write.row_id, write.status)
+            .update_status_in_tx(tx, write.row_id, write.status)
             .await?;
         tracing::warn!(
             transaction_id = %write.row_id,
             "Timed-out pending row has no TigerBeetle transfer; voided"
         );
     }
-    if pending.is_empty() {
-        tx.commit().await?;
-        return Ok(());
-    }
+    Ok(())
+}
 
-    let holds = distinct_holds(&pending);
-    let resolutions = resolve_holds(ledger, &holds, HoldAction::Void).await?;
-    for write in plan_expiry(&pending, &holds, &resolutions) {
+/// Writes what TigerBeetle reported for a timed-out hold's rows, in `tx`.
+async fn record_expiry(
+    transactions: &TransactionRepo,
+    tx: &mut PgTransaction<'_, Postgres>,
+    writes: &[ExpiryWrite],
+) -> Result<(), AppError> {
+    for write in writes {
         transactions
-            .update_status_in_tx(&mut tx, write.row_id, write.status)
+            .update_status_in_tx(tx, write.row_id, write.status)
             .await?;
         if write.found_posted {
             tracing::warn!(
@@ -130,7 +151,6 @@ async fn expire_hold(
             tracing::warn!(transaction_id = %write.row_id, "Pending transaction timed out and voided");
         }
     }
-    tx.commit().await?;
     Ok(())
 }
 
