@@ -21,6 +21,8 @@ pub enum Error {
     InternalServerError(crate::types::error::InternalServerError),
     #[allow(missing_docs)] // documentation missing in model
     InvalidMccError(crate::types::error::InvalidMccError),
+    /// The account can't move to the requested status: a closed account stays closed.
+    InvalidStatusTransitionError(crate::types::error::InvalidStatusTransitionError),
     #[allow(missing_docs)] // documentation missing in model
     PaymentFullyRefundedError(crate::types::error::PaymentFullyRefundedError),
     #[allow(missing_docs)] // documentation missing in model
@@ -66,6 +68,7 @@ impl ::std::fmt::Display for Error {
             Error::InsufficientFundsError(inner) => inner.fmt(f),
             Error::InternalServerError(inner) => inner.fmt(f),
             Error::InvalidMccError(inner) => inner.fmt(f),
+            Error::InvalidStatusTransitionError(inner) => inner.fmt(f),
             Error::PaymentFullyRefundedError(inner) => inner.fmt(f),
             Error::PurposeTypeNotFoundError(inner) => inner.fmt(f),
             Error::RefundAmountInvalidError(inner) => inner.fmt(f),
@@ -103,6 +106,7 @@ Self::IdempotencyKeyConflictError(inner) => inner.meta(),
 Self::InsufficientFundsError(inner) => inner.meta(),
 Self::InternalServerError(inner) => inner.meta(),
 Self::InvalidMccError(inner) => inner.meta(),
+Self::InvalidStatusTransitionError(inner) => inner.meta(),
 Self::PaymentFullyRefundedError(inner) => inner.meta(),
 Self::PurposeTypeNotFoundError(inner) => inner.meta(),
 Self::RefundAmountInvalidError(inner) => inner.meta(),
@@ -860,6 +864,7 @@ impl From<crate::operation::update_account_status::UpdateAccountStatusError> for
             crate::operation::update_account_status::UpdateAccountStatusError::UnauthorizedError(inner) => Error::UnauthorizedError(inner),
             crate::operation::update_account_status::UpdateAccountStatusError::AccountNotFoundError(inner) => Error::AccountNotFoundError(inner),
             crate::operation::update_account_status::UpdateAccountStatusError::ValidationError(inner) => Error::ValidationError(inner),
+            crate::operation::update_account_status::UpdateAccountStatusError::InvalidStatusTransitionError(inner) => Error::InvalidStatusTransitionError(inner),
             crate::operation::update_account_status::UpdateAccountStatusError::InternalServerError(inner) => Error::InternalServerError(inner),
             crate::operation::update_account_status::UpdateAccountStatusError::Unhandled(inner) => Error::Unhandled(inner),
         }
@@ -884,6 +889,7 @@ impl From<crate::operation::update_normal_account_status::UpdateNormalAccountSta
             crate::operation::update_normal_account_status::UpdateNormalAccountStatusError::UnauthorizedError(inner) => Error::UnauthorizedError(inner),
             crate::operation::update_normal_account_status::UpdateNormalAccountStatusError::AccountNotFoundError(inner) => Error::AccountNotFoundError(inner),
             crate::operation::update_normal_account_status::UpdateNormalAccountStatusError::ValidationError(inner) => Error::ValidationError(inner),
+            crate::operation::update_normal_account_status::UpdateNormalAccountStatusError::InvalidStatusTransitionError(inner) => Error::InvalidStatusTransitionError(inner),
             crate::operation::update_normal_account_status::UpdateNormalAccountStatusError::InternalServerError(inner) => Error::InternalServerError(inner),
             crate::operation::update_normal_account_status::UpdateNormalAccountStatusError::Unhandled(inner) => Error::Unhandled(inner),
         }
@@ -908,6 +914,7 @@ impl From<crate::operation::update_pb_account_status::UpdatePBAccountStatusError
             crate::operation::update_pb_account_status::UpdatePBAccountStatusError::UnauthorizedError(inner) => Error::UnauthorizedError(inner),
             crate::operation::update_pb_account_status::UpdatePBAccountStatusError::AccountNotFoundError(inner) => Error::AccountNotFoundError(inner),
             crate::operation::update_pb_account_status::UpdatePBAccountStatusError::ValidationError(inner) => Error::ValidationError(inner),
+            crate::operation::update_pb_account_status::UpdatePBAccountStatusError::InvalidStatusTransitionError(inner) => Error::InvalidStatusTransitionError(inner),
             crate::operation::update_pb_account_status::UpdatePBAccountStatusError::InternalServerError(inner) => Error::InternalServerError(inner),
             crate::operation::update_pb_account_status::UpdatePBAccountStatusError::Unhandled(inner) => Error::Unhandled(inner),
         }
@@ -1140,6 +1147,7 @@ impl ::std::error::Error for Error {
             Error::InsufficientFundsError(inner) => inner.source(),
             Error::InternalServerError(inner) => inner.source(),
             Error::InvalidMccError(inner) => inner.source(),
+            Error::InvalidStatusTransitionError(inner) => inner.source(),
             Error::PaymentFullyRefundedError(inner) => inner.source(),
             Error::PurposeTypeNotFoundError(inner) => inner.source(),
             Error::RefundAmountInvalidError(inner) => inner.source(),

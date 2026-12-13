@@ -420,6 +420,12 @@ if builder.created_at.is_none() { builder.created_at = Some(::aws_smithy_types::
                 builder
             }
 
+pub(crate) fn invalid_status_transition_error_correct_errors(mut builder: crate::types::error::builders::InvalidStatusTransitionErrorBuilder) -> crate::types::error::builders::InvalidStatusTransitionErrorBuilder {
+                if builder.error.is_none() { builder.error = Some(Default::default()) }
+if builder.message.is_none() { builder.message = Some(Default::default()) }
+                builder
+            }
+
 pub(crate) fn update_account_status_output_output_correct_errors(mut builder: crate::operation::update_account_status::builders::UpdateAccountStatusOutputBuilder) -> crate::operation::update_account_status::builders::UpdateAccountStatusOutputBuilder {
                 if builder.id.is_none() { builder.id = Some(Default::default()) }
 if builder.holder_id.is_none() { builder.holder_id = Some(Default::default()) }
