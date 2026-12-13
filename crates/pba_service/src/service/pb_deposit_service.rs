@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use uuid::Uuid;
 
+use crate::domain::account::AccountUse;
 use crate::domain::account_kind::AccountKind;
 use crate::domain::transaction::{
     TransactionDirection, TransactionRecord, TransactionStatus, TransactionType,
@@ -122,9 +123,10 @@ impl PbDepositService {
 
         let account = self.account_repo.get_account(account_id).await?;
 
-        if !account.status.is_active() {
-            return Err(AppError::PbAccountNotActive(account_id.to_string()));
-        }
+        account
+            .status
+            .check(account_id, AccountUse::MoneyIn)
+            .map_err(AppError::PbAccountNotActive)?;
 
         let is_origin_match = account.is_origin_source(source_ifsc, source_account_number);
         let (pool, resolved_funding_type, debit_sentinel) =
@@ -250,6 +252,7 @@ impl PbDepositService {
             .transaction_repo
             .get_deposit(deposit_id, account_id)
             .await?;
+        self.check_hold_resolution(account_id).await?;
         let updated = resolve_single_row_hold(
             &self.ledger_repo,
             &self.transaction_repo,
@@ -272,6 +275,7 @@ impl PbDepositService {
             .transaction_repo
             .get_deposit(deposit_id, account_id)
             .await?;
+        self.check_hold_resolution(account_id).await?;
         let updated = resolve_single_row_hold(
             &self.ledger_repo,
             &self.transaction_repo,
@@ -282,6 +286,15 @@ impl PbDepositService {
         .await?;
         tracing::info!(deposit_id = %deposit_id, account_id = %account_id, amount = updated.amount, "Deposit voided");
         Ok(updated)
+    }
+
+    /// Post and void of a hold need an account that allows them (not closed).
+    async fn check_hold_resolution(&self, account_id: Uuid) -> Result<(), AppError> {
+        let account = self.account_repo.get_account(account_id).await?;
+        account
+            .status
+            .check(account_id, AccountUse::HoldResolution)
+            .map_err(AppError::PbAccountNotActive)
     }
 }
 

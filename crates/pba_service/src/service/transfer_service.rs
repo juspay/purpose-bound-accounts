@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use uuid::Uuid;
 
+use crate::domain::account::AccountUse;
 use crate::domain::account_kind::AccountKind;
 use crate::domain::transaction::{
     TransactionDirection, TransactionRecord, TransactionStatus, TransactionType,
@@ -168,14 +169,14 @@ impl TransferService {
             .await?;
         let destination = self.pb_account_repo.get_account(destination_pb_id).await?;
 
-        if !source.status.is_active() {
-            return Err(AppError::NormalAccountNotActive(
-                source_normal_id.to_string(),
-            ));
-        }
-        if !destination.status.is_active() {
-            return Err(AppError::PbAccountNotActive(destination_pb_id.to_string()));
-        }
+        source
+            .status
+            .check(source_normal_id, AccountUse::Spending)
+            .map_err(AppError::NormalAccountNotActive)?;
+        destination
+            .status
+            .check(destination_pb_id, AccountUse::MoneyIn)
+            .map_err(AppError::PbAccountNotActive)?;
 
         let mut last_err = None;
         for attempt in 0..MAX_RETRIES {
@@ -361,6 +362,11 @@ impl TransferService {
         let correlation_id = source_row.correlation_id.ok_or_else(|| {
             AppError::DatabaseError("transfer source row missing correlation_id".to_string())
         })?;
+        let legs = self
+            .transaction_repo
+            .find_by_correlation_id(correlation_id)
+            .await?;
+        self.check_hold_accounts(&legs).await?;
 
         match check_row(source_row.status, action, TransactionStatus::Posted) {
             RowCheck::AlreadyDone => {
@@ -384,6 +390,30 @@ impl TransferService {
         }
         self.transfer_result_for(correlation_id, source_normal_id)
             .await
+    }
+
+    /// Post and void of a transfer hold need both its accounts to allow them:
+    /// a closed account on either side refuses.
+    async fn check_hold_accounts(&self, legs: &[TransactionRecord]) -> Result<(), AppError> {
+        for leg in legs {
+            match leg.account_kind {
+                AccountKind::Normal => {
+                    let account = self.normal_account_repo.get_account(leg.account_id).await?;
+                    account
+                        .status
+                        .check(leg.account_id, AccountUse::HoldResolution)
+                        .map_err(AppError::NormalAccountNotActive)?;
+                }
+                AccountKind::Pb => {
+                    let account = self.pb_account_repo.get_account(leg.account_id).await?;
+                    account
+                        .status
+                        .check(leg.account_id, AccountUse::HoldResolution)
+                        .map_err(AppError::PbAccountNotActive)?;
+                }
+            }
+        }
+        Ok(())
     }
 
     async fn transfer_result_for(
@@ -579,19 +609,19 @@ impl TransferService {
         let destination_pb_id = dst_leg.account_id;
         let destination = self.pb_account_repo.get_account(destination_pb_id).await?;
 
-        // Step 6: Active checks on both sides.
+        // Step 6: the normal account must allow refunds in, the PB account money out.
         let source = self
             .normal_account_repo
             .get_account(source_normal_id)
             .await?;
-        if !source.status.is_active() {
-            return Err(AppError::NormalAccountNotActive(
-                source_normal_id.to_string(),
-            ));
-        }
-        if !destination.status.is_active() {
-            return Err(AppError::PbAccountNotActive(destination_pb_id.to_string()));
-        }
+        source
+            .status
+            .check(source_normal_id, AccountUse::RefundIn)
+            .map_err(AppError::NormalAccountNotActive)?;
+        destination
+            .status
+            .check(destination_pb_id, AccountUse::MoneyOut)
+            .map_err(AppError::PbAccountNotActive)?;
 
         // Step 7: Insert the two reversal rows under a fresh correlation_id.
         let legs = TransferLegs::new();

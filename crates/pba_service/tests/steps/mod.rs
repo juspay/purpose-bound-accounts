@@ -1,3 +1,4 @@
+pub mod account_status_steps;
 pub mod account_steps;
 pub mod common_steps;
 pub mod concurrent_key_steps;
