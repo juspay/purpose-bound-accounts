@@ -286,8 +286,8 @@ pub async fn update_account_status(
         Ok(_) => Redirect::to(&prefixed(&state, &format!("/admin/accounts/{account_id}")))
             .into_response(),
         Err(e) => {
-            tracing::warn!(account_id = %account_id, error = %e, "Status change refused");
-            render_account_detail(&state, account_id, Some(e.to_string())).await
+            let message = super::status_error::status_change_message(account_id, &e);
+            render_account_detail(&state, account_id, Some(message)).await
         }
     }
 }
