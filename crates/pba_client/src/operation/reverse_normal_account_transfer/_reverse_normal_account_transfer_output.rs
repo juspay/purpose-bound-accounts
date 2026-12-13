@@ -15,6 +15,8 @@ pub struct ReverseNormalAccountTransferOutput  {
     pub amount: i64,
     /// Monetary amount in the smallest currency unit (e.g., paise for INR).
     pub original_amount: i64,
+    /// What is left to reverse of the original transfer after this reversal. A replay with the same idempotency key reports what is left now.
+    pub remaining_reversible: i64,
     #[allow(missing_docs)] // documentation missing in model
     pub status: ::std::string::String,
     #[allow(missing_docs)] // documentation missing in model
@@ -47,6 +49,10 @@ impl  ReverseNormalAccountTransferOutput  {
     pub fn original_amount(&self) -> i64 {
         self.original_amount
     }
+    /// What is left to reverse of the original transfer after this reversal. A replay with the same idempotency key reports what is left now.
+    pub fn remaining_reversible(&self) -> i64 {
+        self.remaining_reversible
+    }
     #[allow(missing_docs)] // documentation missing in model
     pub fn status(&self) -> &str {
         use std::ops::Deref; self.status.deref()
@@ -77,6 +83,7 @@ pub struct ReverseNormalAccountTransferOutputBuilder {
     pub(crate) destination_account_id: ::std::option::Option<::std::string::String>,
     pub(crate) amount: ::std::option::Option<i64>,
     pub(crate) original_amount: ::std::option::Option<i64>,
+    pub(crate) remaining_reversible: ::std::option::Option<i64>,
     pub(crate) status: ::std::option::Option<::std::string::String>,
     pub(crate) correlation_id: ::std::option::Option<::std::string::String>,
     pub(crate) created_at: ::std::option::Option<::aws_smithy_types::DateTime>,
@@ -166,6 +173,20 @@ impl ReverseNormalAccountTransferOutputBuilder {
     pub fn get_original_amount(&self) -> &::std::option::Option<i64> {
         &self.original_amount
     }
+    /// What is left to reverse of the original transfer after this reversal. A replay with the same idempotency key reports what is left now.
+    /// This field is required.
+    pub fn remaining_reversible(mut self, input: i64) -> Self {
+        self.remaining_reversible = ::std::option::Option::Some(input);
+        self
+    }
+    /// What is left to reverse of the original transfer after this reversal. A replay with the same idempotency key reports what is left now.
+    pub fn set_remaining_reversible(mut self, input: ::std::option::Option<i64>) -> Self {
+        self.remaining_reversible = input; self
+    }
+    /// What is left to reverse of the original transfer after this reversal. A replay with the same idempotency key reports what is left now.
+    pub fn get_remaining_reversible(&self) -> &::std::option::Option<i64> {
+        &self.remaining_reversible
+    }
     #[allow(missing_docs)] // documentation missing in model
     /// This field is required.
     pub fn status(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
@@ -216,6 +237,7 @@ impl ReverseNormalAccountTransferOutputBuilder {
     /// - [`destination_account_id`](crate::operation::reverse_normal_account_transfer::builders::ReverseNormalAccountTransferOutputBuilder::destination_account_id)
     /// - [`amount`](crate::operation::reverse_normal_account_transfer::builders::ReverseNormalAccountTransferOutputBuilder::amount)
     /// - [`original_amount`](crate::operation::reverse_normal_account_transfer::builders::ReverseNormalAccountTransferOutputBuilder::original_amount)
+    /// - [`remaining_reversible`](crate::operation::reverse_normal_account_transfer::builders::ReverseNormalAccountTransferOutputBuilder::remaining_reversible)
     /// - [`status`](crate::operation::reverse_normal_account_transfer::builders::ReverseNormalAccountTransferOutputBuilder::status)
     /// - [`correlation_id`](crate::operation::reverse_normal_account_transfer::builders::ReverseNormalAccountTransferOutputBuilder::correlation_id)
     /// - [`created_at`](crate::operation::reverse_normal_account_transfer::builders::ReverseNormalAccountTransferOutputBuilder::created_at)
@@ -250,6 +272,11 @@ impl ReverseNormalAccountTransferOutputBuilder {
                 original_amount: self.original_amount
                     .ok_or_else(||
                         ::aws_smithy_types::error::operation::BuildError::missing_field("original_amount", "original_amount was not specified but it is required when building ReverseNormalAccountTransferOutput")
+                    )?
+                ,
+                remaining_reversible: self.remaining_reversible
+                    .ok_or_else(||
+                        ::aws_smithy_types::error::operation::BuildError::missing_field("remaining_reversible", "remaining_reversible was not specified but it is required when building ReverseNormalAccountTransferOutput")
                     )?
                 ,
                 status: self.status

@@ -18,6 +18,7 @@ impl super::Client {
     ///   - [`destination_account_id(String)`](crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferOutput::destination_account_id): (undocumented)
     ///   - [`amount(i64)`](crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferOutput::amount): Monetary amount in the smallest currency unit (e.g., paise for INR).
     ///   - [`original_amount(i64)`](crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferOutput::original_amount): Monetary amount in the smallest currency unit (e.g., paise for INR).
+    ///   - [`remaining_reversible(i64)`](crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferOutput::remaining_reversible): What is left to reverse of the original transfer after this reversal. A replay with the same idempotency key reports what is left now.
     ///   - [`status(String)`](crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferOutput::status): (undocumented)
     ///   - [`correlation_id(String)`](crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferOutput::correlation_id): (undocumented)
     ///   - [`created_at(DateTime)`](crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferOutput::created_at): ISO 8601 date-time.

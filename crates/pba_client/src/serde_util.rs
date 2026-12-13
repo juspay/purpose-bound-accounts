@@ -384,7 +384,7 @@ if builder.message.is_none() { builder.message = Some(Default::default()) }
                 builder
             }
 
-pub(crate) fn transfer_already_reversed_error_correct_errors(mut builder: crate::types::error::builders::TransferAlreadyReversedErrorBuilder) -> crate::types::error::builders::TransferAlreadyReversedErrorBuilder {
+pub(crate) fn transfer_fully_reversed_error_correct_errors(mut builder: crate::types::error::builders::TransferFullyReversedErrorBuilder) -> crate::types::error::builders::TransferFullyReversedErrorBuilder {
                 if builder.error.is_none() { builder.error = Some(Default::default()) }
 if builder.message.is_none() { builder.message = Some(Default::default()) }
                 builder
@@ -403,6 +403,7 @@ if builder.source_account_id.is_none() { builder.source_account_id = Some(Defaul
 if builder.destination_account_id.is_none() { builder.destination_account_id = Some(Default::default()) }
 if builder.amount.is_none() { builder.amount = Some(Default::default()) }
 if builder.original_amount.is_none() { builder.original_amount = Some(Default::default()) }
+if builder.remaining_reversible.is_none() { builder.remaining_reversible = Some(Default::default()) }
 if builder.status.is_none() { builder.status = Some(Default::default()) }
 if builder.correlation_id.is_none() { builder.correlation_id = Some(Default::default()) }
 if builder.created_at.is_none() { builder.created_at = Some(::aws_smithy_types::DateTime::from_fractional_secs(0, 0_f64)) }
