@@ -167,10 +167,11 @@ impl TransferService {
         ))
     }
 
-    /// Step 2: both accounts, loaded before the lock so no query needs a
-    /// second pool connection while the lock is held. A transfer's legs never
-    /// change once written. Errors wait for step 7, so the checks on the
-    /// original still come first.
+    /// Step 2: both accounts, found before the lock, so no query needs a
+    /// second pool connection while the lock is held. The PB account comes
+    /// from the original's legs, which never change once written. Errors wait
+    /// for step 7, so the checks on the original still come first; step 7
+    /// reads both accounts again, on the locked connection, for their status.
     async fn load_accounts(&self, request: &Request<'_>) -> Result<Accounts, AppError> {
         let source = self
             .normal_account_repo
@@ -220,14 +221,34 @@ impl TransferService {
             request.amount,
         )?;
 
-        // Step 7: the normal account must allow refunds in, the PB account
-        // money out.
-        let accounts = accounts?;
+        // Step 7: the accounts as they are now, read on this connection under
+        // the lock, so a status change made while this request waited counts.
+        let accounts = self.reread_accounts(tx, accounts?).await?;
         check_accounts(&accounts)?;
         Ok(Locked::Ready {
             accounts,
             original_amount: original.amount,
             remaining,
+        })
+    }
+
+    /// `accounts` read again on `tx`'s connection.
+    async fn reread_accounts(
+        &self,
+        tx: &mut PgTransaction<'_, Postgres>,
+        accounts: Accounts,
+    ) -> Result<Accounts, AppError> {
+        let source = self
+            .normal_account_repo
+            .get_account_in_tx(tx, accounts.source.id)
+            .await?;
+        let destination = self
+            .pb_account_repo
+            .get_account_in_tx(tx, accounts.destination.id)
+            .await?;
+        Ok(Accounts {
+            source,
+            destination,
         })
     }
 

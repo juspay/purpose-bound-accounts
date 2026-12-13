@@ -123,6 +123,31 @@ impl NormalAccountRepo {
         &self.pool
     }
 
+    /// `get_account` on `tx`'s connection, without a lock, so a caller that
+    /// holds another row lock reads the account as it is now without taking a
+    /// second pool connection.
+    pub async fn get_account_in_tx(
+        &self,
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        id: Uuid,
+    ) -> Result<NormalAccount, AppError> {
+        let row = sqlx::query_as::<_, NormalAccountRow>(
+            r#"
+            SELECT id, holder_id, origin_ifsc, origin_account_number,
+                   vpa, virtual_ifsc, virtual_account_number,
+                   tb_account_id::text as tb_account_id,
+                   kyc_tier, status, created_at, updated_at
+            FROM normal_accounts WHERE id = $1
+            "#,
+        )
+        .bind(id)
+        .fetch_optional(tx.as_mut())
+        .await?
+        .ok_or_else(|| AppError::NormalAccountNotFound(id.to_string()))?;
+
+        Ok(row.into_domain())
+    }
+
     /// The account, locked `FOR UPDATE` in `tx`, so status changes on it run
     /// one at a time. A wait past the transaction's `lock_timeout` is
     /// `StatusChangeInProgress`.

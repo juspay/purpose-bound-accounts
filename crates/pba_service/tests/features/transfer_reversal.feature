@@ -282,3 +282,27 @@ Feature: Reversal of normal → PB transfers
     And the other concurrent reversals fail with "TransferFullyReversed"
     And the normal account balance is 5000
     And the PB account others-pool balance is 0
+
+  # The reversal reads the accounts' status after it gets the transfer's row
+  # lock, so a status change made while it waited in the lock queue counts.
+  @api
+  Scenario: A PB account frozen while a reversal waits for the transfer's lock refuses the reversal
+    Given a normal account exists for holder "rev-wes-01"
+    And the normal account has balance 5000
+    And a "health" account exists for holder "rev-wes-01" with origin IFSC "HDFC0036010" and account number "9036010001"
+    When I transfer 3000 paisa from the normal account to the PB account
+    And a reversal of 1000 paisa waits for the transfer's row lock while the PB account is frozen
+    Then the reversal fails with "AccountNotActive"
+    And the error message contains "PB account not active"
+    And the PB account others-pool balance is 3000
+
+  @api
+  Scenario: A normal account frozen while a reversal waits for the transfer's lock refuses the reversal
+    Given a normal account exists for holder "rev-xan-01"
+    And the normal account has balance 5000
+    And a "health" account exists for holder "rev-xan-01" with origin IFSC "HDFC0036011" and account number "9036011001"
+    When I transfer 3000 paisa from the normal account to the PB account
+    And a reversal of 1000 paisa waits for the transfer's row lock while the normal account is frozen
+    Then the reversal fails with "AccountNotActive"
+    And the error message contains "Normal account not active"
+    And the PB account others-pool balance is 3000
