@@ -305,6 +305,7 @@ async fn main() {
     // Spawn background pending-transaction timeout poller
     tokio::spawn(service::pending_timeout::run_pending_timeout_poller(
         Arc::clone(&transaction_repo),
+        Arc::clone(&state.ledger_repo),
         config.pending_poller_interval_seconds,
     ));
 

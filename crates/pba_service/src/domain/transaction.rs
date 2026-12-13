@@ -28,6 +28,16 @@ impl TransactionType {
             _ => None,
         }
     }
+
+    /// The status a posted hold of this type takes: `settled` for payments
+    /// (and payment refunds, which are payment rows) and withdrawals,
+    /// `posted` for deposits and transfers (both legs, and reversals).
+    pub fn posted_status(self) -> TransactionStatus {
+        match self {
+            Self::Payment | Self::Withdrawal => TransactionStatus::Settled,
+            Self::Deposit | Self::Transfer => TransactionStatus::Posted,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -298,5 +308,29 @@ mod tests {
             Some(Uuid::now_v7()),
         );
         assert!(!r.is_deposit());
+    }
+
+    #[test]
+    fn payments_and_withdrawals_post_to_settled() {
+        assert_eq!(
+            TransactionType::Payment.posted_status(),
+            TransactionStatus::Settled
+        );
+        assert_eq!(
+            TransactionType::Withdrawal.posted_status(),
+            TransactionStatus::Settled
+        );
+    }
+
+    #[test]
+    fn deposits_and_transfers_post_to_posted() {
+        assert_eq!(
+            TransactionType::Deposit.posted_status(),
+            TransactionStatus::Posted
+        );
+        assert_eq!(
+            TransactionType::Transfer.posted_status(),
+            TransactionStatus::Posted
+        );
     }
 }
