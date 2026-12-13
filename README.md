@@ -38,6 +38,9 @@ PostgreSQL (account metadata)  +  TigerBeetle (ledger / balances)
 | `POST` | `/accounts/{id}/withdrawals` | Withdraw from self-pool only |
 | `POST` | `/normal-accounts/{id}/transfers/{id}/reverse` | Reverse a posted transfer in whole or in part; multiple partials allowed (admin) |
 | `POST` | `/pb-accounts/{id}/payments/{id}/refund` | Refund a settled PB payment in whole or in part; multiple partials allowed (admin) |
+| `POST` | `/pb-accounts/{id}/deposits/{id}/refund` | Refund a posted self- or third-party-funded deposit to its funding source, in whole or in part; multiple partials allowed; `pending` places a hold |
+| `POST` | `/pb-accounts/{id}/deposit-refunds/{id}/post` | Post a pending deposit refund |
+| `POST` | `/pb-accounts/{id}/deposit-refunds/{id}/void` | Void a pending deposit refund |
 
 **Errors.** Every error returns `{"error": "<code>", "message": "<text>"}` and an `x-amzn-errortype` header naming its Smithy error shape (for example `AccountNotActiveError`). The generated SDK uses the header to return typed errors, and the Smithy model lists every error each operation can return.
 
@@ -52,7 +55,7 @@ PostgreSQL (account metadata)  +  TigerBeetle (ledger / balances)
 
 **Account status.** An account is `active`, `settling`, `frozen` or `closed`. Each leg of an operation checks its own account:
 
-| Status | Money in (deposits, transfers in) | Spending (payments, transfers out) | Refunds in | Money out (withdrawals, reversals) | Post or void holds |
+| Status | Money in (deposits, transfers in) | Spending (payments, transfers out) | Refunds in | Money out (withdrawals, reversals, deposit refunds) | Post or void holds |
 |---|---|---|---|---|---|
 | `active` | yes | yes | yes | yes | yes |
 | `settling` | no | no | yes | yes | yes |

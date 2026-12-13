@@ -563,6 +563,8 @@ mod smithy_error_type_tests {
                 remaining: 1,
             },
             AppError::PaymentFullyRefunded("t".into()),
+            AppError::DepositNotRefundable("d".into(), "not_posted".into()),
+            AppError::DepositFullyRefunded("d".into()),
             AppError::IdempotencyKeyConflict("k".into()),
             AppError::InvalidStatusTransition {
                 from: AccountStatus::Closed,

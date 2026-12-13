@@ -9,10 +9,6 @@
 //! refunds and transfer reversals are. What may be refunded is decided in
 //! `service::deposit_refund`.
 
-// Nothing calls this service until the API handlers exist (next commit),
-// which removes this attribute.
-#![allow(dead_code)]
-
 use std::sync::Arc;
 
 use sqlx::{Postgres, Transaction as PgTransaction};
