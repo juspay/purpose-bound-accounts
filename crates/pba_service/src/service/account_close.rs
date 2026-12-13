@@ -76,12 +76,7 @@ pub async fn close_in_ledger(
     ledger: &LedgerRepo,
     tb_account_ids: &[u128],
 ) -> Result<LedgerClose, AppError> {
-    let before = within(
-        LEDGER_CALL_TIMEOUT,
-        "account_states",
-        ledger.account_states(tb_account_ids),
-    )
-    .await?;
+    let before = read_states(ledger, tb_account_ids).await?;
     if let Err(refusal) = check_empty(&before) {
         if before.iter().any(|s| s.closed) {
             tracing::error!(
@@ -112,19 +107,29 @@ pub async fn close_in_ledger(
         reopen_or_log(ledger, &close).await;
         return Err(e);
     }
-    let after = within(
-        LEDGER_CALL_TIMEOUT,
-        "account_states",
-        ledger.account_states(tb_account_ids),
-    )
-    .await;
-    match after.and_then(|after| check_empty(&after)) {
+    match read_states(ledger, tb_account_ids)
+        .await
+        .and_then(|after| check_empty(&after))
+    {
         Ok(()) => Ok(close),
         Err(e) => {
             reopen_or_log(ledger, &close).await;
             Err(e)
         }
     }
+}
+
+/// `account_states`, bounded by `LEDGER_CALL_TIMEOUT`.
+async fn read_states(
+    ledger: &LedgerRepo,
+    tb_account_ids: &[u128],
+) -> Result<Vec<LedgerAccountState>, AppError> {
+    within(
+        LEDGER_CALL_TIMEOUT,
+        "account_states",
+        ledger.account_states(tb_account_ids),
+    )
+    .await
 }
 
 /// Reopens what `close` closed. If TigerBeetle refuses, logs the closing
