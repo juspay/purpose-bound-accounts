@@ -4,7 +4,7 @@
 {% block breadcrumb %}<a href="{{ prefix }}/admin">PBA Admin</a> <span class="sep">/</span> <a href="{{ prefix }}/admin/normal-accounts">Normal Accounts</a> <span class="sep">/</span> <a href="{{ prefix }}/admin/normal-accounts/{{ source_account_id }}" class="mono">{{ source_account_id }}</a> <span class="sep">/</span> <span class="current">Transfer</span>{% endblock %}
 
 {% block content %}
-<div class="page-header">
+<div class="page-header" data-transfer-id="{{ transfer_id }}">
     <div>
         <h1 class="page-title">Transfer Detail</h1>
         <p class="page-subtitle mono">{{ transfer_id }}</p>
@@ -24,6 +24,10 @@
         <a href="{{ prefix }}/admin/normal-accounts/{{ source_account_id }}" role="button" class="outline">← Back to account</a>
     </div>
 </div>
+
+{% if let Some(failure) = action_error %}
+<div class="error-box" id="action-error"><strong>{{ failure.action }} failed:</strong> {{ failure.message }}</div>
+{% endif %}
 
 <div class="grid">
     <article class="stat-card {% if status == "posted" %}stat-success{% else if status == "pending" %}stat-warn{% else if status == "voided" %}stat-danger{% else %}stat-primary{% endif %}">
@@ -91,7 +95,7 @@
         </thead>
         <tbody>
             {% for r in reversals %}
-            <tr data-reversal-id="{{ r.id }}">
+            <tr data-reversal-id="{{ r.id }}" data-status="{{ r.status }}">
                 <td>{{ r.created_at }}</td>
                 <td>{% if r.status == "voided" %}<s>₹{{ r.amount }}</s>{% else %}₹{{ r.amount }}{% endif %}</td>
                 <td><span class="{{ r.status_class }}">{{ r.status }}</span></td>
@@ -99,9 +103,11 @@
                 <td>
                     {% if r.is_pending %}
                     <form method="post" action="{{ prefix }}/admin/transfers/{{ r.id }}/void" class="inline-form">
+                        <input type="hidden" name="return_to" value="/admin/transfers/{{ transfer_id }}">
                         <button type="submit" class="btn-sm outline" style="color: var(--danger); border-color: var(--danger);">Void</button>
                     </form>
                     <form method="post" action="{{ prefix }}/admin/transfers/{{ r.id }}/post" class="inline-form">
+                        <input type="hidden" name="return_to" value="/admin/transfers/{{ transfer_id }}">
                         <button type="submit" class="btn-sm" style="background: var(--success);">Post</button>
                     </form>
                     {% endif %}

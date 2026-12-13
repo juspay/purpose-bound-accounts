@@ -1,5 +1,6 @@
 use askama::Template;
-use axum::extract::{Path, State};
+use axum::extract::rejection::FormRejection;
+use axum::extract::{Form, Path, State};
 use axum::http::StatusCode;
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use serde::Deserialize;
@@ -7,8 +8,11 @@ use uuid::Uuid;
 
 use crate::domain::account_kind::AccountKind;
 use crate::domain::transaction::{TransactionDirection, TransactionStatus};
+use crate::service::hold::HoldAction;
 use crate::service::reversal::remaining_reversible;
 use crate::AppState;
+
+use super::hold_action::{self, ActionFailure};
 
 fn render<T: Template>(tmpl: T) -> Response {
     match tmpl.render() {
@@ -214,11 +218,21 @@ struct TransferDetailTemplate {
     reversals: Vec<ReversalRow>,
     reversals_unavailable: bool,
     remaining: String,
+    /// Why the last post or void from this page failed.
+    action_error: Option<ActionFailure>,
 }
 
 pub async fn transfer_detail(
     State(state): State<AppState>,
     Path(transfer_id): Path<Uuid>,
+) -> Response {
+    render_transfer_detail(&state, transfer_id, None).await
+}
+
+async fn render_transfer_detail(
+    state: &AppState,
+    transfer_id: Uuid,
+    action_error: Option<ActionFailure>,
 ) -> Response {
     // Look up the source-side transaction (any account — get_transaction doesn't scope by account)
     let source_row = match state.transaction_repo.get_transaction(transfer_id).await {
@@ -366,80 +380,82 @@ pub async fn transfer_detail(
         reversals,
         reversals_unavailable,
         remaining: fmt_amount(remaining),
+        action_error,
     })
 }
 
 // ---------------------------------------------------------------------------
-// Post transfer
+// Post and void a transfer hold
 // ---------------------------------------------------------------------------
+
+#[derive(Deserialize, Default)]
+pub struct HoldActionForm {
+    /// The admin page the action was sent from, to go back to: the original
+    /// transfer's page when a reversal listed there is posted or voided.
+    #[serde(default)]
+    return_to: Option<String>,
+}
 
 pub async fn post_transfer(
     State(state): State<AppState>,
     Path(transfer_id): Path<Uuid>,
+    form: Result<Form<HoldActionForm>, FormRejection>,
 ) -> Response {
-    // Look up the source row to find the source normal account ID
-    let source_row = match state.transaction_repo.get_transaction(transfer_id).await {
-        Ok(row) => row,
-        Err(e) => {
-            tracing::error!("Transfer source row not found for post: {e}");
-            return (StatusCode::NOT_FOUND, "Transfer not found").into_response();
-        }
-    };
-
-    match state
-        .transfer_service
-        .post_transfer(source_row.account_id, transfer_id)
-        .await
-    {
-        Ok(_) => Redirect::to(&prefixed(
-            &state,
-            &format!("/admin/transfers/{transfer_id}"),
-        ))
-        .into_response(),
-        Err(e) => {
-            tracing::error!("Failed to post transfer {transfer_id}: {e}");
-            Redirect::to(&prefixed(
-                &state,
-                &format!("/admin/transfers/{transfer_id}"),
-            ))
-            .into_response()
-        }
-    }
+    resolve_from_page(&state, transfer_id, HoldAction::Post, form).await
 }
-
-// ---------------------------------------------------------------------------
-// Void transfer
-// ---------------------------------------------------------------------------
 
 pub async fn void_transfer(
     State(state): State<AppState>,
     Path(transfer_id): Path<Uuid>,
+    form: Result<Form<HoldActionForm>, FormRejection>,
 ) -> Response {
+    resolve_from_page(&state, transfer_id, HoldAction::Void, form).await
+}
+
+/// Posts or voids the pending transfer or reversal `transfer_id`, then goes
+/// back to the page the action came from (`return_to`, when it is a valid
+/// admin path) or to the transfer's own page. A failure is shown on that
+/// page, as the account pages show a refused status change.
+async fn resolve_from_page(
+    state: &AppState,
+    transfer_id: Uuid,
+    action: HoldAction,
+    form: Result<Form<HoldActionForm>, FormRejection>,
+) -> Response {
+    let form = form.map(|Form(form)| form).unwrap_or_default();
+    let return_to = hold_action::return_path(form.return_to.as_deref());
     let source_row = match state.transaction_repo.get_transaction(transfer_id).await {
         Ok(row) => row,
         Err(e) => {
-            tracing::error!("Transfer source row not found for void: {e}");
+            tracing::error!("Transfer source row not found for {action:?}: {e}");
             return (StatusCode::NOT_FOUND, "Transfer not found").into_response();
         }
     };
-
-    match state
-        .transfer_service
-        .void_transfer(source_row.account_id, transfer_id)
-        .await
-    {
-        Ok(_) => Redirect::to(&prefixed(
-            &state,
-            &format!("/admin/transfers/{transfer_id}"),
-        ))
-        .into_response(),
+    let result = match action {
+        HoldAction::Post => {
+            state
+                .transfer_service
+                .post_transfer(source_row.account_id, transfer_id)
+                .await
+        }
+        HoldAction::Void => {
+            state
+                .transfer_service
+                .void_transfer(source_row.account_id, transfer_id)
+                .await
+        }
+    };
+    match result {
+        Ok(_) => {
+            let own_page = format!("/admin/transfers/{transfer_id}");
+            Redirect::to(&prefixed(state, return_to.unwrap_or(&own_page))).into_response()
+        }
         Err(e) => {
-            tracing::error!("Failed to void transfer {transfer_id}: {e}");
-            Redirect::to(&prefixed(
-                &state,
-                &format!("/admin/transfers/{transfer_id}"),
-            ))
-            .into_response()
+            let failure = hold_action::action_failure(action, transfer_id, &e);
+            let page = return_to
+                .and_then(hold_action::transfer_page)
+                .unwrap_or(transfer_id);
+            render_transfer_detail(state, page, Some(failure)).await
         }
     }
 }
