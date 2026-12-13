@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use uuid::Uuid;
 
-use crate::domain::account::AccountUse;
+use crate::domain::account::{AccountUse, PurposeBoundAccount};
 use crate::domain::account_kind::AccountKind;
 use crate::domain::transaction::{
     TransactionDirection, TransactionRecord, TransactionStatus, TransactionType,
@@ -477,7 +477,8 @@ impl TransferService {
         description: Option<&str>,
         idempotency_key: Option<&str>,
     ) -> Result<ReversalResult, AppError> {
-        // Step 1: Idempotency replay.
+        // Step 1: a key that is already committed replays without taking the
+        // original's row lock.
         if let Some(key) = idempotency_key {
             if let Some(existing) = self
                 .transaction_repo
@@ -546,12 +547,54 @@ impl TransferService {
         description: Option<&str>,
         idempotency_key: Option<&str>,
     ) -> Result<ReversalResult, AppError> {
-        // Step 2: Load and validate the original source row.
+        // Step 2: load both accounts before taking the lock, so no query needs
+        // a second pool connection while the lock is held. A transfer's legs
+        // never change once written. Errors wait for step 7, so the checks on
+        // the original still come first.
+        let source = self.normal_account_repo.get_account(source_normal_id).await;
+        let destination = self
+            .reversal_destination(original_transfer_id, source_normal_id)
+            .await;
+
+        // Step 3: open a PG transaction and lock the original's normal-side
+        // row. The lock is held until commit (after the TB transfer below), so
+        // a concurrent reversal of the same transfer waits here instead of
+        // racing the check on what is already reversed. Every query below runs
+        // on this transaction's connection.
+        let mut tx = self.transaction_repo.pool().begin().await?;
         let original = self
             .transaction_repo
-            .get_by_id(original_transfer_id, source_normal_id)
+            .get_by_id_for_update(&mut tx, original_transfer_id, source_normal_id)
             .await?;
 
+        // Step 4: check the key again under the lock. A concurrent request with
+        // the same key waits on the lock above until the first one commits,
+        // then finds its key here. Roll back first, so the replay's reads don't
+        // run while this connection holds the lock. A same-key request for a
+        // different transfer locks another row; if it races this one, the
+        // unique index on the key refuses the later insert, and
+        // `reverse_transfer` replays the first request's row, which names
+        // another transfer: `IdempotencyKeyConflict`.
+        if let Some(key) = idempotency_key {
+            if let Some(existing) = self
+                .transaction_repo
+                .find_by_idempotency_key_in_tx(&mut tx, AccountKind::Normal, source_normal_id, key)
+                .await?
+            {
+                tx.rollback().await?;
+                return self
+                    .replay_reversal(
+                        existing,
+                        source_normal_id,
+                        original_transfer_id,
+                        amount,
+                        key,
+                    )
+                    .await;
+            }
+        }
+
+        // Step 5: the original must be the normal-side leg of a posted transfer.
         if original.account_kind != AccountKind::Normal
             || original.transaction_type != TransactionType::Transfer
             || original.direction != TransactionDirection::Outbound
@@ -574,19 +617,16 @@ impl TransferService {
             ));
         }
 
-        // Step 3: Reject if already reversed.
-        if self
+        // Step 6: at most one pending or posted reversal, counted under the lock.
+        let already_reversed = self
             .transaction_repo
-            .find_reversal_of(original_transfer_id)
-            .await?
-            .is_some()
-        {
+            .sum_reversals_of_in_tx(&mut tx, original.id)
+            .await?;
+        if already_reversed > 0 {
             return Err(AppError::TransferAlreadyReversed(
                 original_transfer_id.to_string(),
             ));
         }
-
-        // Step 4: Validate amount.
         if amount == 0 || amount > original.amount {
             return Err(AppError::ReversalAmountInvalid {
                 requested: amount,
@@ -594,28 +634,11 @@ impl TransferService {
             });
         }
 
-        // Step 5: Resolve destination PB account from the original's correlation pair.
-        let original_corr = original.correlation_id.ok_or_else(|| {
-            AppError::DatabaseError("original transfer row missing correlation_id".to_string())
-        })?;
-        let original_legs = self
-            .transaction_repo
-            .find_by_correlation_id(original_corr)
-            .await?;
-        let dst_leg = original_legs
-            .iter()
-            .find(|l| l.account_kind == AccountKind::Pb)
-            .ok_or_else(|| {
-                AppError::DatabaseError("original transfer missing pb leg".to_string())
-            })?;
-        let destination_pb_id = dst_leg.account_id;
-        let destination = self.pb_account_repo.get_account(destination_pb_id).await?;
-
-        // Step 6: the normal account must allow refunds in, the PB account money out.
-        let source = self
-            .normal_account_repo
-            .get_account(source_normal_id)
-            .await?;
+        // Step 7: the normal account must allow refunds in, the PB account
+        // money out (both loaded in step 2).
+        let source = source?;
+        let destination = destination?;
+        let destination_pb_id = destination.id;
         source
             .status
             .check(source_normal_id, AccountUse::RefundIn)
@@ -625,7 +648,8 @@ impl TransferService {
             .check(destination_pb_id, AccountUse::MoneyOut)
             .map_err(AppError::PbAccountNotActive)?;
 
-        // Step 7: Insert the two reversal rows under a fresh correlation_id.
+        // Step 8: insert the two reversal rows under a fresh correlation_id, in
+        // the locked transaction.
         let legs = TransferLegs::new();
         let pb_side_id = legs.source_txn_id;
         let normal_side_id = legs.destination_txn_id;
@@ -641,8 +665,6 @@ impl TransferService {
         } else {
             None
         };
-
-        let mut tx = self.transaction_repo.pool().begin().await?;
 
         // PB-side debit row.
         self.transaction_repo
@@ -698,7 +720,7 @@ impl TransferService {
             )
             .await?;
 
-        // Step 8: Execute the TB transfer (code 410).
+        // Step 9: Execute the TB transfer (code 410).
         let tb_result = if pending {
             self.ledger_repo
                 .create_pending_transfer(
@@ -812,6 +834,34 @@ impl TransferService {
             .await?
             .amount;
         Ok(result)
+    }
+
+    /// The PB account a reversal of `original_transfer_id` debits: the account
+    /// the transfer credited. Read without a lock: a transfer's legs never
+    /// change once written.
+    async fn reversal_destination(
+        &self,
+        original_transfer_id: Uuid,
+        source_normal_id: Uuid,
+    ) -> Result<PurposeBoundAccount, AppError> {
+        let original = self
+            .transaction_repo
+            .get_by_id(original_transfer_id, source_normal_id)
+            .await?;
+        let correlation_id = original.correlation_id.ok_or_else(|| {
+            AppError::DatabaseError("original transfer row missing correlation_id".to_string())
+        })?;
+        let legs = self
+            .transaction_repo
+            .find_by_correlation_id(correlation_id)
+            .await?;
+        let pb_leg = legs
+            .iter()
+            .find(|l| l.account_kind == AccountKind::Pb)
+            .ok_or_else(|| {
+                AppError::DatabaseError("original transfer missing pb leg".to_string())
+            })?;
+        self.pb_account_repo.get_account(pb_leg.account_id).await
     }
 
     fn reversal_legs_to_result(

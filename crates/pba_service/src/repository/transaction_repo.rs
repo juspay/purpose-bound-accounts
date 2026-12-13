@@ -294,6 +294,37 @@ impl TransactionRepo {
         Ok(row.into_domain())
     }
 
+    /// `get_by_id` under `SELECT … FOR UPDATE` in `tx`: other transactions
+    /// that lock the same row wait until `tx` ends. A reversal locks the
+    /// original transfer's row this way, so what is left to reverse is checked
+    /// by one request at a time.
+    pub async fn get_by_id_for_update(
+        &self,
+        tx: &mut PgTransaction<'_, Postgres>,
+        id: Uuid,
+        account_id: Uuid,
+    ) -> Result<TransactionRecord, AppError> {
+        let row = sqlx::query_as::<_, TransactionRow>(
+            r#"
+            SELECT id, account_id, account_kind, type, status, amount, pool, direction,
+                   source_ifsc, source_account, gateway_ref, timeout_seconds,
+                   merchant_id, merchant_mcc, description, funding_type,
+                   tb_transfer_id::text as tb_transfer_id, idempotency_key, correlation_id,
+                   reverses_transaction_id, created_at, updated_at
+            FROM transactions
+            WHERE id = $1 AND account_id = $2
+            FOR UPDATE
+            "#,
+        )
+        .bind(id)
+        .bind(account_id)
+        .fetch_optional(tx.as_mut())
+        .await?
+        .ok_or_else(|| AppError::TransactionNotFound(id.to_string()))?;
+
+        Ok(row.into_domain())
+    }
+
     /// The solo deposit `deposit_id` on `account_id`. Any other row, including
     /// the PB-side leg of a transfer, is reported as `TransactionNotFound`: a
     /// transfer leg shares its TigerBeetle transfer with the other leg, so
@@ -680,11 +711,10 @@ impl TransactionRepo {
         Ok(row.map(|r| r.into_domain()))
     }
 
-    /// Return every refund row (or, in general, every row whose
-    /// `reverses_transaction_id` matches `original_row_id`). Used by payment
-    /// refund history and by `sum_refunds_of` consumers that want the rows
-    /// themselves. Type-agnostic — works for transfer reversal too.
-    pub async fn find_refunds_of(
+    /// Every row that reverses `original_row_id`, oldest first, whatever its
+    /// type and status: the legs of a payment refund, the normal-side row of a
+    /// transfer reversal.
+    pub async fn find_reversals_of(
         &self,
         original_row_id: Uuid,
     ) -> Result<Vec<TransactionRecord>, AppError> {
@@ -770,5 +800,27 @@ impl TransactionRepo {
         .await?;
 
         Ok(row.0.unwrap_or(0) as u64)
+    }
+
+    /// Sum of the rows that reverse `original_row_id` and are not voided, of
+    /// any type: pending and posted reversals count, a voided one frees its
+    /// amount. Runs in `tx`, after the caller locked the original, so it sees
+    /// every reversal committed before the lock was granted.
+    pub async fn sum_reversals_of_in_tx(
+        &self,
+        tx: &mut PgTransaction<'_, Postgres>,
+        original_row_id: Uuid,
+    ) -> Result<u64, AppError> {
+        let total: i64 = sqlx::query_scalar(
+            r#"SELECT COALESCE(SUM(amount), 0)::bigint
+               FROM transactions
+               WHERE reverses_transaction_id = $1
+                 AND status <> 'voided'"#,
+        )
+        .bind(original_row_id)
+        .fetch_one(tx.as_mut())
+        .await?;
+
+        Ok(total as u64)
     }
 }

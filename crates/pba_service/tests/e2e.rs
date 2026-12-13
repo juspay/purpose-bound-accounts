@@ -107,6 +107,10 @@ pub struct PbaWorld {
     /// One outcome per request sent at once with the same idempotency key:
     /// `ok <result>` or `error <kind>` (see `steps::concurrent_key_steps`)
     concurrent_outcomes: Option<Vec<String>>,
+    /// Reversal ids returned by reversals sent concurrently
+    concurrent_reversal_ids: Option<Vec<String>>,
+    /// Error kinds of the concurrent reversals that failed
+    concurrent_failure_kinds: Option<Vec<String>>,
     /// Connection to the e2e database, opened on first use by steps that
     /// read or rewrite rows directly (see `steps::hold_steps`)
     db: Option<sqlx::PgPool>,
@@ -228,6 +232,8 @@ impl Default for PbaWorld {
             concurrent_refund_total_amount: None,
             concurrent_refund_correlation_ids: None,
             concurrent_outcomes: None,
+            concurrent_reversal_ids: None,
+            concurrent_failure_kinds: None,
             db: None,
         }
     }

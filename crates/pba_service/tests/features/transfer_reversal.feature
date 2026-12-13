@@ -167,3 +167,26 @@ Feature: Reversal of normal → PB transfers
     Then the reversal is successful
     And the normal account has at least 2 transactions
     And the PB account has at least 2 transactions
+
+  @api
+  Scenario: Concurrent reversals of a transfer reverse it once
+    Given a normal account exists for holder "rev-nia-01"
+    And the normal account has balance 5000
+    And a "health" account exists for holder "rev-nia-01" with origin IFSC "HDFC0036001" and account number "9036001001"
+    When I transfer 2000 paisa from the normal account to the PB account
+    And 5 concurrent reversals of 2000 paisa are attempted on the last transfer
+    Then 1 of the concurrent reversals succeeds
+    And the other concurrent reversals fail with "TransferAlreadyReversed"
+    And the normal account balance is 5000
+    And the PB account others-pool balance is 0
+
+  @api
+  Scenario: Concurrent reversals with the same idempotency key make one reversal
+    Given a normal account exists for holder "rev-oto-01"
+    And the normal account has balance 5000
+    And a "health" account exists for holder "rev-oto-01" with origin IFSC "HDFC0036002" and account number "9036002001"
+    When I transfer 3000 paisa from the normal account to the PB account
+    And 5 concurrent reversals of 1000 paisa with idempotency key "rev-oto-key-1" are attempted on the last transfer
+    Then all concurrent reversals return one reversal
+    And the normal account balance is 3000
+    And the PB account others-pool balance is 2000

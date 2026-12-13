@@ -1254,7 +1254,7 @@ pub async fn transaction_detail(
 
                 for o in &originals {
                     total_original += o.amount;
-                    match state.transaction_repo.find_refunds_of(o.id).await {
+                    match state.transaction_repo.find_reversals_of(o.id).await {
                         Ok(refs) => {
                             for r in refs {
                                 if !matches!(r.status, TransactionStatus::Voided) {
