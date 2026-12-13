@@ -5,8 +5,15 @@
 //! TigerBeetle (`resolve_holds`) and writes what TigerBeetle reports:
 //! - expired, voided now or already voided → `voided`;
 //! - already posted → the posted status (`posted`, or `settled` for payment,
-//!   refund and withdrawal rows). TigerBeetle posted the hold but the PG write
-//!   of the post was lost; it is repaired and logged at `error`.
+//!   refund and withdrawal rows). TigerBeetle posted the hold and PG doesn't
+//!   say so yet: either the PG write of the post was lost, or a post request
+//!   is still writing it. Logged at `warn`; the rows end right either way.
+//!
+//! Only refund post and void lock their rows, so only a refund request
+//! makes the poller leave a hold for the next cycle (`SKIP LOCKED`). Deposit
+//! and transfer post and void write their rows without a lock: the poller
+//! can void such a hold through TigerBeetle while a request is posting it,
+//! hear "already posted", and write what the request is about to write.
 //!
 //! While TigerBeetle can't be reached the rows stay `pending`, and the next
 //! cycle tries again. The poller makes no account-status check: an expiry is
@@ -67,7 +74,8 @@ async fn expire_timed_out_holds(
 
 /// Expires the hold `row` belongs to: locks its rows, voids its TigerBeetle
 /// transfers and writes what TigerBeetle reports, in one PG transaction. Leaves
-/// the rows alone when a request holds them or nothing is pending any more.
+/// the rows alone when a refund request holds them or nothing is pending any
+/// more.
 /// When TigerBeetle can't be reached the error is returned and the transaction
 /// rolls back, so the rows stay `pending`.
 async fn expire_hold(
@@ -80,7 +88,7 @@ async fn expire_hold(
         .lock_pending_group_in_tx(&mut tx, row.id, row.correlation_id)
         .await?
     else {
-        tracing::debug!(transaction_id = %row.id, "Timed-out hold is held by a request; next cycle");
+        tracing::debug!(transaction_id = %row.id, "Timed-out hold is held by a refund request; next cycle");
         return Ok(());
     };
     let pending: Vec<TransactionRecord> = group
@@ -112,10 +120,11 @@ async fn expire_hold(
             .update_status_in_tx(&mut tx, write.row_id, write.status)
             .await?;
         if write.found_posted {
-            tracing::error!(
+            tracing::warn!(
                 transaction_id = %write.row_id,
                 status = write.status.as_str(),
-                "TigerBeetle had posted a timed-out hold whose PG write was lost; recorded it as posted"
+                "TigerBeetle had posted a timed-out hold that PG had as pending; recorded it as posted. \
+                 Either the PG write of the post was lost, or a post request was still writing it"
             );
         } else {
             tracing::warn!(transaction_id = %write.row_id, "Pending transaction timed out and voided");
@@ -142,7 +151,8 @@ fn distinct_holds(rows: &[TransactionRecord]) -> Vec<u128> {
 struct ExpiryWrite {
     row_id: Uuid,
     status: TransactionStatus,
-    /// TigerBeetle had posted the hold: a lost PG write is being repaired.
+    /// TigerBeetle had posted the hold: a lost PG write is being repaired,
+    /// or a post request in flight is being overtaken.
     found_posted: bool,
 }
 
