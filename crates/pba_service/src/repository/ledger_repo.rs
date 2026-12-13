@@ -726,7 +726,7 @@ impl LedgerRepo {
         self.client
             .create_transfers(link_chain(transfers))
             .await
-            .map_err(|e| classify_transfer_error(e, "close_accounts"))?;
+            .map_err(classify_close_error)?;
         tracing::info!(accounts = ?ids, closing_transfers = ?closing_ids, "Closed TB accounts");
         Ok(())
     }
@@ -979,6 +979,36 @@ impl TryFrom<CreateTransferErrorKind> for AppError {
             other => Err(other),
         }
     }
+}
+
+/// Classify TigerBeetle's answer to a close (`close_accounts`) into an
+/// error the status operations list. Not `classify_transfer_error`: that
+/// reads any failed chain as an overdraft (422 `InsufficientFunds`) and a
+/// closed account as 409 `AccountNotActive`, neither of which a status
+/// change returns.
+fn classify_close_error(e: tb::error::CreateTransfersError) -> AppError {
+    match e {
+        tb::error::CreateTransfersError::Api(ref api_err) => {
+            let kinds: Vec<CreateTransferErrorKind> =
+                api_err.as_slice().iter().map(|i| i.kind()).collect();
+            close_refusal(&kinds)
+        }
+        other => AppError::TigerBeetleError(format!("close_accounts failed: {other:?}")),
+    }
+}
+
+/// Pure part of `classify_close_error`. A zero-amount closing transfer
+/// can't overdraw, so every refusal is a ledger failure (500): a missing
+/// account or sentinel, or an account TigerBeetle closed meanwhile, which a
+/// retry finds closed and finishes. The message names the event that
+/// failed, not the `LinkedEventFailed` of the rest of its chain.
+fn close_refusal(kinds: &[CreateTransferErrorKind]) -> AppError {
+    let cause = kinds
+        .iter()
+        .find(|kind| !matches!(kind, CreateTransferErrorKind::LinkedEventFailed))
+        .or(kinds.first())
+        .map_or_else(|| "no reason given".to_string(), |kind| format!("{kind:?}"));
+    AppError::TigerBeetleError(format!("close_accounts refused: {cause}"))
 }
 
 /// Whether TigerBeetle's refusal of a linked void of closing transfers means
@@ -1237,6 +1267,68 @@ mod transfer_error_tests {
         assert!(
             classify_transfer_kinds(&[CreateTransferErrorKind::DebitAccountNotFound]).is_none()
         );
+    }
+}
+
+#[cfg(test)]
+mod close_error_tests {
+    use super::*;
+
+    /// The shapes `UpdatePBAccountStatus` and `UpdateNormalAccountStatus`
+    /// can return, the service-wide `InternalServerError` included.
+    const STATUS_OPERATION_SHAPES: [&str; 7] = [
+        "ValidationError",
+        "InvalidStatusTransitionError",
+        "AccountNotEmptyError",
+        "AccountHasPendingTransactionsError",
+        "AccountNotFoundError",
+        "UnauthorizedError",
+        "InternalServerError",
+    ];
+
+    #[test]
+    fn a_chain_failed_by_a_missing_sentinel_is_a_ledger_error_not_an_overdraft() {
+        let err = close_refusal(&[
+            CreateTransferErrorKind::LinkedEventFailed,
+            CreateTransferErrorKind::CreditAccountNotFound,
+        ]);
+        match err {
+            AppError::TigerBeetleError(msg) => {
+                assert!(msg.contains("CreditAccountNotFound"), "{msg}")
+            }
+            other => panic!("expected a TigerBeetle error, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn an_account_closed_meanwhile_is_a_ledger_error_the_retry_finishes() {
+        assert!(matches!(
+            close_refusal(&[
+                CreateTransferErrorKind::DebitAccountAlreadyClosed,
+                CreateTransferErrorKind::LinkedEventFailed,
+            ]),
+            AppError::TigerBeetleError(_)
+        ));
+    }
+
+    #[test]
+    fn every_close_refusal_is_an_error_the_status_operations_list() {
+        for kind in [
+            CreateTransferErrorKind::LinkedEventFailed,
+            CreateTransferErrorKind::ExceedsCredits,
+            CreateTransferErrorKind::ExceedsDebits,
+            CreateTransferErrorKind::DebitAccountNotFound,
+            CreateTransferErrorKind::CreditAccountNotFound,
+            CreateTransferErrorKind::DebitAccountAlreadyClosed,
+            CreateTransferErrorKind::CreditAccountAlreadyClosed,
+            CreateTransferErrorKind::Exists,
+        ] {
+            let shape = close_refusal(&[kind]).response_parts().1;
+            assert!(
+                STATUS_OPERATION_SHAPES.contains(&shape),
+                "{kind:?} maps to {shape}"
+            );
+        }
     }
 }
 
