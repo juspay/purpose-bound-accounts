@@ -1,0 +1,156 @@
+//! Writes: new rows, and changes to a row's status or TigerBeetle id.
+
+use sqlx::{Postgres, Transaction as PgTransaction};
+use uuid::Uuid;
+
+use super::{TransactionRepo, TransactionRow};
+use crate::domain::transaction::{
+    TransactionDirection, TransactionRecord, TransactionStatus, TransactionType,
+};
+use crate::error::AppError;
+use crate::repository::insert_error::map_insert_error;
+
+impl TransactionRepo {
+    #[allow(clippy::too_many_arguments)]
+    pub async fn insert_in_tx(
+        &self,
+        tx: &mut PgTransaction<'_, Postgres>,
+        id: Uuid,
+        account_id: Uuid,
+        account_kind: crate::domain::account_kind::AccountKind,
+        transaction_type: TransactionType,
+        status: TransactionStatus,
+        amount: u64,
+        pool: Option<&str>,
+        direction: TransactionDirection,
+        source_ifsc: Option<&str>,
+        source_account: Option<&str>,
+        gateway_ref: Option<&str>,
+        timeout_seconds: Option<u32>,
+        merchant_id: Option<&str>,
+        merchant_mcc: Option<&str>,
+        description: Option<&str>,
+        funding_type: Option<&str>,
+        tb_transfer_id: u128,
+        idempotency_key: Option<&str>,
+        correlation_id: Option<Uuid>,
+        reverses_transaction_id: Option<Uuid>,
+    ) -> Result<TransactionRecord, AppError> {
+        let tb_id_str = tb_transfer_id.to_string();
+        let row = sqlx::query_as::<_, TransactionRow>(
+            r#"
+            INSERT INTO transactions (id, account_id, account_kind, type, status, amount, pool, direction,
+                                      source_ifsc, source_account, gateway_ref, timeout_seconds,
+                                      merchant_id, merchant_mcc, description, funding_type,
+                                      tb_transfer_id, idempotency_key, correlation_id, reverses_transaction_id)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17::numeric, $18, $19, $20)
+            RETURNING id, account_id, account_kind, type, status, amount, pool, direction,
+                      source_ifsc, source_account, gateway_ref, timeout_seconds,
+                      merchant_id, merchant_mcc, description, funding_type,
+                      tb_transfer_id::text as tb_transfer_id, idempotency_key, correlation_id,
+                      reverses_transaction_id, created_at, updated_at
+            "#,
+        )
+        .bind(id)
+        .bind(account_id)
+        .bind(account_kind.as_str())
+        .bind(transaction_type.as_str())
+        .bind(status.as_str())
+        .bind(amount as i64)
+        .bind(pool)
+        .bind(direction.as_str())
+        .bind(source_ifsc)
+        .bind(source_account)
+        .bind(gateway_ref)
+        .bind(timeout_seconds.map(|s| s as i32))
+        .bind(merchant_id)
+        .bind(merchant_mcc)
+        .bind(description)
+        .bind(funding_type)
+        .bind(&tb_id_str)
+        .bind(idempotency_key)
+        .bind(correlation_id)
+        .bind(reverses_transaction_id)
+        .fetch_one(tx.as_mut())
+        .await
+        .map_err(|e| map_insert_error(e, idempotency_key))?;
+
+        Ok(row.into_domain())
+    }
+
+    pub async fn update_tb_transfer_id_in_tx(
+        &self,
+        tx: &mut PgTransaction<'_, Postgres>,
+        id: Uuid,
+        tb_transfer_id: u128,
+    ) -> Result<(), AppError> {
+        let tb_id_str = tb_transfer_id.to_string();
+        sqlx::query(
+            r#"UPDATE transactions SET tb_transfer_id = $2::numeric, updated_at = now() WHERE id = $1"#,
+        )
+        .bind(id)
+        .bind(&tb_id_str)
+        .execute(tx.as_mut())
+        .await?;
+        Ok(())
+    }
+
+    /// Sets one row's status inside `tx`. Callers pass the state TigerBeetle
+    /// reported, so there is no status guard.
+    pub async fn update_status_in_tx(
+        &self,
+        tx: &mut PgTransaction<'_, Postgres>,
+        id: Uuid,
+        new_status: TransactionStatus,
+    ) -> Result<(), AppError> {
+        sqlx::query(r#"UPDATE transactions SET status = $2, updated_at = now() WHERE id = $1"#)
+            .bind(id)
+            .bind(new_status.as_str())
+            .execute(tx.as_mut())
+            .await?;
+        Ok(())
+    }
+
+    /// Sets the status of every row sharing `correlation_id` (both legs of a
+    /// transfer). Callers pass the state TigerBeetle reported, so there is no
+    /// status guard: it also corrects a row the poller voided too early.
+    pub async fn update_status_by_correlation(
+        &self,
+        correlation_id: Uuid,
+        new_status: TransactionStatus,
+    ) -> Result<(), AppError> {
+        sqlx::query(
+            r#"UPDATE transactions SET status = $2, updated_at = now() WHERE correlation_id = $1"#,
+        )
+        .bind(correlation_id)
+        .bind(new_status.as_str())
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    pub async fn update_status(
+        &self,
+        id: Uuid,
+        new_status: TransactionStatus,
+    ) -> Result<TransactionRecord, AppError> {
+        let row = sqlx::query_as::<_, TransactionRow>(
+            r#"
+            UPDATE transactions SET status = $2, updated_at = now()
+            WHERE id = $1
+            RETURNING id, account_id, account_kind, type, status, amount, pool, direction,
+                      source_ifsc, source_account, gateway_ref, timeout_seconds,
+                      merchant_id, merchant_mcc, description, funding_type,
+                      tb_transfer_id::text as tb_transfer_id, idempotency_key, correlation_id,
+                      reverses_transaction_id, created_at, updated_at
+            "#,
+        )
+        .bind(id)
+        .bind(new_status.as_str())
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or_else(|| AppError::TransactionNotFound(id.to_string()))?;
+
+        Ok(row.into_domain())
+    }
+}
