@@ -28,6 +28,7 @@
 | `POST /normal-accounts/{id}/transfers/{tid}/reverse` response | `reversal_id`, `original_transfer_id`, `source_account_id`, `destination_account_id`, `amount`, `original_amount`, `status`, `correlation_id`, `created_at`. | Same fields, plus `remaining_reversible`: what is left to reverse after this reversal. A replay with the same key reports what is left now. |
 | Concurrent reversals of one transfer | A loser can get 500: the unique index refuses its insert. | They queue on a row lock on the original. Each is checked against what is left; a refused one gets 400 or 409, never 500 (**K8**). |
 | Concurrent reversals with the same idempotency key | The loser gets 409 `IdempotencyKeyConflict`. | All get the same reversal. |
+| A retried reversal without `idempotency_key` | The retry got 409 `TransferAlreadyReversed`, so a retry could never reverse twice. | The retry makes a second partial reversal while any amount is left. Callers that retry must send an `idempotency_key`; a retry with the same key replays the first reversal. The admin reverse and refund forms send a fresh key with every rendering, so a double click or a resubmit replays. |
 | Admin transfer page | Shows one reversal; Reverse hidden once any reversal exists. | Lists every reversal with amount, status and Post/Void for pending ones; Reverse shown while any amount is left; the reverse form shows what is left. |
 
 **D2 (approved 2026-12-11).** `TransferAlreadyReversed` becomes `TransferFullyReversed`: the JSON `error` code, the `x-amzn-errortype` header and the SDK error type all change. The PR description says so, for the release notes.
@@ -1778,7 +1779,7 @@ Push with `git push -u origin pba-stack/3-partial-reversals` and open the PR aga
 ## Found during research, not fixed here
 
 - **`resolve_transfer` takes no row lock** (`transfer_service.rs:293-337`). Rule 2 of the stack plan (§3) says post and void lock the rows first, as `resolve_refund` does. Without the lock, a concurrent post and void (or the poller) both ask TigerBeetle and both write the state it reports, so the rows still converge; the lock would only serialise them. Adding it touches every normal → PB transfer as well as reversals.
-- **The admin transfer Post and Void handlers hide failures** (`admin/transfer_handlers.rs:360-367, 397-404`). They log the error and redirect as if it worked; the operator sees no reason.
+- **The admin transfer Post and Void handlers hid failures**: they logged the error and redirected as if it worked. Fixed in this PR after review: the page shows the refusal (a server failure as a generic message), and Post or Void from the reversal list returns to the original transfer's page.
 - **Two spellings of one rule.** Payment refunds count `status IN ('pending', 'settled')` (`sum_refunds_of*`); reversals count `status <> 'voided'`. For payment refund rows the two agree.
 - **The transfer page labels the normal leg "Source"** even on a reversal's own page, where money moves PB → normal. PR 6 renders the direction from the legs.
 - **Step files past the size guideline.** `tests/steps/transfer_steps.rs` is 1,051 lines; `tests/ui_steps/transfer_steps.rs` 780. This plan puts new steps in new files and leaves those as they are.
