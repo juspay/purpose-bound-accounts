@@ -85,6 +85,8 @@ pub struct PbaWorld {
     last_reversal_correlation_id: Option<String>,
     /// Last reversal's original_amount (echoes the original transfer's amount)
     last_reversal_original_amount: Option<i64>,
+    /// Last reversal's remaining_reversible (what is left to reverse)
+    last_reversal_remaining: Option<i64>,
     /// Last refund correlation_id
     last_refund_correlation_id: Option<String>,
     /// Last refund's amount_to_self
@@ -222,6 +224,7 @@ impl Default for PbaWorld {
             last_reversal_status: None,
             last_reversal_correlation_id: None,
             last_reversal_original_amount: None,
+            last_reversal_remaining: None,
             last_refund_correlation_id: None,
             last_refund_amount_to_self: None,
             last_refund_amount_to_others: None,

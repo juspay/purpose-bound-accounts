@@ -107,3 +107,17 @@ async fn concurrent_reversals_return_one(world: &mut PbaWorld) {
         "expected one reversal id, got {ids:?}"
     );
 }
+
+#[then(regex = r"^the reversal leaves (\d+) to reverse$")]
+async fn reversal_leaves(world: &mut PbaWorld, expected: i64) {
+    assert!(
+        world.last_error.is_none(),
+        "the reversal failed: {:?}",
+        world.last_error
+    );
+    assert_eq!(
+        world.last_reversal_remaining,
+        Some(expected),
+        "remaining_reversible mismatch"
+    );
+}

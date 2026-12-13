@@ -189,8 +189,10 @@ Feature: Reversal of normal → PB transfers
     When I transfer 5000 paisa from the normal account to the PB account
     And I reverse 2000 paisa from the transfer
     Then the reversal is successful
+    And the reversal leaves 3000 to reverse
     When I reverse 1000 paisa from the transfer
     Then the reversal is successful
+    And the reversal leaves 2000 to reverse
     When I attempt to reverse 2500 paisa from the transfer
     Then the reversal fails with "ReversalAmountInvalid"
     And the error message contains "2000 is left to reverse"
@@ -207,6 +209,7 @@ Feature: Reversal of normal → PB transfers
     Then the reversal is successful
     When I reverse 1500 paisa from the transfer
     Then the reversal is successful
+    And the reversal leaves 0 to reverse
     When I attempt to reverse 1 paisa from the transfer
     Then the reversal fails with "TransferFullyReversed"
     And the normal account balance is 5000
@@ -239,3 +242,18 @@ Feature: Reversal of normal → PB transfers
     And the other concurrent reversals fail with "ReversalAmountInvalid"
     And the normal account balance is 4000
     And the PB account others-pool balance is 1000
+
+  @api
+  Scenario: A replayed reversal reports what is left to reverse now
+    Given a normal account exists for holder "rev-tia-01"
+    And the normal account has balance 5000
+    And a "health" account exists for holder "rev-tia-01" with origin IFSC "HDFC0036007" and account number "9036007001"
+    When I transfer 3000 paisa from the normal account to the PB account
+    And I reverse 1000 paisa from the transfer with idempotency key "rev-tia-key-1"
+    Then the reversal leaves 2000 to reverse
+    When I reverse 500 paisa from the transfer
+    Then the reversal leaves 1500 to reverse
+    When I reverse 1000 paisa from the transfer with idempotency key "rev-tia-key-1"
+    Then the reversal is successful
+    And the reversal leaves 1500 to reverse
+    And the normal account balance is 3500
