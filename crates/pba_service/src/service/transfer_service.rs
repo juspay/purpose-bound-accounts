@@ -346,6 +346,7 @@ impl TransferService {
     /// TigerBeetle transfer, so both rows take the state TigerBeetle reports.
     /// A row on this account that isn't a transfer is reported as not found,
     /// the same rule the deposit routes apply to rows that aren't deposits.
+    /// The accounts' status is checked only while the hold is still pending.
     async fn resolve_transfer(
         &self,
         source_normal_id: Uuid,
@@ -362,12 +363,8 @@ impl TransferService {
         let correlation_id = source_row.correlation_id.ok_or_else(|| {
             AppError::DatabaseError("transfer source row missing correlation_id".to_string())
         })?;
-        let legs = self
-            .transaction_repo
-            .find_by_correlation_id(correlation_id)
-            .await?;
-        self.check_hold_accounts(&legs).await?;
 
+        // The row first: a repeat answers whatever the accounts' status now.
         match check_row(source_row.status, action, TransactionStatus::Posted) {
             RowCheck::AlreadyDone => {
                 return self
@@ -379,6 +376,11 @@ impl TransferService {
             }
             RowCheck::Pending => {}
         }
+        let legs = self
+            .transaction_repo
+            .find_by_correlation_id(correlation_id)
+            .await?;
+        self.check_hold_accounts(&legs).await?;
 
         let resolution = resolve_hold(&self.ledger_repo, source_row.tb_transfer_id, action).await?;
         let update = plan_hold_update(action, resolution, TransactionStatus::Posted);
@@ -392,8 +394,8 @@ impl TransferService {
             .await
     }
 
-    /// Post and void of a transfer hold need both its accounts to allow them:
-    /// a closed account on either side refuses.
+    /// Post and void of a pending transfer hold need both its accounts to
+    /// allow them: a closed account on either side refuses.
     async fn check_hold_accounts(&self, legs: &[TransactionRecord]) -> Result<(), AppError> {
         for leg in legs {
             match leg.account_kind {

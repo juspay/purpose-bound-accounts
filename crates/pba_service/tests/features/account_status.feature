@@ -220,6 +220,62 @@ Feature: Account status
     Then the account status should be "closed"
     And TigerBeetle has the PB account closed
 
+  # A repeat of a post or void already applied answers with the row (D13),
+  # whatever the account's status now: the row is checked before the account.
+
+  @api
+  Scenario: Voiding a voided deposit again after the account closed returns the voided row
+    Given a "health" account exists for holder "close-pb-06" with origin IFSC "HDFC0096206" and account number "9096206001"
+    When I create a pending deposit of 2000 from IFSC "HDFC0096206" account "9096206001" with timeout 120 seconds
+    And I void the pending deposit
+    And I set the PB account status to "closed"
+    And I void the pending deposit
+    Then the deposit hold has 1 row, all "voided"
+
+  @api
+  Scenario: Posting a posted deposit again after the account closed returns the posted row
+    Given a "health" account exists for holder "close-pb-07" with origin IFSC "HDFC0096207" and account number "9096207001"
+    When I create a pending deposit of 2000 from IFSC "HDFC0096207" account "9096207001" with timeout 120 seconds
+    And I post the pending deposit
+    And I withdraw 2000
+    And I set the PB account status to "closed"
+    And I post the pending deposit
+    Then the deposit hold has 1 row, all "posted"
+
+  @api
+  Scenario: Voiding a voided refund again after the account closed returns the voided refund
+    Given a "health" account exists for holder "close-pb-08" with origin IFSC "HDFC0096208" and account number "9096208001"
+    And the account has 3000 in self-pool and 2000 in others-pool
+    When I pay 5000 to merchant "HOSP60" with MCC "8062" described as "refund-replay-after-close"
+    And I initiate a pending refund of 1000 paisa from the last payment
+    And I void the pending refund
+    And I set the PB account status to "closed"
+    And I void the pending refund
+    Then the refund is successful
+    And the refund status is "voided"
+
+  @api
+  Scenario: Voiding a voided normal deposit again after the account closed returns the voided row
+    Given a normal account exists for holder "close-na-03"
+    When I create a pending deposit of 3000 paisa to the normal account with timeout 120
+    And I void the normal account deposit
+    And I set the normal account status to "closed"
+    And I void the normal account deposit
+    Then the deposit status is "voided"
+
+  @api
+  Scenario: Voiding a voided transfer again after its source account closed returns the voided transfer
+    Given a normal account exists for holder "close-na-04"
+    And the normal account has balance 1500
+    And a "food" account exists for holder "close-na-04" with origin IFSC "HDFC0096404" and account number "9096404001"
+    When I create a pending transfer of 1500 paisa from the normal account to the PB account with timeout 120
+    And I void the transfer
+    And I withdraw 1500 paisa from the normal account
+    And I set the normal account status to "closed"
+    And I void the pending transfer
+    Then the transfer is successful
+    And the transfer status field is "voided"
+
   @api
   Scenario: TigerBeetle refuses a deposit that reaches it after the close
     Given a "health" account exists for holder "close-pb-05" with origin IFSC "HDFC0096205" and account number "9096205001"

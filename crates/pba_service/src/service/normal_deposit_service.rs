@@ -212,13 +212,13 @@ impl NormalDepositService {
             .transaction_repo
             .get_deposit(deposit_id, account_id)
             .await?;
-        self.check_hold_resolution(account_id).await?;
         resolve_single_row_hold(
             &self.ledger_repo,
             &self.transaction_repo,
             txn,
             HoldAction::Post,
             TransactionStatus::Posted,
+            self.check_hold_resolution(account_id),
         )
         .await
     }
@@ -232,18 +232,19 @@ impl NormalDepositService {
             .transaction_repo
             .get_deposit(deposit_id, account_id)
             .await?;
-        self.check_hold_resolution(account_id).await?;
         resolve_single_row_hold(
             &self.ledger_repo,
             &self.transaction_repo,
             txn,
             HoldAction::Void,
             TransactionStatus::Posted,
+            self.check_hold_resolution(account_id),
         )
         .await
     }
 
-    /// Post and void of a hold need an account that allows them (not closed).
+    /// Post and void of a hold still pending need an account that allows them
+    /// (not closed). A repeat of a post or void already applied skips it.
     async fn check_hold_resolution(&self, account_id: Uuid) -> Result<(), AppError> {
         let account = self.normal_account_repo.get_account(account_id).await?;
         account
