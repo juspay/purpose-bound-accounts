@@ -14,9 +14,7 @@ struct ErrorBody {
 pub enum AppError {
     PbAccountNotFound(String),
     PbAccountNotActive(String),
-    #[allow(dead_code)]
     NormalAccountNotFound(String),
-    #[allow(dead_code)]
     NormalAccountNotActive(String),
     PurposeTypeNotFound(String),
     InsufficientFunds {

@@ -45,7 +45,6 @@ pub const ACCOUNT_CLOSING_TB_ID: u128 = u128::MAX - 15;
 pub const ACCOUNT_CLOSING_CODE: u16 = 900;
 
 /// One TigerBeetle account's balance.
-#[allow(dead_code)]
 #[derive(Debug, Clone, Copy, Default)]
 pub struct SingleBalance {
     /// Posted credits minus posted debits.
@@ -563,7 +562,6 @@ impl LedgerRepo {
         Ok((id_self, id_others))
     }
 
-    #[allow(dead_code)]
     pub async fn get_single_balance(&self, tb_account_id: u128) -> Result<SingleBalance, AppError> {
         let accounts = self
             .client
