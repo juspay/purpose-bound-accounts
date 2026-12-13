@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -43,7 +41,6 @@ pub struct TransferResult {
 }
 
 #[derive(Debug, Clone)]
-#[allow(dead_code)]
 pub struct ReversalResult {
     pub reversal_id: Uuid,            // normal-side reversal row id
     pub original_transfer_id: Uuid,   // T_src.id of the original
@@ -467,8 +464,6 @@ impl TransferService {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
-    #[allow(dead_code)]
     #[allow(clippy::too_many_arguments)]
     pub async fn reverse_transfer(
         &self,
