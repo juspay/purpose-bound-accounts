@@ -9,17 +9,25 @@
         <h1 class="page-title">Normal Account</h1>
         <p class="page-subtitle mono">{{ id }}</p>
     </div>
-    {% if status == "active" %}
     <div class="page-actions">
+        {% if status == "active" %}
         <a href="{{ prefix }}/admin/normal-accounts/{{ id }}/deposit" role="button" class="outline">Deposit</a>
+        {% endif %}
+        {% if status == "active" || status == "settling" %}
         <a href="{{ prefix }}/admin/normal-accounts/{{ id }}/withdrawal" role="button" class="outline">Withdraw</a>
+        {% endif %}
+        {% if status == "active" %}
         <a href="{{ prefix }}/admin/normal-accounts/{{ id }}/transfer" role="button">Transfer to PB →</a>
+        {% endif %}
     </div>
-    {% endif %}
 </div>
 
+{% if let Some(err) = status_error %}
+<div class="error-box" id="status-error"><strong>Status not changed:</strong> {{ err }}</div>
+{% endif %}
+
 <div class="grid">
-    <article class="stat-card {% if status == "active" %}stat-success{% else if status == "frozen" %}stat-warn{% else %}stat-danger{% endif %}">
+    <article class="stat-card {% if status == "active" %}stat-success{% else if status == "settling" %}stat-primary{% else if status == "frozen" %}stat-warn{% else %}stat-danger{% endif %}">
         <p class="stat-label">Status</p>
         <p class="stat-value" style="font-size: 1.25rem; padding-top: 0.35rem; text-transform: capitalize;">{{ status }}</p>
         <p class="stat-hint">KYC tier: {{ kyc_tier }}</p>
@@ -28,6 +36,7 @@
         <p class="stat-label">Balance</p>
         <p class="stat-value">₹{{ balance }}</p>
         {% if pending != "0.00" %}<p class="stat-hint" style="color: var(--warn);">+ ₹{{ pending }} pending</p>{% else %}<p class="stat-hint">No pending amounts</p>{% endif %}
+        <p class="stat-hint">Available ₹{{ available }}</p>
     </article>
 </div>
 
@@ -39,20 +48,34 @@
             <div><strong>Holder ID:</strong></div><div class="mono">{{ holder_id }}</div>
             <div><strong>KYC Tier:</strong></div><div>{{ kyc_tier }}</div>
             <div><strong>Balance:</strong></div><div class="mono">₹{{ balance }}</div>
+            <div><strong>Available:</strong></div><div class="mono" data-available="balance">₹{{ available }}</div>
             <div><strong>Status:</strong></div>
             <div>
-                <span class="{{ status_class }}">{{ status }}</span>
+                <span class="{{ status_class }}" data-status="{{ status }}">{{ status }}</span>
                 {% if status != "closed" %}
                 &nbsp;
-                {% if status == "active" %}
-                <form method="post" action="{{ prefix }}/admin/normal-accounts/{{ id }}/freeze" class="inline-form">
-                    <button type="submit" class="btn-sm outline secondary">Freeze</button>
-                </form>
-                {% else if status == "frozen" %}
-                <form method="post" action="{{ prefix }}/admin/normal-accounts/{{ id }}/reactivate" class="inline-form">
-                    <button type="submit" class="btn-sm outline" style="color: var(--success); border-color: var(--success);">Reactivate</button>
+                {% if status != "active" %}
+                <form method="post" action="{{ prefix }}/admin/normal-accounts/{{ id }}/status" class="inline-form status-form">
+                    <input type="hidden" name="status" value="active">
+                    <button type="submit" class="btn-sm outline" style="color: var(--success); border-color: var(--success);">{% if status == "settling" %}Resume{% else %}Reactivate{% endif %}</button>
                 </form>
                 {% endif %}
+                {% if status != "settling" %}
+                <form method="post" action="{{ prefix }}/admin/normal-accounts/{{ id }}/status" class="inline-form status-form">
+                    <input type="hidden" name="status" value="settling">
+                    <button type="submit" class="btn-sm outline secondary">Settle</button>
+                </form>
+                {% endif %}
+                {% if status != "frozen" %}
+                <form method="post" action="{{ prefix }}/admin/normal-accounts/{{ id }}/status" class="inline-form status-form" onsubmit="return confirm('Freeze this account? Only posting or voiding existing holds stays allowed until it is reactivated.');">
+                    <input type="hidden" name="status" value="frozen">
+                    <button type="submit" class="btn-sm outline secondary">Freeze</button>
+                </form>
+                {% endif %}
+                <form method="post" action="{{ prefix }}/admin/normal-accounts/{{ id }}/status" class="inline-form status-form" onsubmit="return confirm('Close this account? A closed account cannot be reopened. It closes only when it holds no money and no pending holds.');">
+                    <input type="hidden" name="status" value="closed">
+                    <button type="submit" class="btn-sm outline" style="color: var(--danger); border-color: var(--danger);">Close</button>
+                </form>
                 {% endif %}
             </div>
         </div>

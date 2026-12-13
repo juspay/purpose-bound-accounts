@@ -82,12 +82,8 @@ pub fn create_router() -> Router<AppState> {
             get(normal_handlers::normal_account_detail),
         )
         .route(
-            "/admin/normal-accounts/{account_id}/freeze",
-            axum::routing::post(normal_handlers::freeze_normal_account),
-        )
-        .route(
-            "/admin/normal-accounts/{account_id}/reactivate",
-            axum::routing::post(normal_handlers::reactivate_normal_account),
+            "/admin/normal-accounts/{account_id}/status",
+            axum::routing::post(normal_handlers::update_normal_account_status),
         )
         .route(
             "/admin/normal-accounts/{account_id}/deposit",
