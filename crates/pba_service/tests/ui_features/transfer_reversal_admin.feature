@@ -85,3 +85,15 @@ Feature: Transfer reversal admin UI
     Then the transfer detail page shows status "pending"
     When I post the pending reversal listed on the original transfer
     Then the transfer detail page shows status "posted"
+
+  Scenario: The same reverse form sent twice makes one reversal
+    Given a normal account exists for holder "rev-ui-hal-01"
+    And the normal account has balance 5000
+    And a "health" account exists for holder "rev-ui-hal-01" with origin IFSC "HDFC0046003" and account number "9046003001"
+    When I navigate to the transfer form for the normal account
+    And I select the PB account as destination and submit a transfer of 3000 paisa
+    Then I land on the transfer detail page
+    When I open the reverse form for that transfer
+    And I send the reverse form twice with amount 1000
+    Then the transfer detail page lists 1 reversal
+    And the page shows ₹20.00 left to reverse

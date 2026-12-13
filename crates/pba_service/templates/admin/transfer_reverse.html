@@ -12,6 +12,7 @@
 {% endif %}
 
 <form method="post" action="{{ prefix }}/admin/transfers/{{ transfer_id }}/reverse">
+    <input type="hidden" name="idempotency_key" value="{{ idempotency_key }}">
     <article>
         <header><strong>Original transfer</strong></header>
         <div class="grid">

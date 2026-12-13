@@ -12,6 +12,7 @@
 {% endif %}
 
 <form method="post" action="{{ prefix }}/admin/accounts/{{ account_id }}/payments/{{ payment_id }}/refund">
+    <input type="hidden" name="idempotency_key" value="{{ idempotency_key }}">
     <article>
         <header><strong>Original payment</strong></header>
         <div class="grid">

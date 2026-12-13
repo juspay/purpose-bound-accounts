@@ -458,6 +458,8 @@ struct TransferReverseTemplate {
     original_amount: String,
     remaining: String,
     remaining_paisa: u64,
+    /// Sent back with the form, so a resubmit replays the first reversal.
+    idempotency_key: String,
     error: Option<String>,
 }
 
@@ -472,6 +474,8 @@ pub struct ReverseTransferForm {
     // "cannot parse integer from empty string". Parsed in the handler.
     #[serde(default)]
     pub timeout_seconds: Option<String>,
+    #[serde(default)]
+    pub idempotency_key: Option<String>,
 }
 
 async fn build_reverse_template(
@@ -525,6 +529,7 @@ async fn build_reverse_template(
         original_amount: fmt_amount(source_row.amount),
         remaining: fmt_amount(remaining),
         remaining_paisa: remaining,
+        idempotency_key: super::form_key::fresh(),
         error,
     })
 }
@@ -565,7 +570,7 @@ pub async fn process_reverse_transfer(
             timeout_seconds,
             None,
             form.description.as_deref(),
-            None,
+            super::form_key::submitted(form.idempotency_key.as_deref()),
         )
         .await
     {
