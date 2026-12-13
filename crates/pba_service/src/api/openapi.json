@@ -3597,11 +3597,36 @@
                     "pending_others": {
                         "type": "number",
                         "description": "Monetary amount in the smallest currency unit (e.g., paise for INR)."
+                    },
+                    "pending_debits_self": {
+                        "type": "number",
+                        "description": "Pending debits on the self pool: holds that will take money out."
+                    },
+                    "pending_debits_others": {
+                        "type": "number",
+                        "description": "Pending debits on the others pool."
+                    },
+                    "available_self": {
+                        "type": "number",
+                        "description": "Self-pool money that can be spent now: posted minus pending debits."
+                    },
+                    "available_others": {
+                        "type": "number",
+                        "description": "Others-pool money that can be spent now."
+                    },
+                    "available_total": {
+                        "type": "number",
+                        "description": "available_self + available_others."
                     }
                 },
                 "required": [
                     "account_id",
+                    "available_others",
+                    "available_self",
+                    "available_total",
                     "others_contribution",
+                    "pending_debits_others",
+                    "pending_debits_self",
                     "pending_others",
                     "pending_self",
                     "self_contribution",
@@ -3621,12 +3646,22 @@
                     "pending": {
                         "type": "number",
                         "description": "Monetary amount in the smallest currency unit (e.g., paise for INR)."
+                    },
+                    "pending_debits": {
+                        "type": "number",
+                        "description": "Pending debits: holds that will take money out."
+                    },
+                    "available": {
+                        "type": "number",
+                        "description": "Money that can be spent now: balance minus pending debits."
                     }
                 },
                 "required": [
                     "account_id",
+                    "available",
                     "balance",
-                    "pending"
+                    "pending",
+                    "pending_debits"
                 ]
             },
             "GetNormalAccountResponseContent": {
@@ -3705,11 +3740,36 @@
                     "pending_others": {
                         "type": "number",
                         "description": "Monetary amount in the smallest currency unit (e.g., paise for INR)."
+                    },
+                    "pending_debits_self": {
+                        "type": "number",
+                        "description": "Pending debits on the self pool: holds that will take money out."
+                    },
+                    "pending_debits_others": {
+                        "type": "number",
+                        "description": "Pending debits on the others pool."
+                    },
+                    "available_self": {
+                        "type": "number",
+                        "description": "Self-pool money that can be spent now: posted minus pending debits."
+                    },
+                    "available_others": {
+                        "type": "number",
+                        "description": "Others-pool money that can be spent now."
+                    },
+                    "available_total": {
+                        "type": "number",
+                        "description": "available_self + available_others."
                     }
                 },
                 "required": [
                     "account_id",
+                    "available_others",
+                    "available_self",
+                    "available_total",
                     "others_contribution",
+                    "pending_debits_others",
+                    "pending_debits_self",
                     "pending_others",
                     "pending_self",
                     "self_contribution",

@@ -84,6 +84,13 @@ pub(crate) fn de_get_normal_account_balance(_value: &[u8], mut builder: crate::o
                             ).transpose()?
                         );
                     }
+                    "available" => {
+                        builder = builder.set_available(
+                            ::aws_smithy_json::deserialize::token::expect_number_or_null(tokens.next())?
+                                                .map(i64::try_from)
+                                                .transpose()?
+                        );
+                    }
                     "balance" => {
                         builder = builder.set_balance(
                             ::aws_smithy_json::deserialize::token::expect_number_or_null(tokens.next())?
@@ -93,6 +100,13 @@ pub(crate) fn de_get_normal_account_balance(_value: &[u8], mut builder: crate::o
                     }
                     "pending" => {
                         builder = builder.set_pending(
+                            ::aws_smithy_json::deserialize::token::expect_number_or_null(tokens.next())?
+                                                .map(i64::try_from)
+                                                .transpose()?
+                        );
+                    }
+                    "pending_debits" => {
+                        builder = builder.set_pending_debits(
                             ::aws_smithy_json::deserialize::token::expect_number_or_null(tokens.next())?
                                                 .map(i64::try_from)
                                                 .transpose()?

@@ -131,6 +131,11 @@ if builder.others_contribution.is_none() { builder.others_contribution = Some(De
 if builder.total.is_none() { builder.total = Some(Default::default()) }
 if builder.pending_self.is_none() { builder.pending_self = Some(Default::default()) }
 if builder.pending_others.is_none() { builder.pending_others = Some(Default::default()) }
+if builder.pending_debits_self.is_none() { builder.pending_debits_self = Some(Default::default()) }
+if builder.pending_debits_others.is_none() { builder.pending_debits_others = Some(Default::default()) }
+if builder.available_self.is_none() { builder.available_self = Some(Default::default()) }
+if builder.available_others.is_none() { builder.available_others = Some(Default::default()) }
+if builder.available_total.is_none() { builder.available_total = Some(Default::default()) }
                 builder
             }
 
@@ -148,6 +153,8 @@ pub(crate) fn get_normal_account_balance_output_output_correct_errors(mut builde
                 if builder.account_id.is_none() { builder.account_id = Some(Default::default()) }
 if builder.balance.is_none() { builder.balance = Some(Default::default()) }
 if builder.pending.is_none() { builder.pending = Some(Default::default()) }
+if builder.pending_debits.is_none() { builder.pending_debits = Some(Default::default()) }
+if builder.available.is_none() { builder.available = Some(Default::default()) }
                 builder
             }
 
@@ -169,6 +176,11 @@ if builder.others_contribution.is_none() { builder.others_contribution = Some(De
 if builder.total.is_none() { builder.total = Some(Default::default()) }
 if builder.pending_self.is_none() { builder.pending_self = Some(Default::default()) }
 if builder.pending_others.is_none() { builder.pending_others = Some(Default::default()) }
+if builder.pending_debits_self.is_none() { builder.pending_debits_self = Some(Default::default()) }
+if builder.pending_debits_others.is_none() { builder.pending_debits_others = Some(Default::default()) }
+if builder.available_self.is_none() { builder.available_self = Some(Default::default()) }
+if builder.available_others.is_none() { builder.available_others = Some(Default::default()) }
+if builder.available_total.is_none() { builder.available_total = Some(Default::default()) }
                 builder
             }
 
