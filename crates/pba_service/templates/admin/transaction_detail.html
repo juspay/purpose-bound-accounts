@@ -23,6 +23,12 @@
         <a href="{{ prefix }}/admin/accounts/{{ account_id }}/payments/{{ id }}/refund"
            role="button" class="btn-danger">Refund (₹{{ remaining_refundable_display }} remaining)</a>
         {% endif %}
+        {% if let Some(panel) = deposit_refunds %}
+        {% if panel.can_refund %}
+        <a href="{{ prefix }}/admin/accounts/{{ account_id }}/deposits/{{ id }}/refund"
+           role="button" class="btn-danger">Refund deposit (₹{{ panel.remaining }} left)</a>
+        {% endif %}
+        {% endif %}
     </div>
 </div>
 
@@ -159,5 +165,55 @@
         </tbody>
     </table>
 </article>
+{% endif %}
+
+{% if let Some(panel) = deposit_refunds %}
+{% if !panel.refund_of.is_empty() %}
+<article>
+    <header>Refund of deposit</header>
+    <p>This row refunds part of the deposit
+        <a href="{{ prefix }}/admin/transactions/{{ panel.refund_of }}" class="mono">{{ panel.refund_of }}</a>.
+    </p>
+</article>
+{% else if panel.load_failed %}
+<article style="border-left: 4px solid var(--pico-color-amber-500); padding: 1rem;">
+    <strong>Refund data unavailable.</strong>
+    The refunds of this deposit could not be read, so the amount left to refund is unknown and the Refund deposit button is hidden. Reload the page to retry.
+</article>
+{% else if panel.can_refund || !panel.refunds.is_empty() %}
+<article>
+    <header>Deposit refunds — ₹<span id="remaining-refundable">{{ panel.remaining }}</span> left to refund</header>
+    {% if panel.refunds.is_empty() %}
+    <p class="muted">No refunds yet.</p>
+    {% else %}
+    <p class="muted">Oldest first. Pending refunds count toward the amount refunded; a voided one frees its amount.</p>
+    <table>
+        <thead>
+            <tr><th>When</th><th>Amount</th><th>Status</th><th>Refund id</th><th>Actions</th></tr>
+        </thead>
+        <tbody>
+            {% for r in panel.refunds %}
+            <tr data-deposit-refund-id="{{ r.id }}" data-status="{{ r.status }}">
+                <td>{{ r.created_at }}</td>
+                <td>{% if r.status == "voided" %}<s>₹{{ r.amount }}</s>{% else %}₹{{ r.amount }}{% endif %}</td>
+                <td><span class="{{ r.status_class }}">{{ r.status }}</span></td>
+                <td><a href="{{ prefix }}/admin/transactions/{{ r.id }}" class="mono">{{ r.id }}</a></td>
+                <td>
+                    {% if r.is_pending %}
+                    <form method="post" action="{{ prefix }}/admin/transactions/{{ r.id }}/void" class="inline-form" onsubmit="return confirm('Void this pending refund? Its amount can be refunded again.');">
+                        <button type="submit" class="btn-sm outline" style="color: var(--danger); border-color: var(--danger);">Void</button>
+                    </form>
+                    <form method="post" action="{{ prefix }}/admin/transactions/{{ r.id }}/post" class="inline-form" onsubmit="return confirm('Post this pending refund? The money leaves the pool.');">
+                        <button type="submit" class="btn-sm" style="background: var(--success);">Post</button>
+                    </form>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% endif %}
+</article>
+{% endif %}
 {% endif %}
 {% endblock %}

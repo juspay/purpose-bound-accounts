@@ -11,9 +11,10 @@ use crate::domain::purpose::PurposeType;
 use crate::domain::transaction::{TransactionRecord, TransactionStatus};
 use crate::AppState;
 
+use super::deposit_refund_handlers::{deposit_refund_panel, DepositRefundPanel};
 use super::transaction_actions::HoldKind;
 
-fn render<T: Template>(tmpl: T) -> Response {
+pub(super) fn render<T: Template>(tmpl: T) -> Response {
     match tmpl.render() {
         Ok(html) => Html(html).into_response(),
         Err(e) => {
@@ -1114,6 +1115,10 @@ struct TransactionDetailTemplate {
     /// Set when refund-row DB queries fail; the template shows a banner and
     /// hides the Refund button so the admin doesn't act on a wrong remaining.
     refund_load_failed: bool,
+    /// Deposit refunds: on a solo PB deposit, its refunds and the Refund
+    /// deposit button; on a deposit refund, the deposit it refunds. `None`
+    /// for other rows.
+    deposit_refunds: Option<DepositRefundPanel>,
 }
 
 pub async fn transaction_detail(
@@ -1185,6 +1190,7 @@ pub async fn transaction_detail(
     // posted and voided from their own page (/admin/transfers/{id}); payment
     // refunds have their own buttons below.
     let can_post_or_void = HoldKind::of(&txn).is_some() && txn.status == TransactionStatus::Pending;
+    let deposit_refunds = deposit_refund_panel(&state, &txn).await;
 
     // Collect all non-ownership-taking fields first
     let transaction_type_label = txn.type_label().to_string();
@@ -1382,6 +1388,7 @@ pub async fn transaction_detail(
         remaining_refundable_display,
         refund_of_payment_id,
         refund_load_failed,
+        deposit_refunds,
     })
 }
 
@@ -1554,6 +1561,7 @@ pub async fn admin_void_refund(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::admin::deposit_refund_handlers::DepositRefundRow;
     use askama::Template;
 
     fn deposit_pending_fixture() -> TransactionDetailTemplate {
@@ -1596,6 +1604,7 @@ mod tests {
             remaining_refundable_display: "0.00".to_string(),
             refund_of_payment_id: String::new(),
             refund_load_failed: false,
+            deposit_refunds: None,
         }
     }
 
@@ -1639,6 +1648,7 @@ mod tests {
             remaining_refundable_display: "12.34".to_string(),
             refund_of_payment_id: String::new(),
             refund_load_failed: false,
+            deposit_refunds: None,
         }
     }
 
@@ -1682,6 +1692,7 @@ mod tests {
             remaining_refundable_display: "0.00".to_string(),
             refund_of_payment_id: String::new(),
             refund_load_failed: false,
+            deposit_refunds: None,
         }
     }
 
@@ -1819,6 +1830,59 @@ mod tests {
             snippet.contains("—"),
             "expected `—` after Gateway Ref label, got: {}",
             snippet
+        );
+    }
+
+    #[test]
+    fn renders_the_refunds_of_a_deposit_with_their_actions() {
+        let mut f = deposit_pending_fixture();
+        f.status = "posted".to_string();
+        f.can_post_or_void = false;
+        f.deposit_refunds = Some(DepositRefundPanel {
+            refund_of: String::new(),
+            refunds: vec![DepositRefundRow {
+                id: "55555555-5555-5555-5555-555555555555".to_string(),
+                amount: "20.00".to_string(),
+                status: "pending".to_string(),
+                status_class: "status-frozen",
+                created_at: "2026-12-14 10:00:00".to_string(),
+                is_pending: true,
+            }],
+            remaining: "30.00".to_string(),
+            can_refund: true,
+            load_failed: false,
+        });
+        let html = f.render().expect("render");
+        for needle in [
+            "/admin/accounts/22222222-2222-2222-2222-222222222222/deposits/11111111-1111-1111-1111-111111111111/refund",
+            "data-deposit-refund-id=\"55555555-5555-5555-5555-555555555555\"",
+            "/admin/transactions/55555555-5555-5555-5555-555555555555/post",
+            "/admin/transactions/55555555-5555-5555-5555-555555555555/void",
+            "id=\"remaining-refundable\">30.00<",
+        ] {
+            assert!(html.contains(needle), "expected `{needle}` in:\n{html}");
+        }
+    }
+
+    #[test]
+    fn a_deposit_refund_links_to_its_deposit_and_offers_no_refund() {
+        let mut f = deposit_pending_fixture();
+        f.deposit_refunds = Some(DepositRefundPanel {
+            refund_of: "66666666-6666-6666-6666-666666666666".to_string(),
+            refunds: vec![],
+            remaining: String::new(),
+            can_refund: false,
+            load_failed: false,
+        });
+        let html = f.render().expect("render");
+        assert!(html.contains("Refund of deposit"), "{html}");
+        assert!(
+            html.contains("/admin/transactions/66666666-6666-6666-6666-666666666666"),
+            "{html}"
+        );
+        assert!(
+            !html.contains("/deposits/11111111-1111-1111-1111-111111111111/refund"),
+            "{html}"
         );
     }
 

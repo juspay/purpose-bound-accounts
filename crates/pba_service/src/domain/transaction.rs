@@ -67,6 +67,15 @@ impl TransactionStatus {
             _ => None,
         }
     }
+
+    /// The admin pages' CSS class for this status.
+    pub fn css_class(&self) -> &'static str {
+        match self {
+            Self::Pending => "status-frozen",
+            Self::Posted | Self::Settled => "status-active",
+            Self::Voided => "status-closed",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -387,5 +396,13 @@ mod tests {
             TransactionType::Transfer.posted_status(),
             TransactionStatus::Posted
         );
+    }
+
+    #[test]
+    fn every_status_has_its_admin_css_class() {
+        assert_eq!(TransactionStatus::Pending.css_class(), "status-frozen");
+        assert_eq!(TransactionStatus::Posted.css_class(), "status-active");
+        assert_eq!(TransactionStatus::Settled.css_class(), "status-active");
+        assert_eq!(TransactionStatus::Voided.css_class(), "status-closed");
     }
 }

@@ -1,3 +1,4 @@
+mod deposit_refund_handlers;
 mod form_key;
 mod handlers;
 mod hold_action;
@@ -143,6 +144,11 @@ pub fn create_router() -> Router<AppState> {
         .route(
             "/admin/accounts/{account_id}/refunds/{refund_id}/void",
             post(handlers::admin_void_refund),
+        )
+        .route(
+            "/admin/accounts/{account_id}/deposits/{deposit_id}/refund",
+            get(deposit_refund_handlers::deposit_refund_form)
+                .post(deposit_refund_handlers::process_deposit_refund),
         )
         // Static assets (self-hosted so admin UI works offline / on locked-down networks).
         .route("/admin/static/htmx.min.js", get(serve_htmx))

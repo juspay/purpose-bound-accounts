@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+
+{% block title %}Refund Deposit {{ deposit_id_short }} — PBA Admin{% endblock %}
+
+{% block content %}
+<h1>Refund Deposit</h1>
+
+<p><a href="{{ prefix }}/admin/transactions/{{ deposit_id }}">&larr; Back to deposit</a></p>
+
+{% if let Some(err) = error %}
+<p id="form-error" style="color: #c62828;"><strong>Refund failed:</strong> {{ err }}</p>
+{% endif %}
+
+{% if remaining_paisa == 0 %}
+<div class="info-box" id="nothing-left">
+    Deposit {{ deposit_id }} is fully refunded: nothing is left to refund.
+    <a href="{{ prefix }}/admin/transactions/{{ deposit_id }}">Back to the deposit</a>
+</div>
+{% else %}
+<form method="post" action="{{ prefix }}/admin/accounts/{{ account_id }}/deposits/{{ deposit_id }}/refund">
+    <input type="hidden" name="idempotency_key" value="{{ idempotency_key }}">
+    <article>
+        <header><strong>Deposit</strong></header>
+        <div class="grid">
+            <div>
+                <p><strong>Deposit ID:</strong> {{ deposit_id }}</p>
+                <p><strong>PB Account:</strong> {{ account_id }}</p>
+                <p><strong>Pool:</strong> {{ pool }} · <strong>Funding:</strong> {{ funding_type }}</p>
+            </div>
+            <div>
+                <p><strong>Original amount:</strong> ₹{{ original_amount }}</p>
+                <p><strong>Left to refund:</strong> ₹<span id="remaining-refundable">{{ remaining }}</span></p>
+            </div>
+        </div>
+    </article>
+
+    <article>
+        <header><strong>Refund</strong></header>
+        <label>
+            Amount to refund (in paisa)
+            <input type="number" name="amount_paisa" min="1" max="{{ remaining_paisa }}" value="{{ remaining_paisa }}" required>
+            <small>Up to the amount left to refund. Debited from the {{ pool }} pool and returned to the deposit's funding source. Refused if the pool holds less.</small>
+        </label>
+
+        <label>
+            Description (optional)
+            <input type="text" name="description" maxlength="256">
+        </label>
+
+        <label>
+            Gateway reference (optional)
+            <input type="text" name="gateway_ref" maxlength="128">
+        </label>
+
+        <fieldset>
+            <legend>Mode</legend>
+            <label><input type="radio" name="mode" value="settle" checked> Refund now</label>
+            <label><input type="radio" name="mode" value="pending"> Hold as pending</label>
+        </fieldset>
+
+        <label>
+            Timeout (seconds, optional)
+            <input type="number" name="timeout_seconds" min="1" placeholder="default">
+        </label>
+
+        <button type="submit" class="outline" style="color: #c62828; border-color: #c62828;">Refund</button>
+        <a href="{{ prefix }}/admin/transactions/{{ deposit_id }}" role="button" class="secondary outline">Cancel</a>
+    </article>
+</form>
+{% endif %}
+{% endblock %}
