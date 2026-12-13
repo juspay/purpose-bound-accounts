@@ -1382,6 +1382,8 @@ pub async fn transaction_detail(
     })
 }
 
+/// Posts a pending deposit from its transaction page, through the deposit
+/// service of the row's account kind (normal or PB).
 pub async fn post_transaction(
     State(state): State<AppState>,
     Path(transaction_id): Path<Uuid>,
@@ -1390,11 +1392,18 @@ pub async fn post_transaction(
         Ok(t) => t,
         Err(_) => return (StatusCode::NOT_FOUND, "Transaction not found").into_response(),
     };
-    if let Err(e) = state
-        .pb_deposit_service
-        .post_deposit(txn.account_id, transaction_id)
-        .await
-    {
+    let posted = if txn.account_kind == crate::domain::account_kind::AccountKind::Normal {
+        state
+            .normal_deposit_service
+            .post_deposit(txn.account_id, transaction_id)
+            .await
+    } else {
+        state
+            .pb_deposit_service
+            .post_deposit(txn.account_id, transaction_id)
+            .await
+    };
+    if let Err(e) = posted {
         tracing::error!("Failed to post deposit from detail page: {e}");
     }
     Redirect::to(&prefixed(
@@ -1404,6 +1413,7 @@ pub async fn post_transaction(
     .into_response()
 }
 
+/// Voids a pending deposit from its transaction page, like `post_transaction`.
 pub async fn void_transaction(
     State(state): State<AppState>,
     Path(transaction_id): Path<Uuid>,
@@ -1412,11 +1422,18 @@ pub async fn void_transaction(
         Ok(t) => t,
         Err(_) => return (StatusCode::NOT_FOUND, "Transaction not found").into_response(),
     };
-    if let Err(e) = state
-        .pb_deposit_service
-        .void_deposit(txn.account_id, transaction_id, None)
-        .await
-    {
+    let voided = if txn.account_kind == crate::domain::account_kind::AccountKind::Normal {
+        state
+            .normal_deposit_service
+            .void_deposit(txn.account_id, transaction_id)
+            .await
+    } else {
+        state
+            .pb_deposit_service
+            .void_deposit(txn.account_id, transaction_id, None)
+            .await
+    };
+    if let Err(e) = voided {
         tracing::error!("Failed to void deposit from detail page: {e}");
     }
     Redirect::to(&prefixed(
