@@ -354,11 +354,11 @@ Paths are relative to `crates/pba_service/` unless they start with `model/`, `RE
   - the "Known limitation" doc comment goes.
 - **D15 — `src/domain/transaction.rs`:** `TransactionType::posted_status()` returns `Settled` for `Payment` and `Withdrawal` and `Posted` for `Deposit` and `Transfer`, the split the services use today. Payment refunds are `Payment` rows.
 - **D15 — `src/service/pending_timeout.rs`:** the poller gets the `LedgerRepo`. For each timed-out group (one row, or the rows sharing a `correlation_id`), it:
-  1. locks the group's rows with `FOR UPDATE SKIP LOCKED`, so a request resolving the same hold goes first and the poller tries again next cycle. Rows that are no longer `pending` are skipped.
+  1. locks the group's rows with `FOR UPDATE SKIP LOCKED`, so a refund request resolving the same hold goes first and the poller tries again next cycle. Only refund post and void lock their rows; a deposit or transfer request in flight isn't seen (see 3). Rows that are no longer `pending` are skipped.
   2. voids the group's distinct non-zero `tb_transfer_id`s through `resolve_holds`;
   3. writes `plan_hold_update(Void, resolution, row.transaction_type.posted_status())` to each row:
      - expired, applied or already voided → `voided`;
-     - already posted → the posted status. This is a lost write being repaired, so it is logged at `error` with the ids.
+     - already posted → the posted status, logged at `warn` with the ids: a lost PG write being repaired, or a deposit or transfer post request still writing the same status.
   4. leaves the rows `pending` if TigerBeetle doesn't answer, and tries again next cycle.
   - A pending row with `tb_transfer_id = 0` has no hold to void. Nothing can post it through the API, and any TigerBeetle transfer made for it expires on its own, so it is voided in PG with a warning.
   - The poller makes no account-status check. An expiry is TigerBeetle's decision; `allows_hold_resolution()` (part C) applies to callers.
