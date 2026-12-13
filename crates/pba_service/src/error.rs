@@ -69,6 +69,9 @@ pub enum AppError {
     AccountHasPendingTransactions {
         pending: u64,
     },
+    /// A status change waited too long for the account's row lock: another
+    /// status change holds it. A server error the caller retries.
+    StatusChangeInProgress,
     /// TigerBeetle refused a transfer because an account in it is closed there:
     /// the transfer raced the account's close.
     AccountClosed,
@@ -153,6 +156,10 @@ impl std::fmt::Display for AppError {
                 f,
                 "Account has {pending} in open holds; post or void them before closing"
             ),
+            Self::StatusChangeInProgress => write!(
+                f,
+                "another status change on this account is in progress; retry"
+            ),
             Self::AccountClosed => write!(f, "Account is closed in the ledger"),
             Self::ExceedsBalance => write!(f, "Transfer exceeds available balance"),
             Self::PendingAlreadyPosted => write!(f, "Pending transfer already posted"),
@@ -220,7 +227,7 @@ impl AppError {
             Self::AccountHasPendingTransactions { .. } => {
                 (StatusCode::CONFLICT, "AccountHasPendingTransactionsError")
             }
-            Self::TigerBeetleError(_) | Self::DatabaseError(_) => {
+            Self::StatusChangeInProgress | Self::TigerBeetleError(_) | Self::DatabaseError(_) => {
                 (StatusCode::INTERNAL_SERVER_ERROR, "InternalServerError")
             }
             Self::Unauthorized(_) => (StatusCode::UNAUTHORIZED, "UnauthorizedError"),
@@ -404,6 +411,22 @@ mod response_parts_tests {
     }
 
     #[tokio::test]
+    async fn a_status_change_that_waited_too_long_for_the_account_is_a_retryable_server_error() {
+        let resp = AppError::StatusChangeInProgress.into_response();
+        assert_eq!(resp.status(), axum::http::StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(
+            resp.headers().get("x-amzn-errortype").unwrap(),
+            "InternalServerError"
+        );
+        let body = body_json(resp).await;
+        assert_eq!(body["error"], "InternalServerError");
+        assert_eq!(
+            body["message"],
+            "another status change on this account is in progress; retry"
+        );
+    }
+
+    #[tokio::test]
     async fn response_names_the_shape_in_the_errortype_header() {
         let resp = AppError::PbAccountNotActive("acc-1".into()).into_response();
         assert_eq!(resp.status(), axum::http::StatusCode::CONFLICT);
@@ -478,6 +501,7 @@ mod response_parts_tests {
             },
             AppError::AccountNotEmpty { posted: 1 },
             AppError::AccountHasPendingTransactions { pending: 1 },
+            AppError::StatusChangeInProgress,
             AppError::AccountClosed,
             AppError::ExceedsBalance,
             AppError::PendingAlreadyPosted,

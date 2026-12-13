@@ -1,7 +1,10 @@
 //! Steps for account status: what each status allows, status changes and
 //! closing.
 
+use std::time::Duration;
+
 use cucumber::{given, then, when};
+use pba_client::config::retry::RetryConfig;
 use pba_client::types::Status;
 use tigerbeetle_unofficial as tb;
 use uuid::Uuid;
@@ -191,6 +194,12 @@ async fn status_matrix_accounts(world: &mut PbaWorld) {
     world.last_error = None;
 }
 
+/// One attempt, without the SDK's retries, so a step sees the server's own
+/// answer to a status change, server errors included.
+fn single_attempt() -> pba_client::config::Builder {
+    pba_client::config::Builder::default().retry_config(RetryConfig::disabled())
+}
+
 /// Asks the service to change the account's status; the new status or the error.
 async fn change_status(world: &PbaWorld, kind: &str, status: &str) -> Result<String, PbaError> {
     if kind == "PB" {
@@ -199,6 +208,8 @@ async fn change_status(world: &PbaWorld, kind: &str, status: &str) -> Result<Str
             .update_account_status()
             .account_id(pb_id(world))
             .status(Status::from(status.to_ascii_uppercase().as_str()))
+            .customize()
+            .config_override(single_attempt())
             .send()
             .await
             .map(|out| out.status().to_string())
@@ -209,6 +220,8 @@ async fn change_status(world: &PbaWorld, kind: &str, status: &str) -> Result<Str
             .update_normal_account_status()
             .account_id(normal_id(world))
             .status(status)
+            .customize()
+            .config_override(single_attempt())
             .send()
             .await
             .map(|out| out.status().to_string())
@@ -236,6 +249,56 @@ async fn try_set_status(world: &mut PbaWorld, kind: String, status: String) {
     }
 }
 
+/// How long a status change may wait for an account row someone else holds
+/// before the step calls it stuck: well past the service's lock timeout.
+const STUCK_STATUS_CHANGE: Duration = Duration::from_secs(45);
+
+/// The PG table and id of the scenario's PB or normal account.
+fn account_row(world: &PbaWorld, kind: &str) -> (&'static str, Uuid) {
+    let (table, id) = if kind == "PB" {
+        ("pb_accounts", pb_id(world))
+    } else {
+        ("normal_accounts", normal_id(world))
+    };
+    let id = Uuid::parse_str(&id).unwrap_or_else(|e| panic!("Bad account id {id:?}: {e}"));
+    (table, id)
+}
+
+/// Tries a status change while a transaction of the step's own holds the
+/// account's row lock, as a status change stuck on TigerBeetle would.
+#[when(
+    regex = r#"^I try to set the (PB|normal) account status to "([^"]*)" while another transaction holds the account$"#
+)]
+async fn try_set_status_while_locked(world: &mut PbaWorld, kind: String, status: String) {
+    let (table, id) = account_row(world, &kind);
+    let pool = db(world).await.clone();
+    let mut holder = pool
+        .begin()
+        .await
+        .unwrap_or_else(|e| panic!("Failed to begin the lock holder's transaction: {e}"));
+    sqlx::query(&format!("SELECT id FROM {table} WHERE id = $1 FOR UPDATE"))
+        .bind(id)
+        .execute(&mut *holder)
+        .await
+        .unwrap_or_else(|e| panic!("Failed to lock the {kind} account row: {e}"));
+    let result = tokio::time::timeout(STUCK_STATUS_CHANGE, change_status(world, &kind, &status))
+        .await
+        .unwrap_or_else(|_| {
+            panic!("The status change still waited for the account after {STUCK_STATUS_CHANGE:?}")
+        });
+    holder
+        .rollback()
+        .await
+        .unwrap_or_else(|e| panic!("Failed to release the {kind} account row: {e}"));
+    match result {
+        Ok(changed) => {
+            world.last_account_status = Some(changed);
+            world.last_error = None;
+        }
+        Err(e) => world.last_error = Some(e),
+    }
+}
+
 /// Writes an account's status straight to PG, bypassing the service: an
 /// account closed before the close rules existed (it may still hold money
 /// and holds), or a close whose PG write was lost (`active` in PG while
@@ -244,12 +307,7 @@ async fn try_set_status(world: &mut PbaWorld, kind: String, status: String) {
     regex = r#"^the (PB|normal) account's status is set to "([^"]*)" directly in the database$"#
 )]
 async fn status_set_in_database(world: &mut PbaWorld, kind: String, status: String) {
-    let (table, id) = if kind == "PB" {
-        ("pb_accounts", pb_id(world))
-    } else {
-        ("normal_accounts", normal_id(world))
-    };
-    let id = Uuid::parse_str(&id).unwrap_or_else(|e| panic!("Bad account id {id:?}: {e}"));
+    let (table, id) = account_row(world, &kind);
     let sql = format!("UPDATE {table} SET status = $2, updated_at = now() WHERE id = $1");
     let result = sqlx::query(&sql)
         .bind(id)
