@@ -5,6 +5,7 @@ use crate::domain::account::AccountStatus;
 use crate::domain::banking::{AccountNumber, Ifsc};
 use crate::domain::normal_account::NormalAccount;
 use crate::error::AppError;
+use crate::repository::lock_timeout::map_status_lock_error;
 
 pub struct NormalAccountRepo {
     pool: PgPool,
@@ -123,7 +124,8 @@ impl NormalAccountRepo {
     }
 
     /// The account, locked `FOR UPDATE` in `tx`, so status changes on it run
-    /// one at a time.
+    /// one at a time. A wait past the transaction's `lock_timeout` is
+    /// `StatusChangeInProgress`.
     pub async fn get_account_for_update_in_tx(
         &self,
         tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
@@ -141,7 +143,8 @@ impl NormalAccountRepo {
         )
         .bind(id)
         .fetch_optional(tx.as_mut())
-        .await?
+        .await
+        .map_err(map_status_lock_error)?
         .ok_or_else(|| AppError::NormalAccountNotFound(id.to_string()))?;
 
         Ok(row.into_domain())

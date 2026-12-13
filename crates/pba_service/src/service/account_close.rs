@@ -19,11 +19,26 @@
 //! failed read in step 3, and a failed PG write. The whole status change runs
 //! on its own task (`run_to_completion`), so a caller that goes away can't
 //! stop it between TigerBeetle and PG.
+//!
+//! Nothing here waits without bound. Each TigerBeetle call gets
+//! `LEDGER_CALL_TIMEOUT`; one that runs out of time is a lost answer and
+//! takes the reopen path above. The status change's transaction waits at
+//! most `STATUS_CHANGE_LOCK_TIMEOUT` for the account's row lock
+//! (`begin_status_change`), so a change stuck on TigerBeetle can't tie up
+//! the connection pool with changes queued behind it.
 
 use std::future::Future;
+use std::time::Duration;
+
+use sqlx::{PgPool, Postgres, Transaction};
 
 use crate::error::AppError;
 use crate::repository::ledger_repo::{generate_transfer_id, LedgerAccountState, LedgerRepo};
+use crate::repository::lock_timeout::{set_lock_timeout, STATUS_CHANGE_LOCK_TIMEOUT};
+
+/// How long a TigerBeetle call on the close path may take. A call still
+/// unanswered after it is a lost answer: TigerBeetle may yet apply it.
+pub const LEDGER_CALL_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The closing transfers a close created; none when TigerBeetle had the
 /// accounts closed already.
@@ -55,7 +70,12 @@ pub async fn close_in_ledger(
     ledger: &LedgerRepo,
     tb_account_ids: &[u128],
 ) -> Result<LedgerClose, AppError> {
-    let before = ledger.account_states(tb_account_ids).await?;
+    let before = within(
+        LEDGER_CALL_TIMEOUT,
+        "account_states",
+        ledger.account_states(tb_account_ids),
+    )
+    .await?;
     if let Err(refusal) = check_empty(&before) {
         if before.iter().any(|s| s.closed) {
             tracing::error!(
@@ -74,17 +94,25 @@ pub async fn close_in_ledger(
     let close = LedgerClose {
         closing_ids: open.iter().map(|_| generate_transfer_id()).collect(),
     };
-    if let Err(e) = ledger.close_accounts(&open, &close.closing_ids).await {
+    let closed = within(
+        LEDGER_CALL_TIMEOUT,
+        "close_accounts",
+        ledger.close_accounts(&open, &close.closing_ids),
+    )
+    .await;
+    if let Err(e) = closed {
         // TigerBeetle may have applied the close and only its answer was
         // lost: undo it. Reopening what never closed changes nothing.
         reopen_or_log(ledger, &close).await;
         return Err(e);
     }
-    match ledger
-        .account_states(tb_account_ids)
-        .await
-        .and_then(|after| check_empty(&after))
-    {
+    let after = within(
+        LEDGER_CALL_TIMEOUT,
+        "account_states",
+        ledger.account_states(tb_account_ids),
+    )
+    .await;
+    match after.and_then(|after| check_empty(&after)) {
         Ok(()) => Ok(close),
         Err(e) => {
             reopen_or_log(ledger, &close).await;
@@ -99,13 +127,45 @@ pub async fn reopen_or_log(ledger: &LedgerRepo, close: &LedgerClose) {
     if close.closing_ids.is_empty() {
         return;
     }
-    if let Err(e) = ledger.reopen_accounts(&close.closing_ids).await {
+    let reopened = within(
+        LEDGER_CALL_TIMEOUT,
+        "reopen_accounts",
+        ledger.reopen_accounts(&close.closing_ids),
+    )
+    .await;
+    if let Err(e) = reopened {
         tracing::error!(
             closing_transfers = ?close.closing_ids,
             error = %e,
             "Failed to reopen accounts in TigerBeetle; void these closing transfers from the admin TigerBeetle explorer"
         );
     }
+}
+
+/// Waits for `call` at most `limit`. Running out of time is an error, the
+/// same as a lost answer.
+async fn within<T>(
+    limit: Duration,
+    context: &str,
+    call: impl Future<Output = Result<T, AppError>>,
+) -> Result<T, AppError> {
+    tokio::time::timeout(limit, call).await.unwrap_or_else(|_| {
+        Err(AppError::TigerBeetleError(format!(
+            "{context} got no answer from TigerBeetle within {limit:?}"
+        )))
+    })
+}
+
+/// Begins a status change's transaction. Lock waits in it give up after
+/// `STATUS_CHANGE_LOCK_TIMEOUT` (`StatusChangeInProgress`), so a change
+/// stuck on TigerBeetle can't hold up others, and their connections, for
+/// long.
+pub async fn begin_status_change(
+    pool: &PgPool,
+) -> Result<Transaction<'static, Postgres>, AppError> {
+    let mut tx = pool.begin().await?;
+    set_lock_timeout(&mut tx, STATUS_CHANGE_LOCK_TIMEOUT).await?;
+    Ok(tx)
 }
 
 /// Runs `work` on its own task and waits for it. Dropping the caller's future
@@ -158,6 +218,29 @@ mod tests {
             check_empty(&[state(0, 200, 0), state(0, 0, 50)]),
             Err(AppError::AccountHasPendingTransactions { pending: 250 })
         ));
+    }
+
+    #[tokio::test]
+    async fn a_ledger_call_without_an_answer_in_time_fails() {
+        let stuck = std::future::pending::<Result<(), AppError>>();
+        match within(Duration::from_millis(5), "close_accounts", stuck).await {
+            Err(AppError::TigerBeetleError(msg)) => {
+                assert!(msg.contains("close_accounts"), "{msg}");
+                assert!(msg.contains("no answer"), "{msg}");
+            }
+            other => panic!("expected a TigerBeetle error, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_ledger_call_answered_in_time_passes_its_answer_through() {
+        let answered = async { Err::<(), _>(AppError::AccountNotEmpty { posted: 7 }) };
+        assert!(matches!(
+            within(Duration::from_secs(1), "account_states", answered).await,
+            Err(AppError::AccountNotEmpty { posted: 7 })
+        ));
+        let ok = async { Ok::<u8, AppError>(3) };
+        assert_eq!(within(Duration::from_secs(1), "x", ok).await.unwrap(), 3);
     }
 
     #[test]

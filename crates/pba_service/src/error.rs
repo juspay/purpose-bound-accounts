@@ -69,6 +69,9 @@ pub enum AppError {
     AccountHasPendingTransactions {
         pending: u64,
     },
+    /// A status change waited too long for the account's row lock: another
+    /// status change holds it. A server error the caller retries.
+    StatusChangeInProgress,
     /// TigerBeetle refused a transfer because an account in it is closed there:
     /// the transfer raced the account's close.
     TbAccountClosed,
@@ -153,6 +156,10 @@ impl std::fmt::Display for AppError {
                 f,
                 "Account has {pending} in open holds; post or void them before closing"
             ),
+            Self::StatusChangeInProgress => write!(
+                f,
+                "another status change on this account is in progress; retry"
+            ),
             Self::TbAccountClosed => write!(f, "Account is closed in the ledger"),
             Self::ExceedsBalance => write!(f, "Transfer exceeds available balance"),
             Self::TbPendingAlreadyPosted => write!(f, "Pending TB transfer already posted"),
@@ -201,7 +208,9 @@ impl AppError {
             Self::Validation(_) => "ValidationError",
             Self::Unauthorized(_) => "UnauthorizedError",
             Self::Forbidden(_) => "ForbiddenError",
-            Self::TigerBeetleError(_) | Self::DatabaseError(_) => "InternalServerError",
+            Self::StatusChangeInProgress | Self::TigerBeetleError(_) | Self::DatabaseError(_) => {
+                "InternalServerError"
+            }
         }
     }
 }
@@ -245,6 +254,9 @@ impl IntoResponse for AppError {
             AppError::AccountNotEmpty { .. } => (StatusCode::CONFLICT, "AccountNotEmpty"),
             AppError::AccountHasPendingTransactions { .. } => {
                 (StatusCode::CONFLICT, "AccountHasPendingTransactions")
+            }
+            AppError::StatusChangeInProgress => {
+                (StatusCode::INTERNAL_SERVER_ERROR, "StatusChangeInProgress")
             }
             AppError::TbAccountClosed => (StatusCode::CONFLICT, "AccountNotActive"),
             AppError::ExceedsBalance => (StatusCode::UNPROCESSABLE_ENTITY, "InsufficientFunds"),
@@ -414,6 +426,22 @@ mod smithy_error_type_tests {
     }
 
     #[tokio::test]
+    async fn a_status_change_that_waited_too_long_for_the_account_is_a_retryable_server_error() {
+        let resp = AppError::StatusChangeInProgress.into_response();
+        assert_eq!(resp.status(), axum::http::StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(
+            resp.headers().get("x-amzn-errortype").unwrap(),
+            "InternalServerError"
+        );
+        let body = body_json(resp).await;
+        assert_eq!(body["error"], "StatusChangeInProgress");
+        assert_eq!(
+            body["message"],
+            "another status change on this account is in progress; retry"
+        );
+    }
+
+    #[tokio::test]
     async fn response_names_the_shape_in_the_errortype_header() {
         let resp = AppError::PbAccountNotActive("acc-1".into()).into_response();
         assert_eq!(resp.status(), axum::http::StatusCode::CONFLICT);
@@ -484,6 +512,7 @@ mod smithy_error_type_tests {
             },
             AppError::AccountNotEmpty { posted: 1 },
             AppError::AccountHasPendingTransactions { pending: 1 },
+            AppError::StatusChangeInProgress,
             AppError::TbAccountClosed,
             AppError::ExceedsBalance,
             AppError::TbPendingAlreadyPosted,

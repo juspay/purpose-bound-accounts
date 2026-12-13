@@ -276,6 +276,17 @@ Feature: Account status
     Then the transfer is successful
     And the transfer status field is "voided"
 
+  # A status change waits a bounded time for the account's row lock, so a
+  # change stuck on TigerBeetle can't tie up the connection pool.
+
+  @api
+  Scenario: A status change gives up when another one holds the account too long
+    Given a new PB account
+    When I try to set the PB account status to "frozen" while another transaction holds the account
+    Then the operation fails with "InternalServer"
+    And the error message contains "another status change on this account is in progress; retry"
+    And the PB account status is "active"
+
   @api
   Scenario: TigerBeetle refuses a deposit that reaches it after the close
     Given a "health" account exists for holder "close-pb-05" with origin IFSC "HDFC0096205" and account number "9096205001"

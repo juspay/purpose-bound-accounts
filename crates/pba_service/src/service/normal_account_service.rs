@@ -8,7 +8,7 @@ use crate::error::AppError;
 use crate::repository::ledger_repo::LedgerRepo;
 use crate::repository::normal_account_repo::NormalAccountRepo;
 use crate::service::account_close::{
-    close_in_ledger, reopen_or_log, run_to_completion, LedgerClose,
+    begin_status_change, close_in_ledger, reopen_or_log, run_to_completion, LedgerClose,
 };
 
 pub struct NormalAccountService {
@@ -76,7 +76,7 @@ async fn change_status(
     id: Uuid,
     to: AccountStatus,
 ) -> Result<NormalAccount, AppError> {
-    let mut tx = accounts.pool().begin().await?;
+    let mut tx = begin_status_change(accounts.pool()).await?;
     let account = accounts.get_account_for_update_in_tx(&mut tx, id).await?;
     if account.status == to {
         return Ok(account);
