@@ -179,6 +179,9 @@ operation UpdatePBAccountStatus with [AccountOperation] {
         status: Status
     }
     output := with [AccountMixin] {}
+    errors: [
+        ValidationError
+    ]
 }
 
 @deprecated(message: "Use UpdatePBAccountStatus.", since: "2026-05-08")
@@ -193,6 +196,9 @@ operation UpdateAccountStatus with [AccountOperation] {
         status: Status
     }
     output := with [AccountMixin] {}
+    errors: [
+        ValidationError
+    ]
 }
 
 /// Shared account fields.

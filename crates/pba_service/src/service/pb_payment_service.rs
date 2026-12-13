@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use uuid::Uuid;
 
+use crate::domain::account::AccountUse;
 use crate::domain::account_kind::AccountKind;
 use crate::domain::pool::PaymentSplit;
 use crate::domain::transaction::{
@@ -161,9 +162,10 @@ impl PbPaymentService {
     ) -> Result<PaymentResult, AppError> {
         let account = self.account_repo.get_account(account_id).await?;
 
-        if !account.status.is_active() {
-            return Err(AppError::PbAccountNotActive(account_id.to_string()));
-        }
+        account
+            .status
+            .check(account_id, AccountUse::Spending)
+            .map_err(AppError::PbAccountNotActive)?;
 
         // Validate MCC
         let mcc_allowed = self
@@ -449,11 +451,12 @@ impl PbPaymentService {
             });
         }
 
-        // Step 8: PB account active check (loaded in step 2).
+        // Step 8: the PB account must allow refunds in (loaded in step 2).
         let account = account?;
-        if !account.status.is_active() {
-            return Err(AppError::PbAccountNotActive(pb_account_id.to_string()));
-        }
+        account
+            .status
+            .check(pb_account_id, AccountUse::RefundIn)
+            .map_err(AppError::PbAccountNotActive)?;
 
         // Step 9: compute row status and timeout once.
         let row_status = if pending {
@@ -693,6 +696,10 @@ impl PbPaymentService {
         refund_id: Uuid,
         action: HoldAction,
     ) -> Result<RefundResult, AppError> {
+        // Load the PB account before taking the lock; it is checked once the
+        // refund rows are known to exist.
+        let account = self.account_repo.get_account(pb_account_id).await;
+
         // Lock the refund rows so concurrent post/void calls serialise here.
         let mut tx = self.transaction_repo.pool().begin().await?;
         let rows = self
@@ -702,6 +709,10 @@ impl PbPaymentService {
         if rows.is_empty() || !rows.iter().all(|r| is_refund_leg_of(r, pb_account_id)) {
             return Err(AppError::TransactionNotFound(refund_id.to_string()));
         }
+        account?
+            .status
+            .check(pb_account_id, AccountUse::HoldResolution)
+            .map_err(AppError::PbAccountNotActive)?;
 
         let checks: Vec<RowCheck> = rows
             .iter()

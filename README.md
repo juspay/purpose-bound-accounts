@@ -32,7 +32,7 @@ PostgreSQL (account metadata)  +  TigerBeetle (ledger / balances)
 | `POST` | `/accounts` | Create a purpose-bound account |
 | `GET` | `/accounts/{id}` | Get account details |
 | `GET` | `/accounts/{id}/balance` | Get pool balances: posted, pending credits and debits, and available (posted minus pending debits) |
-| `PATCH` | `/accounts/{id}/status` | Freeze/reactivate an account |
+| `PATCH` | `/accounts/{id}/status` | Change the account's status: active, settling, frozen or closed |
 | `POST` | `/accounts/{id}/deposits` | Deposit funds (auto-routed to self/others pool) |
 | `POST` | `/accounts/{id}/payments` | Pay a merchant (MCC-validated, others-first splitting) |
 | `POST` | `/accounts/{id}/withdrawals` | Withdraw from self-pool only |
@@ -49,6 +49,17 @@ PostgreSQL (account metadata)  +  TigerBeetle (ledger / balances)
 - When a hold times out, the service voids it through TigerBeetle and records what TigerBeetle reports. While TigerBeetle can't be reached the hold stays `pending`.
 
 **Idempotency keys.** Repeating a refund or reversal with the same key and the same request returns the first result. The same key with a different request returns `422 IdempotencyKeyConflict`. Requests sent at the same moment with the same key make one transaction, and each gets the answer a retry sent afterwards would get.
+
+**Account status.** An account is `active`, `settling`, `frozen` or `closed`. Each leg of an operation checks its own account:
+
+| Status | Money in (deposits, transfers in) | Spending (payments, transfers out) | Refunds in | Money out (withdrawals, reversals) | Post or void holds |
+|---|---|---|---|---|---|
+| `active` | yes | yes | yes | yes | yes |
+| `settling` | no | no | yes | yes | yes |
+| `frozen` | no | no | no | no | yes |
+| `closed` | no | no | no | no | no |
+
+A refused operation returns `409 AccountNotActive`, and its message names the status.
 
 The API is defined using [Smithy](https://smithy.io/) models under `model/`. A generated Rust client SDK lives at `crates/pba_client/`.
 

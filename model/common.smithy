@@ -48,8 +48,15 @@ string TransactionDirection
 string FundingType
 
 /// Account status.
+/// - ACTIVE: every operation allowed.
+/// - SETTLING: money is being moved out. Refunds in, money out (withdrawals,
+///   reversals) and post or void of holds are allowed; deposits, transfers in,
+///   payments and transfers out are refused.
+/// - FROZEN: only post or void of existing holds.
+/// - CLOSED: nothing. Final.
 enum Status {
     ACTIVE
+    SETTLING
     FROZEN
     CLOSED
 }
@@ -147,10 +154,14 @@ operation MoneyMovementOperation with [AccountOperation] {
     ]
 }
 
-// Posts or voids a hold (a pending TigerBeetle transfer).
+// Posts or voids a hold (a pending TigerBeetle transfer). Refused on a closed
+// account. AccountNotActiveError comes first: OpenAPI keeps the last error
+// listed for each status, and TransactionNotPendingError is the 409 most
+// callers handle.
 @mixin
 operation HoldOperation with [AccountOperation] {
     errors: [
+        AccountNotActiveError
         TransactionNotFoundError
         TransactionNotPendingError
     ]
