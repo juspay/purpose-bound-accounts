@@ -59,6 +59,19 @@ pub enum AppError {
         from: AccountStatus,
         to: AccountStatus,
     },
+    /// Closing refused: the account still holds `posted` across its
+    /// TigerBeetle accounts.
+    AccountNotEmpty {
+        posted: u64,
+    },
+    /// Closing refused: `pending` is held in open holds (pending credits and
+    /// debits) on the account.
+    AccountHasPendingTransactions {
+        pending: u64,
+    },
+    /// TigerBeetle refused a transfer because an account in it is closed there:
+    /// the transfer raced the account's close.
+    TbAccountClosed,
     /// Transfer rejected by TigerBeetle because debit would exceed credits (overdraft).
     /// This is retryable with a fresh balance read.
     ExceedsBalance,
@@ -133,6 +146,14 @@ impl std::fmt::Display for AppError {
                 from.as_str(),
                 to.as_str()
             ),
+            Self::AccountNotEmpty { posted } => {
+                write!(f, "Account still holds {posted}; move it out before closing")
+            }
+            Self::AccountHasPendingTransactions { pending } => write!(
+                f,
+                "Account has {pending} in open holds; post or void them before closing"
+            ),
+            Self::TbAccountClosed => write!(f, "Account is closed in the ledger"),
             Self::ExceedsBalance => write!(f, "Transfer exceeds available balance"),
             Self::TbPendingAlreadyPosted => write!(f, "Pending TB transfer already posted"),
             Self::TbPendingAlreadyVoided => write!(f, "Pending TB transfer already voided"),
@@ -154,9 +175,9 @@ impl AppError {
     pub fn smithy_error_type(&self) -> &'static str {
         match self {
             Self::PbAccountNotFound(_) | Self::NormalAccountNotFound(_) => "AccountNotFoundError",
-            Self::PbAccountNotActive(_) | Self::NormalAccountNotActive(_) => {
-                "AccountNotActiveError"
-            }
+            Self::PbAccountNotActive(_)
+            | Self::NormalAccountNotActive(_)
+            | Self::TbAccountClosed => "AccountNotActiveError",
             Self::PurposeTypeNotFound(_) => "PurposeTypeNotFoundError",
             Self::InsufficientFunds { .. } | Self::ExceedsBalance => "InsufficientFundsError",
             Self::InvalidMcc { .. } => "InvalidMccError",
@@ -175,6 +196,8 @@ impl AppError {
             Self::PaymentFullyRefunded(_) => "PaymentFullyRefundedError",
             Self::IdempotencyKeyConflict(_) => "IdempotencyKeyConflictError",
             Self::InvalidStatusTransition { .. } => "InvalidStatusTransitionError",
+            Self::AccountNotEmpty { .. } => "AccountNotEmptyError",
+            Self::AccountHasPendingTransactions { .. } => "AccountHasPendingTransactionsError",
             Self::Validation(_) => "ValidationError",
             Self::Unauthorized(_) => "UnauthorizedError",
             Self::Forbidden(_) => "ForbiddenError",
@@ -219,6 +242,11 @@ impl IntoResponse for AppError {
             AppError::InvalidStatusTransition { .. } => {
                 (StatusCode::CONFLICT, "InvalidStatusTransition")
             }
+            AppError::AccountNotEmpty { .. } => (StatusCode::CONFLICT, "AccountNotEmpty"),
+            AppError::AccountHasPendingTransactions { .. } => {
+                (StatusCode::CONFLICT, "AccountHasPendingTransactions")
+            }
+            AppError::TbAccountClosed => (StatusCode::CONFLICT, "AccountNotActive"),
             AppError::ExceedsBalance => (StatusCode::UNPROCESSABLE_ENTITY, "InsufficientFunds"),
             AppError::TbPendingAlreadyPosted
             | AppError::TbPendingAlreadyVoided
@@ -454,6 +482,9 @@ mod smithy_error_type_tests {
                 from: AccountStatus::Closed,
                 to: AccountStatus::Active,
             },
+            AppError::AccountNotEmpty { posted: 1 },
+            AppError::AccountHasPendingTransactions { pending: 1 },
+            AppError::TbAccountClosed,
             AppError::ExceedsBalance,
             AppError::TbPendingAlreadyPosted,
             AppError::TbPendingAlreadyVoided,

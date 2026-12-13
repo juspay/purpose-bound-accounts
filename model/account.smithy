@@ -182,6 +182,8 @@ operation UpdatePBAccountStatus with [AccountOperation] {
     errors: [
         ValidationError
         InvalidStatusTransitionError
+        AccountNotEmptyError
+        AccountHasPendingTransactionsError
     ]
 }
 
@@ -200,6 +202,8 @@ operation UpdateAccountStatus with [AccountOperation] {
     errors: [
         ValidationError
         InvalidStatusTransitionError
+        AccountNotEmptyError
+        AccountHasPendingTransactionsError
     ]
 }
 
@@ -259,6 +263,26 @@ structure AccountNotActiveError {
 @error("client")
 @httpError(409)
 structure InvalidStatusTransitionError {
+    @required
+    error: String
+    @required
+    message: String
+}
+
+/// The account can't close: it still holds money. Move it out first.
+@error("client")
+@httpError(409)
+structure AccountNotEmptyError {
+    @required
+    error: String
+    @required
+    message: String
+}
+
+/// The account can't close: it has open holds. Post or void them first.
+@error("client")
+@httpError(409)
+structure AccountHasPendingTransactionsError {
     @required
     error: String
     @required

@@ -3,9 +3,10 @@
 
 use cucumber::{given, then, when};
 use pba_client::types::Status;
+use tigerbeetle_unofficial as tb;
 use uuid::Uuid;
 
-use super::hold_steps::db;
+use super::hold_steps::{db, tigerbeetle};
 use crate::{PaymentResult, PbaError, PbaWorld};
 
 /// Origin bank details of the PB accounts these steps create; a deposit from
@@ -453,6 +454,53 @@ async fn operation_is(world: &mut PbaWorld, outcome: String) {
         assert_eq!(
             err.kind, "AccountNotActive",
             "Expected AccountNotActive, got {err:?}"
+        );
+    }
+}
+
+/// Checks the `closed` flag of every TigerBeetle account behind the PB
+/// account (both pools) or the normal account.
+#[then(regex = r"^TigerBeetle has the (PB|normal) account (open|closed)$")]
+async fn tigerbeetle_has_account(world: &mut PbaWorld, kind: String, state: String) {
+    let ids: Vec<String> = if kind == "PB" {
+        let id = Uuid::parse_str(&pb_id(world)).expect("PB account id is a UUID");
+        let (self_id, others_id): (String, String) = sqlx::query_as(
+            "SELECT tb_self_account_id::text, tb_others_account_id::text FROM pb_accounts WHERE id = $1",
+        )
+        .bind(id)
+        .fetch_one(db(world).await)
+        .await
+        .unwrap_or_else(|e| panic!("No PB account {id}: {e}"));
+        vec![self_id, others_id]
+    } else {
+        let id = Uuid::parse_str(&normal_id(world)).expect("normal account id is a UUID");
+        let tb_id: String =
+            sqlx::query_scalar("SELECT tb_account_id::text FROM normal_accounts WHERE id = $1")
+                .bind(id)
+                .fetch_one(db(world).await)
+                .await
+                .unwrap_or_else(|e| panic!("No normal account {id}: {e}"));
+        vec![tb_id]
+    };
+    let ids: Vec<u128> = ids
+        .iter()
+        .map(|id| {
+            id.parse()
+                .unwrap_or_else(|e| panic!("Bad TigerBeetle id {id:?}: {e}"))
+        })
+        .collect();
+    let accounts = tigerbeetle()
+        .lookup_accounts(ids.clone())
+        .await
+        .unwrap_or_else(|e| panic!("TigerBeetle lookup failed: {e:?}"));
+    assert_eq!(accounts.len(), ids.len(), "TigerBeetle accounts missing");
+    let want_closed = state == "closed";
+    for account in &accounts {
+        assert_eq!(
+            account.flags().contains(tb::account::Flags::CLOSED),
+            want_closed,
+            "TigerBeetle account {} should be {state}",
+            account.id()
         );
     }
 }

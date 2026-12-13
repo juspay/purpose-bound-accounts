@@ -155,3 +155,76 @@ Feature: Account status
     And I try to set the normal account status to "active"
     Then the operation fails with "InvalidStatusTransition"
     And the normal account status is "closed"
+
+  # An account closes only when it holds no money and no holds. Its
+  # TigerBeetle accounts close with it, so a transfer that races the close is
+  # refused by TigerBeetle.
+
+  @api
+  Scenario: A PB account that holds money can't be closed
+    Given a "health" account exists for holder "close-pb-01" with origin IFSC "HDFC0096201" and account number "9096201001"
+    And the account has 3000 in self-pool and 2000 in others-pool
+    When I try to set the PB account status to "closed"
+    Then the operation fails with "AccountNotEmpty"
+    And the PB account status is "active"
+    And TigerBeetle has the PB account open
+
+  @api
+  Scenario: A PB account with an open hold can't be closed until the hold is voided
+    Given a "health" account exists for holder "close-pb-02" with origin IFSC "HDFC0096202" and account number "9096202001"
+    When I create a pending deposit of 2000 from IFSC "HDFC0096202" account "9096202001" with timeout 120 seconds
+    And I try to set the PB account status to "closed"
+    Then the operation fails with "AccountHasPendingTransactions"
+    And the PB account status is "active"
+    When I attempt to void the pending deposit
+    And I try to set the PB account status to "closed"
+    Then the account status should be "closed"
+    And TigerBeetle has the PB account closed
+
+  @api
+  Scenario: A PB account emptied by a payment closes, and stays closed
+    Given a "health" account exists for holder "close-pb-03" with origin IFSC "HDFC0096203" and account number "9096203001"
+    And the account has 3000 in self-pool and 2000 in others-pool
+    When I pay 5000 to merchant "HOSP60" with MCC "8062" described as "empty-before-close"
+    And I try to set the PB account status to "closed"
+    Then the account status should be "closed"
+    And TigerBeetle has the PB account closed
+    When I try to set the PB account status to "active"
+    Then the operation fails with "InvalidStatusTransition"
+
+  @api
+  Scenario: A normal account closes only when empty
+    Given a normal account exists for holder "close-na-01"
+    And the normal account has balance 4000
+    When I try to set the normal account status to "closed"
+    Then the operation fails with "AccountNotEmpty"
+    When I withdraw 4000 paisa from the normal account
+    And I try to set the normal account status to "closed"
+    Then the account status should be "closed"
+    And TigerBeetle has the normal account closed
+
+  @api
+  Scenario: A normal account with an open hold can't be closed
+    Given a normal account exists for holder "close-na-02"
+    When I create a pending deposit of 3000 paisa to the normal account with timeout 120
+    And I try to set the normal account status to "closed"
+    Then the operation fails with "AccountHasPendingTransactions"
+    And the normal account status is "active"
+
+  @api
+  Scenario: Closing again completes a close whose PG write was lost
+    Given a new PB account
+    When I set the PB account status to "closed"
+    And the PB account's status is set to "active" directly in the database
+    And I try to set the PB account status to "closed"
+    Then the account status should be "closed"
+    And TigerBeetle has the PB account closed
+
+  @api
+  Scenario: TigerBeetle refuses a deposit that reaches it after the close
+    Given a "health" account exists for holder "close-pb-05" with origin IFSC "HDFC0096205" and account number "9096205001"
+    When I set the PB account status to "closed"
+    And the PB account's status is set to "active" directly in the database
+    And I attempt to deposit 1000 from IFSC "HDFC0096205" account "9096205001"
+    Then the deposit should be rejected as account not active
+    And the self contribution should be 0

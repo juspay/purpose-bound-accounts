@@ -31,6 +31,21 @@ const INTERNAL_TRANSFER_CODE: u16 = 400;
 const PENDING_INTERNAL_TRANSFER_CODE: u16 = 401;
 pub const INTERNAL_TRANSFER_REVERSAL_CODE: u16 = 410;
 pub const PAYMENT_REFUND_CODE: u16 = 210;
+/// Counterparty of the zero-amount pending transfers that close accounts.
+pub const ACCOUNT_CLOSING_TB_ID: u128 = u128::MAX - 15;
+/// Transfer code of those closing transfers.
+pub const ACCOUNT_CLOSING_CODE: u16 = 900;
+
+/// One TigerBeetle account: its balances and whether it is closed.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct LedgerAccountState {
+    pub id: u128,
+    /// Posted credits minus posted debits.
+    pub posted: u64,
+    pub credits_pending: u64,
+    pub debits_pending: u64,
+    pub closed: bool,
+}
 
 /// One TigerBeetle account's balance.
 #[allow(dead_code)]
@@ -56,7 +71,7 @@ fn to_u64(amount: u128) -> u64 {
     u64::try_from(amount).unwrap_or(u64::MAX)
 }
 
-fn generate_transfer_id() -> u128 {
+pub(crate) fn generate_transfer_id() -> u128 {
     u128::from_be_bytes(*Uuid::now_v7().as_bytes())
 }
 
@@ -117,6 +132,13 @@ impl LedgerRepo {
             Err(e) => {
                 tracing::warn!("Sentinel account creation returned: {e:?} (may already exist)");
             }
+        }
+        // Created on its own: the chain above fails as a whole when any of
+        // its accounts already exists, so a sentinel added to it would never
+        // be created on an existing ledger.
+        let closing = tb::Account::new(ACCOUNT_CLOSING_TB_ID, LEDGER_INR_PAISA, CODE_SENTINEL);
+        if let Err(e) = self.client.create_accounts(vec![closing]).await {
+            tracing::warn!("Account-closing sentinel creation returned: {e:?} (may already exist)");
         }
         Ok(())
     }
@@ -645,6 +667,105 @@ impl LedgerRepo {
             .unwrap_or_default())
     }
 
+    /// Balances and the closed flag of the TigerBeetle accounts `ids`, in order.
+    pub async fn account_states(&self, ids: &[u128]) -> Result<Vec<LedgerAccountState>, AppError> {
+        let accounts = self
+            .client
+            .lookup_accounts(ids.to_vec())
+            .await
+            .map_err(|e| AppError::TigerBeetleError(format!("lookup_accounts failed: {e:?}")))?;
+        ids.iter()
+            .map(|&id| {
+                accounts
+                    .iter()
+                    .find(|account| account.id() == id)
+                    .map(|account| LedgerAccountState {
+                        id,
+                        posted: to_u64(
+                            account
+                                .credits_posted()
+                                .saturating_sub(account.debits_posted()),
+                        ),
+                        credits_pending: to_u64(account.credits_pending()),
+                        debits_pending: to_u64(account.debits_pending()),
+                        closed: account.flags().contains(AccountFlags::CLOSED),
+                    })
+                    .ok_or_else(|| {
+                        AppError::TigerBeetleError(format!("account {id} not found in TigerBeetle"))
+                    })
+            })
+            .collect()
+    }
+
+    /// Closes the TigerBeetle accounts `ids`: one pending, zero-amount
+    /// transfer each (`closing_ids`, in the same order), flagged
+    /// `CLOSING_DEBIT`, into the account-closing sentinel, linked so they all
+    /// close or none does. From then on TigerBeetle refuses every transfer on
+    /// them except voids of holds already pending. Voiding the closing
+    /// transfers (`reopen_accounts`) reopens the accounts. The caller picks
+    /// the ids, so it can reopen even when the answer to this call is lost.
+    pub async fn close_accounts(&self, ids: &[u128], closing_ids: &[u128]) -> Result<(), AppError> {
+        assert_eq!(
+            ids.len(),
+            closing_ids.len(),
+            "one closing transfer per account"
+        );
+        let transfers = ids
+            .iter()
+            .zip(closing_ids)
+            .map(|(&account, &closing)| {
+                tb::Transfer::new(closing)
+                    .with_debit_account_id(account)
+                    .with_credit_account_id(ACCOUNT_CLOSING_TB_ID)
+                    .with_amount(0)
+                    .with_ledger(LEDGER_INR_PAISA)
+                    .with_code(ACCOUNT_CLOSING_CODE)
+                    .with_flags(TransferFlags::PENDING | TransferFlags::CLOSING_DEBIT)
+            })
+            .collect();
+        self.client
+            .create_transfers(link_chain(transfers))
+            .await
+            .map_err(|e| classify_transfer_error(e, "close_accounts"))?;
+        tracing::info!(accounts = ?ids, closing_transfers = ?closing_ids, "Closed TB accounts");
+        Ok(())
+    }
+
+    /// Reopens accounts closed by `close_accounts`: voids the closing
+    /// transfers, linked. Closing transfers TigerBeetle never applied, or
+    /// voided already, leave nothing to reopen: that is `Ok` too.
+    pub async fn reopen_accounts(&self, closing_ids: &[u128]) -> Result<(), AppError> {
+        let transfers = closing_ids
+            .iter()
+            .map(|&closing| {
+                tb::Transfer::new(generate_transfer_id())
+                    .with_pending_id(closing)
+                    .with_flags(TransferFlags::VOID_PENDING_TRANSFER)
+            })
+            .collect();
+        match self.client.create_transfers(link_chain(transfers)).await {
+            Ok(()) => {
+                tracing::info!(closing_transfers = ?closing_ids, "Reopened TB accounts");
+                Ok(())
+            }
+            Err(tb::error::CreateTransfersError::Api(ref api_err))
+                if nothing_left_to_reopen(
+                    &api_err
+                        .as_slice()
+                        .iter()
+                        .map(|i| i.kind())
+                        .collect::<Vec<_>>(),
+                ) =>
+            {
+                tracing::info!(closing_transfers = ?closing_ids, "No TB accounts to reopen");
+                Ok(())
+            }
+            Err(e) => Err(AppError::TigerBeetleError(format!(
+                "reopen_accounts failed: {e:?}"
+            ))),
+        }
+    }
+
     // ----- Explorer methods (read-only queries for /admin/tb) -----
 
     pub async fn explorer_lookup_accounts(
@@ -859,6 +980,24 @@ fn map_pending_resolution_kind(kind: CreateTransferErrorKind) -> Option<AppError
     }
 }
 
+/// Whether TigerBeetle's refusal of a linked void of closing transfers means
+/// there was nothing to reopen: the closing transfers don't exist (the close
+/// never applied) or are voided already. The close was one linked chain, so
+/// all of its transfers are in the same state.
+fn nothing_left_to_reopen(kinds: &[CreateTransferErrorKind]) -> bool {
+    let nothing_to_void = |kind: &CreateTransferErrorKind| {
+        matches!(
+            kind,
+            CreateTransferErrorKind::PendingTransferNotFound
+                | CreateTransferErrorKind::PendingTransferAlreadyVoided
+        )
+    };
+    kinds.iter().any(nothing_to_void)
+        && kinds.iter().all(|kind| {
+            nothing_to_void(kind) || matches!(kind, CreateTransferErrorKind::LinkedEventFailed)
+        })
+}
+
 /// Flags every transfer but the last `LINKED`, so the batch is one chain
 /// that applies as a whole or not at all.
 fn link_chain(transfers: Vec<tb::Transfer>) -> Vec<tb::Transfer> {
@@ -910,23 +1049,42 @@ fn linked_outcomes(
         .collect()
 }
 
-/// Classify a TigerBeetle transfer error into an appropriate AppError.
-/// Returns `ExceedsBalance` for overdraft rejections (retryable), generic error otherwise.
+/// Classify a TigerBeetle transfer error into an AppError: a closed account
+/// (the transfer raced a close) is `TbAccountClosed`; an overdraft is
+/// `ExceedsBalance` (retryable); anything else the generic error.
 fn classify_transfer_error(e: tb::error::CreateTransfersError, context: &str) -> AppError {
     if let tb::error::CreateTransfersError::Api(ref api_err) = e {
-        let is_balance_exceeded = api_err.as_slice().iter().any(|individual| {
-            matches!(
-                individual.kind(),
-                CreateTransferErrorKind::ExceedsCredits
-                    | CreateTransferErrorKind::ExceedsDebits
-                    | CreateTransferErrorKind::LinkedEventFailed
-            )
-        });
-        if is_balance_exceeded {
-            return AppError::ExceedsBalance;
+        let kinds: Vec<CreateTransferErrorKind> =
+            api_err.as_slice().iter().map(|i| i.kind()).collect();
+        if let Some(mapped) = classify_transfer_kinds(&kinds) {
+            return mapped;
         }
     }
     AppError::TigerBeetleError(format!("{context} failed: {e:?}"))
+}
+
+/// Pure part of `classify_transfer_error`. A closed account wins over the
+/// `LinkedEventFailed` the other events of its chain report.
+fn classify_transfer_kinds(kinds: &[CreateTransferErrorKind]) -> Option<AppError> {
+    let closed = kinds.iter().any(|kind| {
+        matches!(
+            kind,
+            CreateTransferErrorKind::DebitAccountAlreadyClosed
+                | CreateTransferErrorKind::CreditAccountAlreadyClosed
+        )
+    });
+    if closed {
+        return Some(AppError::TbAccountClosed);
+    }
+    let short = kinds.iter().any(|kind| {
+        matches!(
+            kind,
+            CreateTransferErrorKind::ExceedsCredits
+                | CreateTransferErrorKind::ExceedsDebits
+                | CreateTransferErrorKind::LinkedEventFailed
+        )
+    });
+    short.then_some(AppError::ExceedsBalance)
 }
 
 #[cfg(test)]
@@ -1043,5 +1201,70 @@ mod single_balance_tests {
             pending_debits: 500,
         };
         assert_eq!(overdrawn.available(), 0);
+    }
+}
+
+#[cfg(test)]
+mod transfer_error_tests {
+    use super::*;
+
+    #[test]
+    fn a_closed_account_is_its_own_error_even_inside_a_chain() {
+        let kinds = [
+            CreateTransferErrorKind::LinkedEventFailed,
+            CreateTransferErrorKind::CreditAccountAlreadyClosed,
+        ];
+        assert!(matches!(
+            classify_transfer_kinds(&kinds),
+            Some(AppError::TbAccountClosed)
+        ));
+    }
+
+    #[test]
+    fn an_overdraft_is_exceeds_balance() {
+        assert!(matches!(
+            classify_transfer_kinds(&[CreateTransferErrorKind::ExceedsCredits]),
+            Some(AppError::ExceedsBalance)
+        ));
+    }
+
+    #[test]
+    fn anything_else_is_left_to_the_generic_error() {
+        assert!(
+            classify_transfer_kinds(&[CreateTransferErrorKind::DebitAccountNotFound]).is_none()
+        );
+    }
+}
+
+#[cfg(test)]
+mod reopen_tests {
+    use super::*;
+
+    #[test]
+    fn closing_transfers_tigerbeetle_never_applied_leave_nothing_to_reopen() {
+        assert!(nothing_left_to_reopen(&[
+            CreateTransferErrorKind::PendingTransferNotFound,
+            CreateTransferErrorKind::LinkedEventFailed,
+        ]));
+    }
+
+    #[test]
+    fn closing_transfers_voided_already_leave_nothing_to_reopen() {
+        assert!(nothing_left_to_reopen(&[
+            CreateTransferErrorKind::PendingTransferAlreadyVoided,
+            CreateTransferErrorKind::LinkedEventFailed,
+        ]));
+    }
+
+    #[test]
+    fn any_other_refusal_is_a_failed_reopen() {
+        assert!(!nothing_left_to_reopen(&[
+            CreateTransferErrorKind::DebitAccountNotFound,
+            CreateTransferErrorKind::LinkedEventFailed,
+        ]));
+        assert!(!nothing_left_to_reopen(&[
+            CreateTransferErrorKind::LinkedEventFailed
+        ]));
+        assert!(!nothing_left_to_reopen(&[]));
     }
 }
