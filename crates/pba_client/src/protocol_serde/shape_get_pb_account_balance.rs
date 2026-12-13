@@ -82,8 +82,43 @@ pub(crate) fn de_get_pb_account_balance(value: &[u8], mut builder: crate::operat
                             ).transpose()?
                         );
                     }
+                    "available_others" => {
+                        builder = builder.set_available_others(
+                            ::aws_smithy_json::deserialize::token::expect_number_or_null(tokens.next())?
+                                                .map(i64::try_from)
+                                                .transpose()?
+                        );
+                    }
+                    "available_self" => {
+                        builder = builder.set_available_self(
+                            ::aws_smithy_json::deserialize::token::expect_number_or_null(tokens.next())?
+                                                .map(i64::try_from)
+                                                .transpose()?
+                        );
+                    }
+                    "available_total" => {
+                        builder = builder.set_available_total(
+                            ::aws_smithy_json::deserialize::token::expect_number_or_null(tokens.next())?
+                                                .map(i64::try_from)
+                                                .transpose()?
+                        );
+                    }
                     "others_contribution" => {
                         builder = builder.set_others_contribution(
+                            ::aws_smithy_json::deserialize::token::expect_number_or_null(tokens.next())?
+                                                .map(i64::try_from)
+                                                .transpose()?
+                        );
+                    }
+                    "pending_debits_others" => {
+                        builder = builder.set_pending_debits_others(
+                            ::aws_smithy_json::deserialize::token::expect_number_or_null(tokens.next())?
+                                                .map(i64::try_from)
+                                                .transpose()?
+                        );
+                    }
+                    "pending_debits_self" => {
+                        builder = builder.set_pending_debits_self(
                             ::aws_smithy_json::deserialize::token::expect_number_or_null(tokens.next())?
                                                 .map(i64::try_from)
                                                 .transpose()?

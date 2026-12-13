@@ -15,6 +15,16 @@ pub struct GetPbAccountBalanceOutput  {
     pub pending_self: i64,
     /// Monetary amount in the smallest currency unit (e.g., paise for INR).
     pub pending_others: i64,
+    /// Pending debits on the self pool: holds that will take money out.
+    pub pending_debits_self: i64,
+    /// Pending debits on the others pool.
+    pub pending_debits_others: i64,
+    /// Self-pool money that can be spent now: posted minus pending debits.
+    pub available_self: i64,
+    /// Others-pool money that can be spent now.
+    pub available_others: i64,
+    /// available_self + available_others.
+    pub available_total: i64,
 }
 impl  GetPbAccountBalanceOutput  {
     #[allow(missing_docs)] // documentation missing in model
@@ -41,6 +51,26 @@ impl  GetPbAccountBalanceOutput  {
     pub fn pending_others(&self) -> i64 {
         self.pending_others
     }
+    /// Pending debits on the self pool: holds that will take money out.
+    pub fn pending_debits_self(&self) -> i64 {
+        self.pending_debits_self
+    }
+    /// Pending debits on the others pool.
+    pub fn pending_debits_others(&self) -> i64 {
+        self.pending_debits_others
+    }
+    /// Self-pool money that can be spent now: posted minus pending debits.
+    pub fn available_self(&self) -> i64 {
+        self.available_self
+    }
+    /// Others-pool money that can be spent now.
+    pub fn available_others(&self) -> i64 {
+        self.available_others
+    }
+    /// available_self + available_others.
+    pub fn available_total(&self) -> i64 {
+        self.available_total
+    }
 }
 impl GetPbAccountBalanceOutput {
     /// Creates a new builder-style object to manufacture [`GetPbAccountBalanceOutput`](crate::operation::get_pb_account_balance::GetPbAccountBalanceOutput).
@@ -59,6 +89,11 @@ pub struct GetPbAccountBalanceOutputBuilder {
     pub(crate) total: ::std::option::Option<i64>,
     pub(crate) pending_self: ::std::option::Option<i64>,
     pub(crate) pending_others: ::std::option::Option<i64>,
+    pub(crate) pending_debits_self: ::std::option::Option<i64>,
+    pub(crate) pending_debits_others: ::std::option::Option<i64>,
+    pub(crate) available_self: ::std::option::Option<i64>,
+    pub(crate) available_others: ::std::option::Option<i64>,
+    pub(crate) available_total: ::std::option::Option<i64>,
 }
 impl GetPbAccountBalanceOutputBuilder {
     #[allow(missing_docs)] // documentation missing in model
@@ -145,6 +180,76 @@ impl GetPbAccountBalanceOutputBuilder {
     pub fn get_pending_others(&self) -> &::std::option::Option<i64> {
         &self.pending_others
     }
+    /// Pending debits on the self pool: holds that will take money out.
+    /// This field is required.
+    pub fn pending_debits_self(mut self, input: i64) -> Self {
+        self.pending_debits_self = ::std::option::Option::Some(input);
+        self
+    }
+    /// Pending debits on the self pool: holds that will take money out.
+    pub fn set_pending_debits_self(mut self, input: ::std::option::Option<i64>) -> Self {
+        self.pending_debits_self = input; self
+    }
+    /// Pending debits on the self pool: holds that will take money out.
+    pub fn get_pending_debits_self(&self) -> &::std::option::Option<i64> {
+        &self.pending_debits_self
+    }
+    /// Pending debits on the others pool.
+    /// This field is required.
+    pub fn pending_debits_others(mut self, input: i64) -> Self {
+        self.pending_debits_others = ::std::option::Option::Some(input);
+        self
+    }
+    /// Pending debits on the others pool.
+    pub fn set_pending_debits_others(mut self, input: ::std::option::Option<i64>) -> Self {
+        self.pending_debits_others = input; self
+    }
+    /// Pending debits on the others pool.
+    pub fn get_pending_debits_others(&self) -> &::std::option::Option<i64> {
+        &self.pending_debits_others
+    }
+    /// Self-pool money that can be spent now: posted minus pending debits.
+    /// This field is required.
+    pub fn available_self(mut self, input: i64) -> Self {
+        self.available_self = ::std::option::Option::Some(input);
+        self
+    }
+    /// Self-pool money that can be spent now: posted minus pending debits.
+    pub fn set_available_self(mut self, input: ::std::option::Option<i64>) -> Self {
+        self.available_self = input; self
+    }
+    /// Self-pool money that can be spent now: posted minus pending debits.
+    pub fn get_available_self(&self) -> &::std::option::Option<i64> {
+        &self.available_self
+    }
+    /// Others-pool money that can be spent now.
+    /// This field is required.
+    pub fn available_others(mut self, input: i64) -> Self {
+        self.available_others = ::std::option::Option::Some(input);
+        self
+    }
+    /// Others-pool money that can be spent now.
+    pub fn set_available_others(mut self, input: ::std::option::Option<i64>) -> Self {
+        self.available_others = input; self
+    }
+    /// Others-pool money that can be spent now.
+    pub fn get_available_others(&self) -> &::std::option::Option<i64> {
+        &self.available_others
+    }
+    /// available_self + available_others.
+    /// This field is required.
+    pub fn available_total(mut self, input: i64) -> Self {
+        self.available_total = ::std::option::Option::Some(input);
+        self
+    }
+    /// available_self + available_others.
+    pub fn set_available_total(mut self, input: ::std::option::Option<i64>) -> Self {
+        self.available_total = input; self
+    }
+    /// available_self + available_others.
+    pub fn get_available_total(&self) -> &::std::option::Option<i64> {
+        &self.available_total
+    }
     /// Consumes the builder and constructs a [`GetPbAccountBalanceOutput`](crate::operation::get_pb_account_balance::GetPbAccountBalanceOutput).
     /// This method will fail if any of the following fields are not set:
     /// - [`account_id`](crate::operation::get_pb_account_balance::builders::GetPbAccountBalanceOutputBuilder::account_id)
@@ -153,6 +258,11 @@ impl GetPbAccountBalanceOutputBuilder {
     /// - [`total`](crate::operation::get_pb_account_balance::builders::GetPbAccountBalanceOutputBuilder::total)
     /// - [`pending_self`](crate::operation::get_pb_account_balance::builders::GetPbAccountBalanceOutputBuilder::pending_self)
     /// - [`pending_others`](crate::operation::get_pb_account_balance::builders::GetPbAccountBalanceOutputBuilder::pending_others)
+    /// - [`pending_debits_self`](crate::operation::get_pb_account_balance::builders::GetPbAccountBalanceOutputBuilder::pending_debits_self)
+    /// - [`pending_debits_others`](crate::operation::get_pb_account_balance::builders::GetPbAccountBalanceOutputBuilder::pending_debits_others)
+    /// - [`available_self`](crate::operation::get_pb_account_balance::builders::GetPbAccountBalanceOutputBuilder::available_self)
+    /// - [`available_others`](crate::operation::get_pb_account_balance::builders::GetPbAccountBalanceOutputBuilder::available_others)
+    /// - [`available_total`](crate::operation::get_pb_account_balance::builders::GetPbAccountBalanceOutputBuilder::available_total)
     pub fn build(self) -> ::std::result::Result<crate::operation::get_pb_account_balance::GetPbAccountBalanceOutput, ::aws_smithy_types::error::operation::BuildError> {
         ::std::result::Result::Ok(
             crate::operation::get_pb_account_balance::GetPbAccountBalanceOutput {
@@ -184,6 +294,31 @@ impl GetPbAccountBalanceOutputBuilder {
                 pending_others: self.pending_others
                     .ok_or_else(||
                         ::aws_smithy_types::error::operation::BuildError::missing_field("pending_others", "pending_others was not specified but it is required when building GetPbAccountBalanceOutput")
+                    )?
+                ,
+                pending_debits_self: self.pending_debits_self
+                    .ok_or_else(||
+                        ::aws_smithy_types::error::operation::BuildError::missing_field("pending_debits_self", "pending_debits_self was not specified but it is required when building GetPbAccountBalanceOutput")
+                    )?
+                ,
+                pending_debits_others: self.pending_debits_others
+                    .ok_or_else(||
+                        ::aws_smithy_types::error::operation::BuildError::missing_field("pending_debits_others", "pending_debits_others was not specified but it is required when building GetPbAccountBalanceOutput")
+                    )?
+                ,
+                available_self: self.available_self
+                    .ok_or_else(||
+                        ::aws_smithy_types::error::operation::BuildError::missing_field("available_self", "available_self was not specified but it is required when building GetPbAccountBalanceOutput")
+                    )?
+                ,
+                available_others: self.available_others
+                    .ok_or_else(||
+                        ::aws_smithy_types::error::operation::BuildError::missing_field("available_others", "available_others was not specified but it is required when building GetPbAccountBalanceOutput")
+                    )?
+                ,
+                available_total: self.available_total
+                    .ok_or_else(||
+                        ::aws_smithy_types::error::operation::BuildError::missing_field("available_total", "available_total was not specified but it is required when building GetPbAccountBalanceOutput")
                     )?
                 ,
             }

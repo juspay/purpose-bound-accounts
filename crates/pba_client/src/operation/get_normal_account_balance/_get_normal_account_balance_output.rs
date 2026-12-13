@@ -9,6 +9,10 @@ pub struct GetNormalAccountBalanceOutput  {
     pub balance: i64,
     /// Monetary amount in the smallest currency unit (e.g., paise for INR).
     pub pending: i64,
+    /// Pending debits: holds that will take money out.
+    pub pending_debits: i64,
+    /// Money that can be spent now: balance minus pending debits.
+    pub available: i64,
 }
 impl  GetNormalAccountBalanceOutput  {
     #[allow(missing_docs)] // documentation missing in model
@@ -22,6 +26,14 @@ impl  GetNormalAccountBalanceOutput  {
     /// Monetary amount in the smallest currency unit (e.g., paise for INR).
     pub fn pending(&self) -> i64 {
         self.pending
+    }
+    /// Pending debits: holds that will take money out.
+    pub fn pending_debits(&self) -> i64 {
+        self.pending_debits
+    }
+    /// Money that can be spent now: balance minus pending debits.
+    pub fn available(&self) -> i64 {
+        self.available
     }
 }
 impl GetNormalAccountBalanceOutput {
@@ -38,6 +50,8 @@ pub struct GetNormalAccountBalanceOutputBuilder {
     pub(crate) account_id: ::std::option::Option<::std::string::String>,
     pub(crate) balance: ::std::option::Option<i64>,
     pub(crate) pending: ::std::option::Option<i64>,
+    pub(crate) pending_debits: ::std::option::Option<i64>,
+    pub(crate) available: ::std::option::Option<i64>,
 }
 impl GetNormalAccountBalanceOutputBuilder {
     #[allow(missing_docs)] // documentation missing in model
@@ -82,11 +96,41 @@ impl GetNormalAccountBalanceOutputBuilder {
     pub fn get_pending(&self) -> &::std::option::Option<i64> {
         &self.pending
     }
+    /// Pending debits: holds that will take money out.
+    /// This field is required.
+    pub fn pending_debits(mut self, input: i64) -> Self {
+        self.pending_debits = ::std::option::Option::Some(input);
+        self
+    }
+    /// Pending debits: holds that will take money out.
+    pub fn set_pending_debits(mut self, input: ::std::option::Option<i64>) -> Self {
+        self.pending_debits = input; self
+    }
+    /// Pending debits: holds that will take money out.
+    pub fn get_pending_debits(&self) -> &::std::option::Option<i64> {
+        &self.pending_debits
+    }
+    /// Money that can be spent now: balance minus pending debits.
+    /// This field is required.
+    pub fn available(mut self, input: i64) -> Self {
+        self.available = ::std::option::Option::Some(input);
+        self
+    }
+    /// Money that can be spent now: balance minus pending debits.
+    pub fn set_available(mut self, input: ::std::option::Option<i64>) -> Self {
+        self.available = input; self
+    }
+    /// Money that can be spent now: balance minus pending debits.
+    pub fn get_available(&self) -> &::std::option::Option<i64> {
+        &self.available
+    }
     /// Consumes the builder and constructs a [`GetNormalAccountBalanceOutput`](crate::operation::get_normal_account_balance::GetNormalAccountBalanceOutput).
     /// This method will fail if any of the following fields are not set:
     /// - [`account_id`](crate::operation::get_normal_account_balance::builders::GetNormalAccountBalanceOutputBuilder::account_id)
     /// - [`balance`](crate::operation::get_normal_account_balance::builders::GetNormalAccountBalanceOutputBuilder::balance)
     /// - [`pending`](crate::operation::get_normal_account_balance::builders::GetNormalAccountBalanceOutputBuilder::pending)
+    /// - [`pending_debits`](crate::operation::get_normal_account_balance::builders::GetNormalAccountBalanceOutputBuilder::pending_debits)
+    /// - [`available`](crate::operation::get_normal_account_balance::builders::GetNormalAccountBalanceOutputBuilder::available)
     pub fn build(self) -> ::std::result::Result<crate::operation::get_normal_account_balance::GetNormalAccountBalanceOutput, ::aws_smithy_types::error::operation::BuildError> {
         ::std::result::Result::Ok(
             crate::operation::get_normal_account_balance::GetNormalAccountBalanceOutput {
@@ -103,6 +147,16 @@ impl GetNormalAccountBalanceOutputBuilder {
                 pending: self.pending
                     .ok_or_else(||
                         ::aws_smithy_types::error::operation::BuildError::missing_field("pending", "pending was not specified but it is required when building GetNormalAccountBalanceOutput")
+                    )?
+                ,
+                pending_debits: self.pending_debits
+                    .ok_or_else(||
+                        ::aws_smithy_types::error::operation::BuildError::missing_field("pending_debits", "pending_debits was not specified but it is required when building GetNormalAccountBalanceOutput")
+                    )?
+                ,
+                available: self.available
+                    .ok_or_else(||
+                        ::aws_smithy_types::error::operation::BuildError::missing_field("available", "available was not specified but it is required when building GetNormalAccountBalanceOutput")
                     )?
                 ,
             }
