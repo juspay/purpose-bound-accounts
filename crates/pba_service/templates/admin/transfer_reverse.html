@@ -11,6 +11,12 @@
 <p id="form-error" style="color: #c62828;"><strong>Reversal failed:</strong> {{ err }}</p>
 {% endif %}
 
+{% if remaining_paisa == 0 %}
+<div class="info-box" id="nothing-left">
+    Transfer {{ transfer_id }} is fully reversed: nothing is left to reverse.
+    <a href="{{ prefix }}/admin/transfers/{{ transfer_id }}">Back to the transfer</a>
+</div>
+{% else %}
 <form method="post" action="{{ prefix }}/admin/transfers/{{ transfer_id }}/reverse">
     <input type="hidden" name="idempotency_key" value="{{ idempotency_key }}">
     <article>
@@ -56,4 +62,5 @@
         <a href="{{ prefix }}/admin/transfers/{{ transfer_id }}" role="button" class="secondary outline">Cancel</a>
     </article>
 </form>
+{% endif %}
 {% endblock %}

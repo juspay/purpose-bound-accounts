@@ -70,6 +70,8 @@ Feature: Transfer reversal admin UI
     Then the transfer detail page lists 2 reversals
     And the page shows ₹0.00 left to reverse
     And the Reverse button is not visible on the transfer detail page
+    When I open the reverse form for that transfer
+    Then the reverse page says nothing is left to reverse, in place of the form
 
   Scenario: A pending partial reversal is listed on the transfer and can be posted from there
     Given a normal account exists for holder "rev-ui-gus-01"

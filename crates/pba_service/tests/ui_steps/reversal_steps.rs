@@ -178,3 +178,20 @@ async fn action_error_shown(world: &mut UiWorld, label: String, reason: String) 
         "Expected an action error with {label:?} and {reason:?}, got: {error}"
     );
 }
+
+/// Reads the page the browser is on, without reloading it.
+#[then("the reverse page says nothing is left to reverse, in place of the form")]
+async fn reverse_page_says_nothing_left(world: &mut UiWorld) {
+    let page = world.ensure_page().await;
+    let content = page.content().await.expect("Failed to read the page");
+    assert!(
+        content.contains("id=\"nothing-left\""),
+        "Expected the nothing-left notice. Page snippet: {}",
+        &content[..content.len().min(2500)]
+    );
+    assert!(
+        !content.contains("name=\"amount_paisa\""),
+        "Expected no reverse form. Page snippet: {}",
+        &content[..content.len().min(2500)]
+    );
+}
