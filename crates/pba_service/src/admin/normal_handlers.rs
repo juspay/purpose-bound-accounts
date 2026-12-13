@@ -275,8 +275,8 @@ pub async fn update_normal_account_status(
         ))
         .into_response(),
         Err(e) => {
-            tracing::warn!(account_id = %account_id, error = %e, "Normal account status change refused");
-            render_normal_account_detail(&state, account_id, Some(e.to_string())).await
+            let message = super::status_error::status_change_message(account_id, &e);
+            render_normal_account_detail(&state, account_id, Some(message)).await
         }
     }
 }
