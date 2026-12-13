@@ -9,14 +9,19 @@
 //! 3. Read them again. If anything arrived between 1 and 2, void the closing
 //!    transfers (which reopens the accounts) and refuse as in 1.
 //!
-//! The caller then writes `closed` to PG under the account's row lock, and
-//! reopens the accounts if that write fails. A retry after a lost PG write
-//! finds the TigerBeetle accounts closed already and skips step 2.
+//! The caller then writes `closed` to PG under the account's row lock. If
+//! that write fails, it reads the account again under the lock
+//! (`settle_failed_write`): `closed` means the write landed, and TigerBeetle
+//! stays closed; any other status reopens the accounts. A retry after a lost
+//! PG write finds the TigerBeetle accounts closed already and skips step 2.
 //!
 //! Every failure after step 2 started reopens the accounts, so PG and
 //! TigerBeetle agree again: a failed close (even one whose answer from
 //! TigerBeetle was lost, since reopening what never closed is a no-op), a
-//! failed read in step 3, and a failed PG write. The whole status change runs
+//! failed read in step 3, and a PG write that didn't land. One case is left
+//! for a retry: when the read-back after a failed write fails too, nothing
+//! is reopened (PG may have `closed`) and the closing transfers are logged
+//! at `error`; retrying the close finishes it. The whole status change runs
 //! on its own task (`run_to_completion`), so a caller that goes away can't
 //! stop it between TigerBeetle and PG.
 //!
@@ -32,6 +37,7 @@ use std::time::Duration;
 
 use sqlx::{PgPool, Postgres, Transaction};
 
+use crate::domain::account::AccountStatus;
 use crate::error::AppError;
 use crate::repository::ledger_repo::{generate_transfer_id, LedgerAccountState, LedgerRepo};
 use crate::repository::lock_timeout::{set_lock_timeout, STATUS_CHANGE_LOCK_TIMEOUT};
@@ -156,6 +162,68 @@ async fn within<T>(
     })
 }
 
+/// What a status change does after its PG write failed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AfterFailedWrite {
+    /// PG has the new status: the COMMIT landed and only its answer was
+    /// lost. TigerBeetle stays as the change left it.
+    Landed,
+    /// PG doesn't have the new status: reopen what the close closed.
+    Reopen,
+    /// PG couldn't be read back: leave TigerBeetle alone and log.
+    Unknown,
+}
+
+/// Pure: the decision after a failed PG write, from the account's status
+/// read back under its row lock (`None` when that read failed).
+pub fn after_failed_write(read_back: Option<AccountStatus>, to: AccountStatus) -> AfterFailedWrite {
+    match read_back {
+        Some(status) if status == to => AfterFailedWrite::Landed,
+        Some(_) => AfterFailedWrite::Reopen,
+        None => AfterFailedWrite::Unknown,
+    }
+}
+
+/// After a status change's PG write failed with `write_err`: `locked` is
+/// the account read again in a new transaction that holds its row lock (or
+/// the error that read hit), so no other status change can act on the
+/// account while this decides. Returns the account when the write landed.
+/// Otherwise reopens what the close closed, then releases the lock; or,
+/// when the read failed, leaves TigerBeetle alone, logs the closing
+/// transfers and returns `write_err`. TigerBeetle closed while PG is open
+/// is repaired by retrying the close.
+pub async fn settle_failed_write<A>(
+    ledger: &LedgerRepo,
+    close: &LedgerClose,
+    to: AccountStatus,
+    write_err: AppError,
+    locked: Result<(Transaction<'static, Postgres>, A), AppError>,
+    status_of: fn(&A) -> AccountStatus,
+) -> Result<A, AppError> {
+    let read_back = locked.as_ref().ok().map(|(_, account)| status_of(account));
+    match (after_failed_write(read_back, to), locked) {
+        (AfterFailedWrite::Landed, Ok((_lock, account))) => Ok(account),
+        (_, Err(read_err)) => {
+            tracing::error!(
+                closing_transfers = ?close.closing_ids,
+                write_error = %write_err,
+                read_error = %read_err,
+                "A status write failed and the account could not be read back; TigerBeetle is left as is. \
+                 If closing transfers are listed, retry the close to finish it, or void them from the \
+                 admin TigerBeetle explorer to reopen the accounts"
+            );
+            Err(write_err)
+        }
+        // `Reopen`: PG doesn't have the new status. The row lock is held
+        // until TigerBeetle has answered.
+        (_, Ok((lock, _))) => {
+            reopen_or_log(ledger, close).await;
+            drop(lock);
+            Err(write_err)
+        }
+    }
+}
+
 /// Begins a status change's transaction. Lock waits in it give up after
 /// `STATUS_CHANGE_LOCK_TIMEOUT` (`StatusChangeInProgress`), so a change
 /// stuck on TigerBeetle can't hold up others, and their connections, for
@@ -218,6 +286,44 @@ mod tests {
             check_empty(&[state(0, 200, 0), state(0, 0, 50)]),
             Err(AppError::AccountHasPendingTransactions { pending: 250 })
         ));
+    }
+
+    #[test]
+    fn a_write_found_in_pg_landed() {
+        use AccountStatus::{Closed, Frozen};
+        assert_eq!(
+            after_failed_write(Some(Closed), Closed),
+            AfterFailedWrite::Landed
+        );
+        assert_eq!(
+            after_failed_write(Some(Frozen), Frozen),
+            AfterFailedWrite::Landed
+        );
+    }
+
+    #[test]
+    fn a_write_missing_from_pg_reopens() {
+        use AccountStatus::{Active, Closed, Frozen, Settling};
+        assert_eq!(
+            after_failed_write(Some(Active), Closed),
+            AfterFailedWrite::Reopen
+        );
+        assert_eq!(
+            after_failed_write(Some(Settling), Closed),
+            AfterFailedWrite::Reopen
+        );
+        assert_eq!(
+            after_failed_write(Some(Active), Frozen),
+            AfterFailedWrite::Reopen
+        );
+    }
+
+    #[test]
+    fn a_failed_read_back_leaves_tigerbeetle_alone() {
+        assert_eq!(
+            after_failed_write(None, AccountStatus::Closed),
+            AfterFailedWrite::Unknown
+        );
     }
 
     #[tokio::test]

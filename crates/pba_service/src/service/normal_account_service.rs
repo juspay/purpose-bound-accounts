@@ -1,3 +1,4 @@
+use sqlx::{Postgres, Transaction};
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -8,7 +9,7 @@ use crate::error::AppError;
 use crate::repository::ledger_repo::LedgerRepo;
 use crate::repository::normal_account_repo::NormalAccountRepo;
 use crate::service::account_close::{
-    begin_status_change, close_in_ledger, reopen_or_log, run_to_completion, LedgerClose,
+    begin_status_change, close_in_ledger, run_to_completion, settle_failed_write, LedgerClose,
 };
 
 pub struct NormalAccountService {
@@ -56,9 +57,11 @@ impl NormalAccountService {
     /// Changes the account's status under a row lock, so concurrent changes
     /// run one at a time. Setting the current status again returns the
     /// account unchanged; a move the transition table forbids is refused. A
-    /// close first closes the account in TigerBeetle (`close_in_ledger`), and
-    /// reopens it if the PG write then fails. The change runs to completion
-    /// even if the caller stops waiting.
+    /// close first closes the account in TigerBeetle (`close_in_ledger`). If
+    /// the PG write then fails, the account is read again under its row lock
+    /// and reopened in TigerBeetle unless PG has it closed
+    /// (`settle_failed_write`). The change runs to completion even if the
+    /// caller stops waiting.
     pub async fn update_status(
         &self,
         id: Uuid,
@@ -76,8 +79,7 @@ async fn change_status(
     id: Uuid,
     to: AccountStatus,
 ) -> Result<NormalAccount, AppError> {
-    let mut tx = begin_status_change(accounts.pool()).await?;
-    let account = accounts.get_account_for_update_in_tx(&mut tx, id).await?;
+    let (tx, account) = lock_account(accounts, id).await?;
     if account.status == to {
         return Ok(account);
     }
@@ -94,16 +96,23 @@ async fn change_status(
     };
     match write_status(accounts, tx, id, to).await {
         Ok(updated) => Ok(updated),
-        Err(e) => match accounts.get_account(id).await {
-            // The COMMIT landed and only its answer was lost: PG has the new
-            // status, and TigerBeetle stays closed with it.
-            Ok(account) if account.status == to => Ok(account),
-            _ => {
-                reopen_or_log(ledger, &close).await;
-                Err(e)
-            }
-        },
+        Err(e) => {
+            // Decide under the row lock, so no other status change acts on
+            // the account between the read-back and a reopen.
+            let locked = lock_account(accounts, id).await;
+            settle_failed_write(ledger, &close, to, e, locked, |a| a.status).await
+        }
     }
+}
+
+/// The account, locked for a status change in a transaction of its own.
+async fn lock_account(
+    accounts: &NormalAccountRepo,
+    id: Uuid,
+) -> Result<(Transaction<'static, Postgres>, NormalAccount), AppError> {
+    let mut tx = begin_status_change(accounts.pool()).await?;
+    let account = accounts.get_account_for_update_in_tx(&mut tx, id).await?;
+    Ok((tx, account))
 }
 
 async fn write_status(
