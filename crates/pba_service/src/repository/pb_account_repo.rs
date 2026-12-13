@@ -74,8 +74,39 @@ impl PbAccountRepo {
         Ok(row.into_domain())
     }
 
-    pub async fn update_status(
+    pub fn pool(&self) -> &PgPool {
+        &self.pool
+    }
+
+    /// The account, locked `FOR UPDATE` in `tx`, so status changes on it run
+    /// one at a time.
+    pub async fn get_account_for_update_in_tx(
         &self,
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        id: Uuid,
+    ) -> Result<PurposeBoundAccount, AppError> {
+        let row = sqlx::query_as::<_, AccountRow>(
+            r#"
+            SELECT id, holder_id, purpose_code, origin_ifsc, origin_account_number,
+                   vpa, virtual_ifsc, virtual_account_number,
+                   tb_self_account_id::text as tb_self_account_id,
+                   tb_others_account_id::text as tb_others_account_id,
+                   kyc_tier, status, created_at, updated_at
+            FROM pb_accounts WHERE id = $1
+            FOR UPDATE
+            "#,
+        )
+        .bind(id)
+        .fetch_optional(tx.as_mut())
+        .await?
+        .ok_or_else(|| AppError::PbAccountNotFound(id.to_string()))?;
+
+        Ok(row.into_domain())
+    }
+
+    pub async fn update_status_in_tx(
+        &self,
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
         id: Uuid,
         status: AccountStatus,
     ) -> Result<PurposeBoundAccount, AppError> {
@@ -92,7 +123,7 @@ impl PbAccountRepo {
         )
         .bind(id)
         .bind(status.as_str())
-        .fetch_optional(&self.pool)
+        .fetch_optional(tx.as_mut())
         .await?
         .ok_or_else(|| AppError::PbAccountNotFound(id.to_string()))?;
 

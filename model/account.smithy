@@ -181,6 +181,7 @@ operation UpdatePBAccountStatus with [AccountOperation] {
     output := with [AccountMixin] {}
     errors: [
         ValidationError
+        InvalidStatusTransitionError
     ]
 }
 
@@ -198,6 +199,7 @@ operation UpdateAccountStatus with [AccountOperation] {
     output := with [AccountMixin] {}
     errors: [
         ValidationError
+        InvalidStatusTransitionError
     ]
 }
 
@@ -246,6 +248,17 @@ structure AccountNotFoundError {
 @error("client")
 @httpError(409)
 structure AccountNotActiveError {
+    @required
+    error: String
+    @required
+    message: String
+}
+
+/// The account can't move to the requested status: a closed account stays
+/// closed.
+@error("client")
+@httpError(409)
+structure InvalidStatusTransitionError {
     @required
     error: String
     @required
