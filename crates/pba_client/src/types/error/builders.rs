@@ -11,6 +11,10 @@ pub use crate::types::error::_account_not_found_error::AccountNotFoundErrorBuild
 
 pub use crate::types::error::_invalid_status_transition_error::InvalidStatusTransitionErrorBuilder;
 
+pub use crate::types::error::_account_not_empty_error::AccountNotEmptyErrorBuilder;
+
+pub use crate::types::error::_account_has_pending_transactions_error::AccountHasPendingTransactionsErrorBuilder;
+
 pub use crate::types::error::_idempotency_key_conflict_error::IdempotencyKeyConflictErrorBuilder;
 
 pub use crate::types::error::_account_not_active_error::AccountNotActiveErrorBuilder;

@@ -3,8 +3,12 @@
 #[non_exhaustive]
 #[derive(::std::fmt::Debug)]
 pub enum Error {
+    /// The account can't close: it has open holds. Post or void them first.
+    AccountHasPendingTransactionsError(crate::types::error::AccountHasPendingTransactionsError),
     #[allow(missing_docs)] // documentation missing in model
     AccountNotActiveError(crate::types::error::AccountNotActiveError),
+    /// The account can't close: it still holds money. Move it out first.
+    AccountNotEmptyError(crate::types::error::AccountNotEmptyError),
     #[allow(missing_docs)] // documentation missing in model
     AccountNotFoundError(crate::types::error::AccountNotFoundError),
     /// Not returned by the server: deposit post and void return TransactionNotFoundError / TransactionNotPendingError. Kept so existing SDK code that matches it still compiles.
@@ -59,7 +63,9 @@ pub enum Error {
 impl ::std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Error::AccountHasPendingTransactionsError(inner) => inner.fmt(f),
             Error::AccountNotActiveError(inner) => inner.fmt(f),
+            Error::AccountNotEmptyError(inner) => inner.fmt(f),
             Error::AccountNotFoundError(inner) => inner.fmt(f),
             Error::DepositNotFoundError(inner) => inner.fmt(f),
             Error::DepositNotPendingError(inner) => inner.fmt(f),
@@ -97,7 +103,9 @@ impl From<::aws_smithy_types::error::operation::BuildError> for Error {
 impl ::aws_smithy_types::error::metadata::ProvideErrorMetadata for Error {
                 fn meta(&self) -> &::aws_smithy_types::error::metadata::ErrorMetadata {
                     match self {
-                        Self::AccountNotActiveError(inner) => inner.meta(),
+                        Self::AccountHasPendingTransactionsError(inner) => inner.meta(),
+Self::AccountNotActiveError(inner) => inner.meta(),
+Self::AccountNotEmptyError(inner) => inner.meta(),
 Self::AccountNotFoundError(inner) => inner.meta(),
 Self::DepositNotFoundError(inner) => inner.meta(),
 Self::DepositNotPendingError(inner) => inner.meta(),
@@ -865,6 +873,8 @@ impl From<crate::operation::update_account_status::UpdateAccountStatusError> for
             crate::operation::update_account_status::UpdateAccountStatusError::AccountNotFoundError(inner) => Error::AccountNotFoundError(inner),
             crate::operation::update_account_status::UpdateAccountStatusError::ValidationError(inner) => Error::ValidationError(inner),
             crate::operation::update_account_status::UpdateAccountStatusError::InvalidStatusTransitionError(inner) => Error::InvalidStatusTransitionError(inner),
+            crate::operation::update_account_status::UpdateAccountStatusError::AccountNotEmptyError(inner) => Error::AccountNotEmptyError(inner),
+            crate::operation::update_account_status::UpdateAccountStatusError::AccountHasPendingTransactionsError(inner) => Error::AccountHasPendingTransactionsError(inner),
             crate::operation::update_account_status::UpdateAccountStatusError::InternalServerError(inner) => Error::InternalServerError(inner),
             crate::operation::update_account_status::UpdateAccountStatusError::Unhandled(inner) => Error::Unhandled(inner),
         }
@@ -890,6 +900,8 @@ impl From<crate::operation::update_normal_account_status::UpdateNormalAccountSta
             crate::operation::update_normal_account_status::UpdateNormalAccountStatusError::AccountNotFoundError(inner) => Error::AccountNotFoundError(inner),
             crate::operation::update_normal_account_status::UpdateNormalAccountStatusError::ValidationError(inner) => Error::ValidationError(inner),
             crate::operation::update_normal_account_status::UpdateNormalAccountStatusError::InvalidStatusTransitionError(inner) => Error::InvalidStatusTransitionError(inner),
+            crate::operation::update_normal_account_status::UpdateNormalAccountStatusError::AccountNotEmptyError(inner) => Error::AccountNotEmptyError(inner),
+            crate::operation::update_normal_account_status::UpdateNormalAccountStatusError::AccountHasPendingTransactionsError(inner) => Error::AccountHasPendingTransactionsError(inner),
             crate::operation::update_normal_account_status::UpdateNormalAccountStatusError::InternalServerError(inner) => Error::InternalServerError(inner),
             crate::operation::update_normal_account_status::UpdateNormalAccountStatusError::Unhandled(inner) => Error::Unhandled(inner),
         }
@@ -915,6 +927,8 @@ impl From<crate::operation::update_pb_account_status::UpdatePBAccountStatusError
             crate::operation::update_pb_account_status::UpdatePBAccountStatusError::AccountNotFoundError(inner) => Error::AccountNotFoundError(inner),
             crate::operation::update_pb_account_status::UpdatePBAccountStatusError::ValidationError(inner) => Error::ValidationError(inner),
             crate::operation::update_pb_account_status::UpdatePBAccountStatusError::InvalidStatusTransitionError(inner) => Error::InvalidStatusTransitionError(inner),
+            crate::operation::update_pb_account_status::UpdatePBAccountStatusError::AccountNotEmptyError(inner) => Error::AccountNotEmptyError(inner),
+            crate::operation::update_pb_account_status::UpdatePBAccountStatusError::AccountHasPendingTransactionsError(inner) => Error::AccountHasPendingTransactionsError(inner),
             crate::operation::update_pb_account_status::UpdatePBAccountStatusError::InternalServerError(inner) => Error::InternalServerError(inner),
             crate::operation::update_pb_account_status::UpdatePBAccountStatusError::Unhandled(inner) => Error::Unhandled(inner),
         }
@@ -1138,7 +1152,9 @@ impl From<crate::operation::withdraw_from_pb_account::WithdrawFromPBAccountError
 impl ::std::error::Error for Error {
     fn source(&self) -> std::option::Option<&(dyn ::std::error::Error + 'static)> {
         match self {
+            Error::AccountHasPendingTransactionsError(inner) => inner.source(),
             Error::AccountNotActiveError(inner) => inner.source(),
+            Error::AccountNotEmptyError(inner) => inner.source(),
             Error::AccountNotFoundError(inner) => inner.source(),
             Error::DepositNotFoundError(inner) => inner.source(),
             Error::DepositNotPendingError(inner) => inner.source(),
