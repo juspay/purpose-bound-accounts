@@ -11,10 +11,14 @@ pub enum Error {
     AccountNotEmptyError(crate::types::error::AccountNotEmptyError),
     #[allow(missing_docs)] // documentation missing in model
     AccountNotFoundError(crate::types::error::AccountNotFoundError),
+    /// The whole deposit has been refunded: its pending and posted refunds add up to it. Voiding a pending refund frees its amount.
+    DepositFullyRefundedError(crate::types::error::DepositFullyRefundedError),
     /// Not returned by the server: deposit post and void return TransactionNotFoundError / TransactionNotPendingError. Kept so existing SDK code that matches it still compiles.
     DepositNotFoundError(crate::types::error::DepositNotFoundError),
     /// Not returned by the server: deposit post and void return TransactionNotFoundError / TransactionNotPendingError. Kept so existing SDK code that matches it still compiles.
     DepositNotPendingError(crate::types::error::DepositNotPendingError),
+    /// The deposit can't be refunded. The message names the reason: `not_posted`, `is_itself_a_refund`, `wrong_type`, `use_transfer_reversal` (the PB-side leg of a normal-account transfer: reverse the transfer instead) or `unknown_funding_type`.
+    DepositNotRefundableError(crate::types::error::DepositNotRefundableError),
     /// A deposit without origin bank details must say who funded it (`funding_type`).
     FundingTypeRequiredError(crate::types::error::FundingTypeRequiredError),
     /// The idempotency key was already used for a different request; the message names what differs. Also returned when a concurrent request with the same key commits first: retrying with the same key returns that request's result if the two requests match. Use a new key for a new request.
@@ -67,8 +71,10 @@ impl ::std::fmt::Display for Error {
             Error::AccountNotActiveError(inner) => inner.fmt(f),
             Error::AccountNotEmptyError(inner) => inner.fmt(f),
             Error::AccountNotFoundError(inner) => inner.fmt(f),
+            Error::DepositFullyRefundedError(inner) => inner.fmt(f),
             Error::DepositNotFoundError(inner) => inner.fmt(f),
             Error::DepositNotPendingError(inner) => inner.fmt(f),
+            Error::DepositNotRefundableError(inner) => inner.fmt(f),
             Error::FundingTypeRequiredError(inner) => inner.fmt(f),
             Error::IdempotencyKeyConflictError(inner) => inner.fmt(f),
             Error::InsufficientFundsError(inner) => inner.fmt(f),
@@ -107,8 +113,10 @@ impl ::aws_smithy_types::error::metadata::ProvideErrorMetadata for Error {
 Self::AccountNotActiveError(inner) => inner.meta(),
 Self::AccountNotEmptyError(inner) => inner.meta(),
 Self::AccountNotFoundError(inner) => inner.meta(),
+Self::DepositFullyRefundedError(inner) => inner.meta(),
 Self::DepositNotFoundError(inner) => inner.meta(),
 Self::DepositNotPendingError(inner) => inner.meta(),
+Self::DepositNotRefundableError(inner) => inner.meta(),
 Self::FundingTypeRequiredError(inner) => inner.meta(),
 Self::IdempotencyKeyConflictError(inner) => inner.meta(),
 Self::InsufficientFundsError(inner) => inner.meta(),
@@ -740,6 +748,32 @@ impl From<crate::operation::post_pb_account_deposit::PostPBAccountDepositError> 
         }
     }
 }
+impl<R> From<::aws_smithy_runtime_api::client::result::SdkError<crate::operation::post_pb_account_deposit_refund::PostPBAccountDepositRefundError, R>> for Error where R: Send + Sync + std::fmt::Debug + 'static {
+    fn from(err: ::aws_smithy_runtime_api::client::result::SdkError<crate::operation::post_pb_account_deposit_refund::PostPBAccountDepositRefundError, R>) -> Self {
+        match err {
+            ::aws_smithy_runtime_api::client::result::SdkError::ServiceError(context) => Self::from(context.into_err()),
+            _ => Error::Unhandled(
+                                        crate::error::sealed_unhandled::Unhandled {
+                                            meta: ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(&err).clone(),
+                                            source: err.into(),
+                                        }
+                                    ),
+        }
+    }
+}
+impl From<crate::operation::post_pb_account_deposit_refund::PostPBAccountDepositRefundError> for Error {
+    fn from(err: crate::operation::post_pb_account_deposit_refund::PostPBAccountDepositRefundError) -> Self {
+        match err {
+            crate::operation::post_pb_account_deposit_refund::PostPBAccountDepositRefundError::UnauthorizedError(inner) => Error::UnauthorizedError(inner),
+            crate::operation::post_pb_account_deposit_refund::PostPBAccountDepositRefundError::AccountNotFoundError(inner) => Error::AccountNotFoundError(inner),
+            crate::operation::post_pb_account_deposit_refund::PostPBAccountDepositRefundError::AccountNotActiveError(inner) => Error::AccountNotActiveError(inner),
+            crate::operation::post_pb_account_deposit_refund::PostPBAccountDepositRefundError::TransactionNotFoundError(inner) => Error::TransactionNotFoundError(inner),
+            crate::operation::post_pb_account_deposit_refund::PostPBAccountDepositRefundError::TransactionNotPendingError(inner) => Error::TransactionNotPendingError(inner),
+            crate::operation::post_pb_account_deposit_refund::PostPBAccountDepositRefundError::InternalServerError(inner) => Error::InternalServerError(inner),
+            crate::operation::post_pb_account_deposit_refund::PostPBAccountDepositRefundError::Unhandled(inner) => Error::Unhandled(inner),
+        }
+    }
+}
 impl<R> From<::aws_smithy_runtime_api::client::result::SdkError<crate::operation::post_pb_account_refund::PostPBAccountRefundError, R>> for Error where R: Send + Sync + std::fmt::Debug + 'static {
     fn from(err: ::aws_smithy_runtime_api::client::result::SdkError<crate::operation::post_pb_account_refund::PostPBAccountRefundError, R>) -> Self {
         match err {
@@ -763,6 +797,36 @@ impl From<crate::operation::post_pb_account_refund::PostPBAccountRefundError> fo
             crate::operation::post_pb_account_refund::PostPBAccountRefundError::TransactionNotPendingError(inner) => Error::TransactionNotPendingError(inner),
             crate::operation::post_pb_account_refund::PostPBAccountRefundError::InternalServerError(inner) => Error::InternalServerError(inner),
             crate::operation::post_pb_account_refund::PostPBAccountRefundError::Unhandled(inner) => Error::Unhandled(inner),
+        }
+    }
+}
+impl<R> From<::aws_smithy_runtime_api::client::result::SdkError<crate::operation::refund_pb_account_deposit::RefundPBAccountDepositError, R>> for Error where R: Send + Sync + std::fmt::Debug + 'static {
+    fn from(err: ::aws_smithy_runtime_api::client::result::SdkError<crate::operation::refund_pb_account_deposit::RefundPBAccountDepositError, R>) -> Self {
+        match err {
+            ::aws_smithy_runtime_api::client::result::SdkError::ServiceError(context) => Self::from(context.into_err()),
+            _ => Error::Unhandled(
+                                        crate::error::sealed_unhandled::Unhandled {
+                                            meta: ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(&err).clone(),
+                                            source: err.into(),
+                                        }
+                                    ),
+        }
+    }
+}
+impl From<crate::operation::refund_pb_account_deposit::RefundPBAccountDepositError> for Error {
+    fn from(err: crate::operation::refund_pb_account_deposit::RefundPBAccountDepositError) -> Self {
+        match err {
+            crate::operation::refund_pb_account_deposit::RefundPBAccountDepositError::UnauthorizedError(inner) => Error::UnauthorizedError(inner),
+            crate::operation::refund_pb_account_deposit::RefundPBAccountDepositError::AccountNotFoundError(inner) => Error::AccountNotFoundError(inner),
+            crate::operation::refund_pb_account_deposit::RefundPBAccountDepositError::IdempotencyKeyConflictError(inner) => Error::IdempotencyKeyConflictError(inner),
+            crate::operation::refund_pb_account_deposit::RefundPBAccountDepositError::AccountNotActiveError(inner) => Error::AccountNotActiveError(inner),
+            crate::operation::refund_pb_account_deposit::RefundPBAccountDepositError::TransactionNotFoundError(inner) => Error::TransactionNotFoundError(inner),
+            crate::operation::refund_pb_account_deposit::RefundPBAccountDepositError::DepositNotRefundableError(inner) => Error::DepositNotRefundableError(inner),
+            crate::operation::refund_pb_account_deposit::RefundPBAccountDepositError::DepositFullyRefundedError(inner) => Error::DepositFullyRefundedError(inner),
+            crate::operation::refund_pb_account_deposit::RefundPBAccountDepositError::RefundAmountInvalidError(inner) => Error::RefundAmountInvalidError(inner),
+            crate::operation::refund_pb_account_deposit::RefundPBAccountDepositError::InsufficientFundsError(inner) => Error::InsufficientFundsError(inner),
+            crate::operation::refund_pb_account_deposit::RefundPBAccountDepositError::InternalServerError(inner) => Error::InternalServerError(inner),
+            crate::operation::refund_pb_account_deposit::RefundPBAccountDepositError::Unhandled(inner) => Error::Unhandled(inner),
         }
     }
 }
@@ -1044,6 +1108,32 @@ impl From<crate::operation::void_pb_account_deposit::VoidPBAccountDepositError> 
         }
     }
 }
+impl<R> From<::aws_smithy_runtime_api::client::result::SdkError<crate::operation::void_pb_account_deposit_refund::VoidPBAccountDepositRefundError, R>> for Error where R: Send + Sync + std::fmt::Debug + 'static {
+    fn from(err: ::aws_smithy_runtime_api::client::result::SdkError<crate::operation::void_pb_account_deposit_refund::VoidPBAccountDepositRefundError, R>) -> Self {
+        match err {
+            ::aws_smithy_runtime_api::client::result::SdkError::ServiceError(context) => Self::from(context.into_err()),
+            _ => Error::Unhandled(
+                                        crate::error::sealed_unhandled::Unhandled {
+                                            meta: ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(&err).clone(),
+                                            source: err.into(),
+                                        }
+                                    ),
+        }
+    }
+}
+impl From<crate::operation::void_pb_account_deposit_refund::VoidPBAccountDepositRefundError> for Error {
+    fn from(err: crate::operation::void_pb_account_deposit_refund::VoidPBAccountDepositRefundError) -> Self {
+        match err {
+            crate::operation::void_pb_account_deposit_refund::VoidPBAccountDepositRefundError::UnauthorizedError(inner) => Error::UnauthorizedError(inner),
+            crate::operation::void_pb_account_deposit_refund::VoidPBAccountDepositRefundError::AccountNotFoundError(inner) => Error::AccountNotFoundError(inner),
+            crate::operation::void_pb_account_deposit_refund::VoidPBAccountDepositRefundError::AccountNotActiveError(inner) => Error::AccountNotActiveError(inner),
+            crate::operation::void_pb_account_deposit_refund::VoidPBAccountDepositRefundError::TransactionNotFoundError(inner) => Error::TransactionNotFoundError(inner),
+            crate::operation::void_pb_account_deposit_refund::VoidPBAccountDepositRefundError::TransactionNotPendingError(inner) => Error::TransactionNotPendingError(inner),
+            crate::operation::void_pb_account_deposit_refund::VoidPBAccountDepositRefundError::InternalServerError(inner) => Error::InternalServerError(inner),
+            crate::operation::void_pb_account_deposit_refund::VoidPBAccountDepositRefundError::Unhandled(inner) => Error::Unhandled(inner),
+        }
+    }
+}
 impl<R> From<::aws_smithy_runtime_api::client::result::SdkError<crate::operation::void_pb_account_refund::VoidPBAccountRefundError, R>> for Error where R: Send + Sync + std::fmt::Debug + 'static {
     fn from(err: ::aws_smithy_runtime_api::client::result::SdkError<crate::operation::void_pb_account_refund::VoidPBAccountRefundError, R>) -> Self {
         match err {
@@ -1156,8 +1246,10 @@ impl ::std::error::Error for Error {
             Error::AccountNotActiveError(inner) => inner.source(),
             Error::AccountNotEmptyError(inner) => inner.source(),
             Error::AccountNotFoundError(inner) => inner.source(),
+            Error::DepositFullyRefundedError(inner) => inner.source(),
             Error::DepositNotFoundError(inner) => inner.source(),
             Error::DepositNotPendingError(inner) => inner.source(),
+            Error::DepositNotRefundableError(inner) => inner.source(),
             Error::FundingTypeRequiredError(inner) => inner.source(),
             Error::IdempotencyKeyConflictError(inner) => inner.source(),
             Error::InsufficientFundsError(inner) => inner.source(),
