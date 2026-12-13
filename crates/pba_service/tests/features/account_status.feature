@@ -96,3 +96,62 @@ Feature: Account status
     When I try to set the normal account status to "paused"
     Then the operation fails with "Validation"
     And the normal account status is "active"
+
+  @api
+  Scenario Outline: A PB account can go from <from> to <to>
+    Given a new PB account
+    When I set the PB account status to "<from>"
+    And I try to set the PB account status to "<to>"
+    Then the account status should be "<to>"
+    And the PB account status is "<to>"
+
+    Examples:
+      | from     | to       |
+      | active   | settling |
+      | settling | active   |
+      | settling | frozen   |
+      | frozen   | settling |
+      | active   | frozen   |
+      | frozen   | active   |
+      | active   | closed   |
+      | settling | closed   |
+      | frozen   | closed   |
+      | active   | active   |
+      | closed   | closed   |
+
+  @api
+  Scenario Outline: A closed PB account can't become <to>
+    Given a new PB account
+    When I set the PB account status to "closed"
+    And I try to set the PB account status to "<to>"
+    Then the operation fails with "InvalidStatusTransition"
+    And the PB account status is "closed"
+
+    Examples:
+      | to       |
+      | active   |
+      | settling |
+      | frozen   |
+
+  @api
+  Scenario Outline: A normal account can go from <from> to <to>
+    Given a new normal account
+    When I set the normal account status to "<from>"
+    And I try to set the normal account status to "<to>"
+    Then the account status should be "<to>"
+    And the normal account status is "<to>"
+
+    Examples:
+      | from     | to       |
+      | active   | settling |
+      | settling | frozen   |
+      | frozen   | active   |
+      | settling | closed   |
+
+  @api
+  Scenario: A closed normal account can't become active
+    Given a new normal account
+    When I set the normal account status to "closed"
+    And I try to set the normal account status to "active"
+    Then the operation fails with "InvalidStatusTransition"
+    And the normal account status is "closed"

@@ -117,6 +117,14 @@ impl AccountStatus {
             ))
         }
     }
+
+    /// Whether an account may move from this status to `to`. Active,
+    /// Settling and Frozen move freely among themselves, and any of them may
+    /// close. Closed is final. Moving to the current status is a no-op and
+    /// allowed.
+    pub fn can_transition_to(self, to: AccountStatus) -> bool {
+        self == to || self != Self::Closed
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -274,5 +282,21 @@ mod tests {
             format!("{id} is settling, which does not allow money in")
         );
         assert!(Active.check(id, MoneyIn).is_ok());
+    }
+
+    #[test]
+    fn transitions_follow_the_table() {
+        let statuses = [Active, Settling, Frozen, Closed];
+        for from in statuses {
+            for to in statuses {
+                let expected = from == to || from != Closed;
+                assert_eq!(from.can_transition_to(to), expected, "{from:?} → {to:?}");
+            }
+        }
+        // Spelled out: the moves the design names.
+        assert!(Active.can_transition_to(Settling) && Settling.can_transition_to(Active));
+        assert!(Settling.can_transition_to(Frozen) && Frozen.can_transition_to(Settling));
+        assert!(Active.can_transition_to(Frozen) && Frozen.can_transition_to(Active));
+        assert!(!Closed.can_transition_to(Active));
     }
 }

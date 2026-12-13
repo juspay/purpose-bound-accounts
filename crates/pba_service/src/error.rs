@@ -2,6 +2,8 @@ use axum::http::{HeaderName, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
 
+use crate::domain::account::AccountStatus;
+
 #[derive(Debug, Serialize)]
 struct ErrorBody {
     error: String,
@@ -52,6 +54,11 @@ pub enum AppError {
     /// An idempotency key was reused for a different request. The message
     /// names the key and what differs.
     IdempotencyKeyConflict(String),
+    /// The account can't move from `from` to `to` (nothing leaves Closed).
+    InvalidStatusTransition {
+        from: AccountStatus,
+        to: AccountStatus,
+    },
     /// Transfer rejected by TigerBeetle because debit would exceed credits (overdraft).
     /// This is retryable with a fresh balance read.
     ExceedsBalance,
@@ -120,6 +127,12 @@ impl std::fmt::Display for AppError {
                 write!(f, "Payment {id} has already been fully refunded")
             }
             Self::IdempotencyKeyConflict(msg) => write!(f, "{msg}"),
+            Self::InvalidStatusTransition { from, to } => write!(
+                f,
+                "Cannot change account status from {} to {}",
+                from.as_str(),
+                to.as_str()
+            ),
             Self::ExceedsBalance => write!(f, "Transfer exceeds available balance"),
             Self::PendingAlreadyPosted => write!(f, "Pending transfer already posted"),
             Self::PendingAlreadyVoided => write!(f, "Pending transfer already voided"),
@@ -179,6 +192,9 @@ impl AppError {
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "IdempotencyKeyConflictError",
             ),
+            Self::InvalidStatusTransition { .. } => {
+                (StatusCode::CONFLICT, "InvalidStatusTransitionError")
+            }
             Self::TigerBeetleError(_) | Self::DatabaseError(_) => {
                 (StatusCode::INTERNAL_SERVER_ERROR, "InternalServerError")
             }
@@ -431,6 +447,10 @@ mod response_parts_tests {
             },
             AppError::PaymentFullyRefunded("t".into()),
             AppError::IdempotencyKeyConflict("k".into()),
+            AppError::InvalidStatusTransition {
+                from: AccountStatus::Closed,
+                to: AccountStatus::Active,
+            },
             AppError::ExceedsBalance,
             AppError::PendingAlreadyPosted,
             AppError::PendingAlreadyVoided,

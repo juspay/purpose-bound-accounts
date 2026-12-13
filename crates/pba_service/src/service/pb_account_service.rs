@@ -60,13 +60,33 @@ impl PbAccountService {
         self.account_repo.get_account(id).await
     }
 
+    /// Changes the account's status under a row lock, so concurrent changes
+    /// run one at a time. Setting the current status again returns the
+    /// account unchanged; a move the transition table forbids is refused.
     pub async fn update_status(
         &self,
         id: Uuid,
-        status: AccountStatus,
+        to: AccountStatus,
     ) -> Result<PurposeBoundAccount, AppError> {
-        // Verify account exists first
-        self.account_repo.get_account(id).await?;
-        self.account_repo.update_status(id, status).await
+        let mut tx = self.account_repo.pool().begin().await?;
+        let account = self
+            .account_repo
+            .get_account_for_update_in_tx(&mut tx, id)
+            .await?;
+        if account.status == to {
+            return Ok(account);
+        }
+        if !account.status.can_transition_to(to) {
+            return Err(AppError::InvalidStatusTransition {
+                from: account.status,
+                to,
+            });
+        }
+        let updated = self
+            .account_repo
+            .update_status_in_tx(&mut tx, id, to)
+            .await?;
+        tx.commit().await?;
+        Ok(updated)
     }
 }
