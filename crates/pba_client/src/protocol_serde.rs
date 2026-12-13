@@ -131,6 +131,8 @@ pub(crate) mod shape_internal_server_error;
 
 pub(crate) mod shape_invalid_mcc_error;
 
+pub(crate) mod shape_invalid_status_transition_error;
+
 pub(crate) mod shape_make_payment_input;
 
 pub(crate) mod shape_make_pb_account_payment_input;

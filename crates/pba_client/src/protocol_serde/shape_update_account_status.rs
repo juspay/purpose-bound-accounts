@@ -50,6 +50,19 @@ pub fn de_update_account_status_http_error(_response_status: u16, _response_head
             ;
             tmp
         }),
+        "InvalidStatusTransitionError" => crate::operation::update_account_status::UpdateAccountStatusError::InvalidStatusTransitionError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::InvalidStatusTransitionErrorBuilder::default();
+                    output = crate::protocol_serde::shape_invalid_status_transition_error::de_invalid_status_transition_error_json_err(_response_body, output).map_err(crate::operation::update_account_status::UpdateAccountStatusError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::invalid_status_transition_error_correct_errors(output).build().map_err(crate::operation::update_account_status::UpdateAccountStatusError::unhandled)?
+                }
+            ;
+            tmp
+        }),
         "InternalServerError" => crate::operation::update_account_status::UpdateAccountStatusError::InternalServerError({
             #[allow(unused_mut)]
             let mut tmp =
