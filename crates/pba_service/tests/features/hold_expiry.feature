@@ -156,3 +156,21 @@ Feature: Expired holds
     Then the refund is successful
     And the refund status is "voided"
     And the remaining refundable amount is 50000
+
+  # A refund split across both pools posts or voids as one linked batch: both
+  # legs or neither.
+
+  @api
+  Scenario: A split refund with one leg voided in TigerBeetle is voided as a whole on post
+    Given a "health" account exists for holder "hx-s12-lea" with origin IFSC "HDFC0093012" and account number "9093012001"
+    And the account has 30000 in self-pool and 20000 in others-pool
+    When I pay 50000 to merchant "HOSP43" with MCC "8062" described as "half-voided-split-refund"
+    And I initiate a pending refund of 40000 paisa from the last payment with timeout 120 seconds
+    Then the refund credited 30000 to self and 10000 to others
+    When TigerBeetle voids the others leg of the refund hold on its own
+    And I post the pending refund
+    Then the refund fails with "TransactionNotPending"
+    And the refund hold has 2 rows, all "voided"
+    And the self contribution should be 0
+    And the others contribution should be 0
+    And the pending self should be 0

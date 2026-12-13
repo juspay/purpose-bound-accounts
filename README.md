@@ -45,6 +45,7 @@ PostgreSQL (account metadata)  +  TigerBeetle (ledger / balances)
 - Repeating the same action returns the hold unchanged.
 - The opposite action returns `409 TransactionNotPending`.
 - An expired hold is voided: posting it returns 409, voiding it returns the voided hold.
+- A refund split across both pools posts or voids as one: both legs or neither.
 
 **Idempotency keys.** Repeating a refund or reversal with the same key and the same request returns the first result. The same key with a different request returns `409 IdempotencyKeyConflict`. Requests sent at the same moment with the same key make one transaction, and each gets the answer a retry sent afterwards would get.
 

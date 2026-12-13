@@ -1,5 +1,6 @@
 use cucumber::{then, when};
 use sqlx::postgres::{PgPool, PgPoolOptions};
+use tigerbeetle_unofficial as tb;
 use uuid::Uuid;
 
 use crate::PbaWorld;
@@ -10,6 +11,17 @@ const E2E_DB_NAME: &str = "pba_service_test";
 /// A hold timeout far enough out that the timeout poller ignores the row for
 /// the rest of the scenario.
 const TIMEOUT_THE_POLLER_IGNORES_SECONDS: i32 = 3600;
+
+/// The TigerBeetle cluster process-compose.test.yml starts for the e2e stack.
+const E2E_TB_CLUSTER_ID: u128 = 0;
+const E2E_TB_ADDRESS: &str = "3001";
+
+/// A client for the e2e TigerBeetle, for steps that change the ledger behind
+/// the service's back.
+pub(crate) fn tigerbeetle() -> tb::Client {
+    tb::Client::new(E2E_TB_CLUSTER_ID, E2E_TB_ADDRESS)
+        .unwrap_or_else(|e| panic!("Failed to connect to the e2e TigerBeetle: {e:?}"))
+}
 
 /// The e2e database URL, built from the same `DB_HOST`, `DB_PORT`, `DB_USER`
 /// and `DB_PASSWORD` variables, with the same defaults, as
@@ -34,7 +46,7 @@ fn e2e_database_url() -> String {
 
 /// The e2e database, connected on first use so scenarios that never touch
 /// Postgres need no database settings.
-async fn db(world: &mut PbaWorld) -> &PgPool {
+pub(crate) async fn db(world: &mut PbaWorld) -> &PgPool {
     if world.db.is_none() {
         let pool = PgPoolOptions::new()
             .max_connections(1)
@@ -277,4 +289,30 @@ async fn attempt_post_deposit_as_transfer(world: &mut PbaWorld) {
         .send()
         .await;
     world.last_error = result.err().map(|e| crate::pba_error(&e));
+}
+
+/// TigerBeetle voids one leg of the last refund on its own, as if a void of
+/// that leg reached TigerBeetle and its PG write was lost: the leg's row
+/// stays `pending`.
+#[when(regex = r"^TigerBeetle voids the (self|others) leg of the refund hold on its own$")]
+async fn tigerbeetle_voids_refund_leg(world: &mut PbaWorld, pool: String) {
+    let (_, refund_id) = hold_rows_filter(world, "refund");
+    let tb_transfer_id: String = sqlx::query_scalar(
+        "SELECT tb_transfer_id::text FROM transactions WHERE correlation_id = $1 AND pool = $2",
+    )
+    .bind(refund_id)
+    .bind(&pool)
+    .fetch_one(db(world).await)
+    .await
+    .unwrap_or_else(|e| panic!("No {pool} leg on refund {refund_id}: {e}"));
+    let pending_id: u128 = tb_transfer_id
+        .parse()
+        .unwrap_or_else(|e| panic!("Bad tb_transfer_id {tb_transfer_id:?}: {e}"));
+    let void = tb::Transfer::new(u128::from_be_bytes(*Uuid::now_v7().as_bytes()))
+        .with_pending_id(pending_id)
+        .with_flags(tb::transfer::Flags::VOID_PENDING_TRANSFER);
+    tigerbeetle()
+        .create_transfers(vec![void])
+        .await
+        .unwrap_or_else(|e| panic!("TigerBeetle refused to void the {pool} leg: {e:?}"));
 }
