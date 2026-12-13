@@ -14,9 +14,10 @@
 //! | Void  | expired                  | voided                | 200      |
 //!
 //! Before asking TigerBeetle, a row already in the requested state answers 200
-//! and a row in the other final state answers 409 (`check_row`). Because the
-//! timeout poller marks rows `voided` on its own, both paths give the same
-//! answer for an expired hold.
+//! and a row in the other final state answers 409 (`check_row`). The timeout
+//! poller writes what TigerBeetle reports (an expired hold `voided`, a hold
+//! TigerBeetle posted `posted`), so a row the poller has written and a row
+//! still pending give the same answer for the same hold.
 //!
 //! A hold made of several TigerBeetle transfers (a payment refund split across
 //! both pools) is posted or voided as one linked batch (`resolve_holds`), so
