@@ -19,7 +19,7 @@
         </form>
         {% endif %}
         {% if can_reverse %}
-        <a href="{{ prefix }}/admin/transfers/{{ transfer_id }}/reverse" role="button" class="btn-sm outline" style="color: var(--danger); border-color: var(--danger);">Reverse</a>
+        <a href="{{ prefix }}/admin/transfers/{{ transfer_id }}/reverse" role="button" class="btn-sm outline" style="color: var(--danger); border-color: var(--danger);">Reverse (₹{{ remaining }} left)</a>
         {% endif %}
         <a href="{{ prefix }}/admin/normal-accounts/{{ source_account_id }}" role="button" class="outline">← Back to account</a>
     </div>
@@ -74,12 +74,42 @@
     </div>
 </article>
 
-{% if let Some(rid) = reversed_by_id %}
+{% if reversals_unavailable %}
+<article style="border-left: 4px solid var(--pico-color-amber-500); padding: 1rem;">
+    <strong>Reversal data unavailable.</strong>
+    The reversals of this transfer could not be read, so the amount left to reverse is unknown and the Reverse button is hidden. Reload the page to retry.
+</article>
+{% endif %}
+
+{% if !reversals.is_empty() %}
 <article>
-    <header>Reversed</header>
-    <p>This transfer has been reversed:
-        <a href="{{ prefix }}/admin/transactions/{{ rid }}" class="mono">{{ rid }}</a>
-    </p>
+    <header>Reversals — ₹<span id="remaining-reversible">{{ remaining }}</span> left to reverse</header>
+    <p class="muted">Reversed by the transactions below, oldest first. Pending reversals count toward the amount reversed; a voided one frees its amount.</p>
+    <table>
+        <thead>
+            <tr><th>When</th><th>Amount</th><th>Status</th><th>Reversal id</th><th>Actions</th></tr>
+        </thead>
+        <tbody>
+            {% for r in reversals %}
+            <tr data-reversal-id="{{ r.id }}">
+                <td>{{ r.created_at }}</td>
+                <td>{% if r.status == "voided" %}<s>₹{{ r.amount }}</s>{% else %}₹{{ r.amount }}{% endif %}</td>
+                <td><span class="{{ r.status_class }}">{{ r.status }}</span></td>
+                <td><a href="{{ prefix }}/admin/transactions/{{ r.id }}" class="mono">{{ r.id }}</a></td>
+                <td>
+                    {% if r.is_pending %}
+                    <form method="post" action="{{ prefix }}/admin/transfers/{{ r.id }}/void" class="inline-form">
+                        <button type="submit" class="btn-sm outline" style="color: var(--danger); border-color: var(--danger);">Void</button>
+                    </form>
+                    <form method="post" action="{{ prefix }}/admin/transfers/{{ r.id }}/post" class="inline-form">
+                        <button type="submit" class="btn-sm" style="background: var(--success);">Post</button>
+                    </form>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
 </article>
 {% endif %}
 

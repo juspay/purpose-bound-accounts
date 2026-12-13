@@ -7,6 +7,7 @@ use uuid::Uuid;
 
 use crate::domain::account_kind::AccountKind;
 use crate::domain::transaction::{TransactionDirection, TransactionStatus};
+use crate::service::reversal::remaining_reversible;
 use crate::AppState;
 
 fn render<T: Template>(tmpl: T) -> Response {
@@ -21,6 +22,15 @@ fn render<T: Template>(tmpl: T) -> Response {
 
 fn prefixed(state: &AppState, path: &str) -> String {
     format!("{}{path}", state.path_prefix)
+}
+
+/// The CSS class the admin pages give a transaction status.
+fn status_css_class(status: TransactionStatus) -> &'static str {
+    match status {
+        TransactionStatus::Pending => "status-frozen",
+        TransactionStatus::Posted | TransactionStatus::Settled => "status-active",
+        TransactionStatus::Voided => "status-closed",
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -171,6 +181,16 @@ async fn render_transfer_form_error(state: &AppState, account_id: Uuid, error: S
 // Transfer detail
 // ---------------------------------------------------------------------------
 
+/// One reversal of a transfer, as the transfer's page lists it.
+struct ReversalRow {
+    id: String,
+    amount: String,
+    status: String,
+    status_class: String,
+    created_at: String,
+    is_pending: bool,
+}
+
 #[derive(Template)]
 #[template(path = "admin/transfer_detail.html")]
 struct TransferDetailTemplate {
@@ -191,7 +211,9 @@ struct TransferDetailTemplate {
     can_post_or_void: bool,
     can_reverse: bool,
     is_reversal: bool,
-    reversed_by_id: Option<String>,
+    reversals: Vec<ReversalRow>,
+    reversals_unavailable: bool,
+    remaining: String,
 }
 
 pub async fn transfer_detail(
@@ -265,39 +287,54 @@ pub async fn transfer_detail(
 
     let fmt_amount = |amt: u64| format!("{}.{:02}", amt / 100, amt % 100);
     let status_str = source_leg.status.as_str().to_string();
-    let status_class = match source_leg.status {
-        TransactionStatus::Pending => "status-frozen",
-        TransactionStatus::Posted | TransactionStatus::Settled => "status-active",
-        TransactionStatus::Voided => "status-closed",
-    }
-    .to_string();
+    let status_class = status_css_class(source_leg.status).to_string();
 
     let can_post_or_void = source_leg.status == TransactionStatus::Pending;
 
     let is_reversal = source_leg.reverses_transaction_id.is_some();
+    // The normal-side leg of an original transfer, not of a reversal.
+    let is_original = source_leg.direction == TransactionDirection::Outbound && !is_reversal;
 
-    // Single lookup: if a row points at this source_leg.id, it's the reversal.
-    let existing_reversal = if !is_reversal {
-        state
+    // Every reversal of an original transfer, oldest first. If they can't be
+    // read, what is left to reverse is unknown, so Reverse is hidden.
+    let (reversal_rows, reversals_unavailable) = if is_original {
+        match state
             .transaction_repo
-            .find_reversal_of(source_leg.id)
+            .find_reversals_of(source_leg.id)
             .await
-            .ok()
-            .flatten()
+        {
+            Ok(rows) => (rows, false),
+            Err(e) => {
+                tracing::warn!(
+                    transfer_id = %transfer_id,
+                    error = %e,
+                    "Failed to load the reversals of a transfer"
+                );
+                (Vec::new(), true)
+            }
+        }
     } else {
-        None
+        (Vec::new(), false)
     };
+    let remaining = remaining_reversible(source_leg.amount, &reversal_rows);
 
-    // A row is reversible when:
-    // - It is the original transfer's source-side row (kind=Normal, direction=Outbound, status=Posted)
-    // - It is not itself a reversal (reverses_transaction_id IS NULL)
-    // - No reversal of this row exists yet
+    // Reversible while the transfer is posted and some of it is left.
     let can_reverse = source_leg.status == TransactionStatus::Posted
-        && source_leg.direction == TransactionDirection::Outbound
-        && !is_reversal
-        && existing_reversal.is_none();
+        && is_original
+        && !reversals_unavailable
+        && remaining > 0;
 
-    let reversed_by_id = existing_reversal.map(|r| r.id.to_string());
+    let reversals: Vec<ReversalRow> = reversal_rows
+        .iter()
+        .map(|r| ReversalRow {
+            id: r.id.to_string(),
+            amount: r.amount_display(),
+            status: r.status.as_str().to_string(),
+            status_class: status_css_class(r.status).to_string(),
+            created_at: r.created_at.format("%Y-%m-%d %H:%M:%S").to_string(),
+            is_pending: r.status == TransactionStatus::Pending,
+        })
+        .collect();
 
     render(TransferDetailTemplate {
         prefix: state.path_prefix.clone(),
@@ -326,7 +363,9 @@ pub async fn transfer_detail(
         can_post_or_void,
         can_reverse,
         is_reversal,
-        reversed_by_id,
+        reversals,
+        reversals_unavailable,
+        remaining: fmt_amount(remaining),
     })
 }
 
@@ -417,7 +456,8 @@ struct TransferReverseTemplate {
     source_account_id: String,
     destination_account_id: String,
     original_amount: String,
-    original_amount_paisa: u64,
+    remaining: String,
+    remaining_paisa: u64,
     error: Option<String>,
 }
 
@@ -465,6 +505,15 @@ async fn build_reverse_template(
         .ok_or_else(|| {
             (StatusCode::INTERNAL_SERVER_ERROR, "Destination leg missing").into_response()
         })?;
+    let reversals = state
+        .transaction_repo
+        .find_reversals_of(source_row.id)
+        .await
+        .map_err(|e| {
+            tracing::error!("Failed to load the reversals of transfer {transfer_id}: {e}");
+            (StatusCode::INTERNAL_SERVER_ERROR, "Database error").into_response()
+        })?;
+    let remaining = remaining_reversible(source_row.amount, &reversals);
 
     let fmt_amount = |amt: u64| format!("{}.{:02}", amt / 100, amt % 100);
 
@@ -474,7 +523,8 @@ async fn build_reverse_template(
         source_account_id: source_row.account_id.to_string(),
         destination_account_id: dest_leg.account_id.to_string(),
         original_amount: fmt_amount(source_row.amount),
-        original_amount_paisa: source_row.amount,
+        remaining: fmt_amount(remaining),
+        remaining_paisa: remaining,
         error,
     })
 }

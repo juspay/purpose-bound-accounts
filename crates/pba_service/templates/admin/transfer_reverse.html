@@ -22,6 +22,7 @@
             <div>
                 <p><strong>Destination (PB):</strong> {{ destination_account_id }}</p>
                 <p><strong>Original amount:</strong> ₹{{ original_amount }}</p>
+                <p><strong>Left to reverse:</strong> ₹<span id="remaining-reversible">{{ remaining }}</span></p>
             </div>
         </div>
     </article>
@@ -30,8 +31,8 @@
         <header><strong>Reversal</strong></header>
         <label>
             Amount to reverse (in paisa)
-            <input type="number" name="amount_paisa" min="1" max="{{ original_amount_paisa }}" value="{{ original_amount_paisa }}" required>
-            <small>Up to the original amount in paisa. Reversal is rejected if the PB others-pool has less.</small>
+            <input type="number" name="amount_paisa" min="1" max="{{ remaining_paisa }}" value="{{ remaining_paisa }}" required>
+            <small>Up to the amount left to reverse, in paisa. Pending reversals count toward the amount reversed. Reversal is rejected if the PB others-pool has less.</small>
         </label>
 
         <label>

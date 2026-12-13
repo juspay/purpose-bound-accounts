@@ -694,11 +694,13 @@ async fn when_submit_reverse_form(world: &mut UiWorld) {
         .await
         .expect("Failed to read page after reverse form submit");
 
+    // The page lists reversals oldest first, so the newest is the last link.
     let re_txn = Regex::new(r"/admin/transactions/([0-9a-f-]{36})").unwrap();
     let reversal_id = re_txn
         .captures_iter(&content)
         .map(|c| c[1].to_string())
-        .find(|id| id != &original_id);
+        .filter(|id| id != &original_id)
+        .last();
 
     if let Some(rid) = reversal_id {
         world.last_transfer_id = Some(rid);

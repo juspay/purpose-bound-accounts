@@ -52,3 +52,36 @@ Feature: Transfer reversal admin UI
     When the PB account spends 700 paisa on merchant "HOSP01" with MCC "8062"
     And I click the Reverse button and submit the reverse form with amount 1000
     Then the reverse form shows an InsufficientFunds error
+
+  Scenario: Two partial reversals are listed and Reverse hides once the transfer is fully reversed
+    Given a normal account exists for holder "rev-ui-fay-01"
+    And the normal account has balance 5000
+    And a "health" account exists for holder "rev-ui-fay-01" with origin IFSC "HDFC0046001" and account number "9046001001"
+    When I navigate to the transfer form for the normal account
+    And I select the PB account as destination and submit a transfer of 3000 paisa
+    Then I land on the transfer detail page
+    When I click the Reverse button and submit the reverse form with amount 1000
+    Then the transfer detail page lists 1 reversal
+    And the page shows ₹20.00 left to reverse
+    And the Reverse button is visible on the transfer detail page
+    When I open the reverse form for that transfer
+    Then the page shows ₹20.00 left to reverse
+    When I click the Reverse button and submit the reverse form with amount 2000
+    Then the transfer detail page lists 2 reversals
+    And the page shows ₹0.00 left to reverse
+    And the Reverse button is not visible on the transfer detail page
+
+  Scenario: A pending partial reversal is listed on the transfer and can be posted from there
+    Given a normal account exists for holder "rev-ui-gus-01"
+    And the normal account has balance 5000
+    And a "health" account exists for holder "rev-ui-gus-01" with origin IFSC "HDFC0046002" and account number "9046002001"
+    When I navigate to the transfer form for the normal account
+    And I select the PB account as destination and submit a transfer of 3000 paisa
+    Then I land on the transfer detail page
+    When I open the reverse form for that transfer
+    And I select "Hold as pending" mode
+    And I enter 1000 as the refund amount paisa
+    And I submit the reverse form
+    Then the transfer detail page shows status "pending"
+    When I post the pending reversal listed on the original transfer
+    Then the transfer detail page shows status "posted"
