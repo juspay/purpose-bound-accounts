@@ -37,6 +37,19 @@ pub fn de_post_pb_account_refund_http_error(_response_status: u16, _response_hea
             ;
             tmp
         }),
+        "AccountNotActiveError" => crate::operation::post_pb_account_refund::PostPBAccountRefundError::AccountNotActiveError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::AccountNotActiveErrorBuilder::default();
+                    output = crate::protocol_serde::shape_account_not_active_error::de_account_not_active_error_json_err(_response_body, output).map_err(crate::operation::post_pb_account_refund::PostPBAccountRefundError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::account_not_active_error_correct_errors(output).build().map_err(crate::operation::post_pb_account_refund::PostPBAccountRefundError::unhandled)?
+                }
+            ;
+            tmp
+        }),
         "TransactionNotFoundError" => crate::operation::post_pb_account_refund::PostPBAccountRefundError::TransactionNotFoundError({
             #[allow(unused_mut)]
             let mut tmp =

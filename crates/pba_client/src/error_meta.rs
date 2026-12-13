@@ -638,6 +638,7 @@ impl From<crate::operation::post_deposit::PostDepositError> for Error {
             crate::operation::post_deposit::PostDepositError::DepositNotPendingError(inner) => Error::DepositNotPendingError(inner),
             crate::operation::post_deposit::PostDepositError::UnauthorizedError(inner) => Error::UnauthorizedError(inner),
             crate::operation::post_deposit::PostDepositError::AccountNotFoundError(inner) => Error::AccountNotFoundError(inner),
+            crate::operation::post_deposit::PostDepositError::AccountNotActiveError(inner) => Error::AccountNotActiveError(inner),
             crate::operation::post_deposit::PostDepositError::TransactionNotFoundError(inner) => Error::TransactionNotFoundError(inner),
             crate::operation::post_deposit::PostDepositError::TransactionNotPendingError(inner) => Error::TransactionNotPendingError(inner),
             crate::operation::post_deposit::PostDepositError::InternalServerError(inner) => Error::InternalServerError(inner),
@@ -665,6 +666,7 @@ impl From<crate::operation::post_normal_account_deposit::PostNormalAccountDeposi
             crate::operation::post_normal_account_deposit::PostNormalAccountDepositError::DepositNotPendingError(inner) => Error::DepositNotPendingError(inner),
             crate::operation::post_normal_account_deposit::PostNormalAccountDepositError::UnauthorizedError(inner) => Error::UnauthorizedError(inner),
             crate::operation::post_normal_account_deposit::PostNormalAccountDepositError::AccountNotFoundError(inner) => Error::AccountNotFoundError(inner),
+            crate::operation::post_normal_account_deposit::PostNormalAccountDepositError::AccountNotActiveError(inner) => Error::AccountNotActiveError(inner),
             crate::operation::post_normal_account_deposit::PostNormalAccountDepositError::TransactionNotFoundError(inner) => Error::TransactionNotFoundError(inner),
             crate::operation::post_normal_account_deposit::PostNormalAccountDepositError::TransactionNotPendingError(inner) => Error::TransactionNotPendingError(inner),
             crate::operation::post_normal_account_deposit::PostNormalAccountDepositError::InternalServerError(inner) => Error::InternalServerError(inner),
@@ -690,6 +692,7 @@ impl From<crate::operation::post_normal_account_transfer::PostNormalAccountTrans
         match err {
             crate::operation::post_normal_account_transfer::PostNormalAccountTransferError::UnauthorizedError(inner) => Error::UnauthorizedError(inner),
             crate::operation::post_normal_account_transfer::PostNormalAccountTransferError::AccountNotFoundError(inner) => Error::AccountNotFoundError(inner),
+            crate::operation::post_normal_account_transfer::PostNormalAccountTransferError::AccountNotActiveError(inner) => Error::AccountNotActiveError(inner),
             crate::operation::post_normal_account_transfer::PostNormalAccountTransferError::TransactionNotFoundError(inner) => Error::TransactionNotFoundError(inner),
             crate::operation::post_normal_account_transfer::PostNormalAccountTransferError::TransactionNotPendingError(inner) => Error::TransactionNotPendingError(inner),
             crate::operation::post_normal_account_transfer::PostNormalAccountTransferError::InternalServerError(inner) => Error::InternalServerError(inner),
@@ -717,6 +720,7 @@ impl From<crate::operation::post_pb_account_deposit::PostPBAccountDepositError> 
             crate::operation::post_pb_account_deposit::PostPBAccountDepositError::DepositNotPendingError(inner) => Error::DepositNotPendingError(inner),
             crate::operation::post_pb_account_deposit::PostPBAccountDepositError::UnauthorizedError(inner) => Error::UnauthorizedError(inner),
             crate::operation::post_pb_account_deposit::PostPBAccountDepositError::AccountNotFoundError(inner) => Error::AccountNotFoundError(inner),
+            crate::operation::post_pb_account_deposit::PostPBAccountDepositError::AccountNotActiveError(inner) => Error::AccountNotActiveError(inner),
             crate::operation::post_pb_account_deposit::PostPBAccountDepositError::TransactionNotFoundError(inner) => Error::TransactionNotFoundError(inner),
             crate::operation::post_pb_account_deposit::PostPBAccountDepositError::TransactionNotPendingError(inner) => Error::TransactionNotPendingError(inner),
             crate::operation::post_pb_account_deposit::PostPBAccountDepositError::InternalServerError(inner) => Error::InternalServerError(inner),
@@ -742,6 +746,7 @@ impl From<crate::operation::post_pb_account_refund::PostPBAccountRefundError> fo
         match err {
             crate::operation::post_pb_account_refund::PostPBAccountRefundError::UnauthorizedError(inner) => Error::UnauthorizedError(inner),
             crate::operation::post_pb_account_refund::PostPBAccountRefundError::AccountNotFoundError(inner) => Error::AccountNotFoundError(inner),
+            crate::operation::post_pb_account_refund::PostPBAccountRefundError::AccountNotActiveError(inner) => Error::AccountNotActiveError(inner),
             crate::operation::post_pb_account_refund::PostPBAccountRefundError::TransactionNotFoundError(inner) => Error::TransactionNotFoundError(inner),
             crate::operation::post_pb_account_refund::PostPBAccountRefundError::TransactionNotPendingError(inner) => Error::TransactionNotPendingError(inner),
             crate::operation::post_pb_account_refund::PostPBAccountRefundError::InternalServerError(inner) => Error::InternalServerError(inner),
@@ -854,6 +859,7 @@ impl From<crate::operation::update_account_status::UpdateAccountStatusError> for
         match err {
             crate::operation::update_account_status::UpdateAccountStatusError::UnauthorizedError(inner) => Error::UnauthorizedError(inner),
             crate::operation::update_account_status::UpdateAccountStatusError::AccountNotFoundError(inner) => Error::AccountNotFoundError(inner),
+            crate::operation::update_account_status::UpdateAccountStatusError::ValidationError(inner) => Error::ValidationError(inner),
             crate::operation::update_account_status::UpdateAccountStatusError::InternalServerError(inner) => Error::InternalServerError(inner),
             crate::operation::update_account_status::UpdateAccountStatusError::Unhandled(inner) => Error::Unhandled(inner),
         }
@@ -901,6 +907,7 @@ impl From<crate::operation::update_pb_account_status::UpdatePBAccountStatusError
         match err {
             crate::operation::update_pb_account_status::UpdatePBAccountStatusError::UnauthorizedError(inner) => Error::UnauthorizedError(inner),
             crate::operation::update_pb_account_status::UpdatePBAccountStatusError::AccountNotFoundError(inner) => Error::AccountNotFoundError(inner),
+            crate::operation::update_pb_account_status::UpdatePBAccountStatusError::ValidationError(inner) => Error::ValidationError(inner),
             crate::operation::update_pb_account_status::UpdatePBAccountStatusError::InternalServerError(inner) => Error::InternalServerError(inner),
             crate::operation::update_pb_account_status::UpdatePBAccountStatusError::Unhandled(inner) => Error::Unhandled(inner),
         }
@@ -926,6 +933,7 @@ impl From<crate::operation::void_deposit::VoidDepositError> for Error {
             crate::operation::void_deposit::VoidDepositError::DepositNotPendingError(inner) => Error::DepositNotPendingError(inner),
             crate::operation::void_deposit::VoidDepositError::UnauthorizedError(inner) => Error::UnauthorizedError(inner),
             crate::operation::void_deposit::VoidDepositError::AccountNotFoundError(inner) => Error::AccountNotFoundError(inner),
+            crate::operation::void_deposit::VoidDepositError::AccountNotActiveError(inner) => Error::AccountNotActiveError(inner),
             crate::operation::void_deposit::VoidDepositError::TransactionNotFoundError(inner) => Error::TransactionNotFoundError(inner),
             crate::operation::void_deposit::VoidDepositError::TransactionNotPendingError(inner) => Error::TransactionNotPendingError(inner),
             crate::operation::void_deposit::VoidDepositError::InternalServerError(inner) => Error::InternalServerError(inner),
@@ -953,6 +961,7 @@ impl From<crate::operation::void_normal_account_deposit::VoidNormalAccountDeposi
             crate::operation::void_normal_account_deposit::VoidNormalAccountDepositError::DepositNotPendingError(inner) => Error::DepositNotPendingError(inner),
             crate::operation::void_normal_account_deposit::VoidNormalAccountDepositError::UnauthorizedError(inner) => Error::UnauthorizedError(inner),
             crate::operation::void_normal_account_deposit::VoidNormalAccountDepositError::AccountNotFoundError(inner) => Error::AccountNotFoundError(inner),
+            crate::operation::void_normal_account_deposit::VoidNormalAccountDepositError::AccountNotActiveError(inner) => Error::AccountNotActiveError(inner),
             crate::operation::void_normal_account_deposit::VoidNormalAccountDepositError::TransactionNotFoundError(inner) => Error::TransactionNotFoundError(inner),
             crate::operation::void_normal_account_deposit::VoidNormalAccountDepositError::TransactionNotPendingError(inner) => Error::TransactionNotPendingError(inner),
             crate::operation::void_normal_account_deposit::VoidNormalAccountDepositError::InternalServerError(inner) => Error::InternalServerError(inner),
@@ -978,6 +987,7 @@ impl From<crate::operation::void_normal_account_transfer::VoidNormalAccountTrans
         match err {
             crate::operation::void_normal_account_transfer::VoidNormalAccountTransferError::UnauthorizedError(inner) => Error::UnauthorizedError(inner),
             crate::operation::void_normal_account_transfer::VoidNormalAccountTransferError::AccountNotFoundError(inner) => Error::AccountNotFoundError(inner),
+            crate::operation::void_normal_account_transfer::VoidNormalAccountTransferError::AccountNotActiveError(inner) => Error::AccountNotActiveError(inner),
             crate::operation::void_normal_account_transfer::VoidNormalAccountTransferError::TransactionNotFoundError(inner) => Error::TransactionNotFoundError(inner),
             crate::operation::void_normal_account_transfer::VoidNormalAccountTransferError::TransactionNotPendingError(inner) => Error::TransactionNotPendingError(inner),
             crate::operation::void_normal_account_transfer::VoidNormalAccountTransferError::InternalServerError(inner) => Error::InternalServerError(inner),
@@ -1005,6 +1015,7 @@ impl From<crate::operation::void_pb_account_deposit::VoidPBAccountDepositError> 
             crate::operation::void_pb_account_deposit::VoidPBAccountDepositError::DepositNotPendingError(inner) => Error::DepositNotPendingError(inner),
             crate::operation::void_pb_account_deposit::VoidPBAccountDepositError::UnauthorizedError(inner) => Error::UnauthorizedError(inner),
             crate::operation::void_pb_account_deposit::VoidPBAccountDepositError::AccountNotFoundError(inner) => Error::AccountNotFoundError(inner),
+            crate::operation::void_pb_account_deposit::VoidPBAccountDepositError::AccountNotActiveError(inner) => Error::AccountNotActiveError(inner),
             crate::operation::void_pb_account_deposit::VoidPBAccountDepositError::TransactionNotFoundError(inner) => Error::TransactionNotFoundError(inner),
             crate::operation::void_pb_account_deposit::VoidPBAccountDepositError::TransactionNotPendingError(inner) => Error::TransactionNotPendingError(inner),
             crate::operation::void_pb_account_deposit::VoidPBAccountDepositError::InternalServerError(inner) => Error::InternalServerError(inner),
@@ -1030,6 +1041,7 @@ impl From<crate::operation::void_pb_account_refund::VoidPBAccountRefundError> fo
         match err {
             crate::operation::void_pb_account_refund::VoidPBAccountRefundError::UnauthorizedError(inner) => Error::UnauthorizedError(inner),
             crate::operation::void_pb_account_refund::VoidPBAccountRefundError::AccountNotFoundError(inner) => Error::AccountNotFoundError(inner),
+            crate::operation::void_pb_account_refund::VoidPBAccountRefundError::AccountNotActiveError(inner) => Error::AccountNotActiveError(inner),
             crate::operation::void_pb_account_refund::VoidPBAccountRefundError::TransactionNotFoundError(inner) => Error::TransactionNotFoundError(inner),
             crate::operation::void_pb_account_refund::VoidPBAccountRefundError::TransactionNotPendingError(inner) => Error::TransactionNotPendingError(inner),
             crate::operation::void_pb_account_refund::VoidPBAccountRefundError::InternalServerError(inner) => Error::InternalServerError(inner),

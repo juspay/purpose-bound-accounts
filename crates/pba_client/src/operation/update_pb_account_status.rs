@@ -241,6 +241,8 @@ pub enum UpdatePBAccountStatusError {
     UnauthorizedError(crate::types::error::UnauthorizedError),
     #[allow(missing_docs)] // documentation missing in model
     AccountNotFoundError(crate::types::error::AccountNotFoundError),
+    /// The request is malformed or a field is out of range.
+    ValidationError(crate::types::error::ValidationError),
     /// An unexpected failure in the service, its database or its ledger. Retry with the same idempotency key where the operation takes one.
     InternalServerError(crate::types::error::InternalServerError),
     /// An unexpected error occurred (e.g., invalid JSON returned by the service or an unknown error code).
@@ -270,6 +272,7 @@ impl UpdatePBAccountStatusError {
         match self {
             Self::UnauthorizedError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::AccountNotFoundError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
+            Self::ValidationError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::InternalServerError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::Unhandled(e) => &e.meta,
         }
@@ -281,6 +284,10 @@ impl UpdatePBAccountStatusError {
     /// Returns `true` if the error kind is `UpdatePBAccountStatusError::AccountNotFoundError`.
     pub fn is_account_not_found_error(&self) -> bool {
         matches!(self, Self::AccountNotFoundError(_))
+    }
+    /// Returns `true` if the error kind is `UpdatePBAccountStatusError::ValidationError`.
+    pub fn is_validation_error(&self) -> bool {
+        matches!(self, Self::ValidationError(_))
     }
     /// Returns `true` if the error kind is `UpdatePBAccountStatusError::InternalServerError`.
     pub fn is_internal_server_error(&self) -> bool {
@@ -294,6 +301,9 @@ impl ::std::error::Error for UpdatePBAccountStatusError {
             ::std::option::Option::Some(_inner)
             ,
             Self::AccountNotFoundError(_inner) =>
+            ::std::option::Option::Some(_inner)
+            ,
+            Self::ValidationError(_inner) =>
             ::std::option::Option::Some(_inner)
             ,
             Self::InternalServerError(_inner) =>
@@ -312,6 +322,9 @@ impl ::std::fmt::Display for UpdatePBAccountStatusError {
             _inner.fmt(f)
             ,
             Self::AccountNotFoundError(_inner) =>
+            _inner.fmt(f)
+            ,
+            Self::ValidationError(_inner) =>
             _inner.fmt(f)
             ,
             Self::InternalServerError(_inner) =>
@@ -342,6 +355,9 @@ impl ::aws_smithy_types::error::metadata::ProvideErrorMetadata for UpdatePBAccou
             ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
             ,
             Self::AccountNotFoundError(_inner) =>
+            ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
+            ,
+            Self::ValidationError(_inner) =>
             ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
             ,
             Self::InternalServerError(_inner) =>
