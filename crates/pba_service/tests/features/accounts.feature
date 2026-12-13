@@ -60,3 +60,16 @@ Feature: Account Management
     And I attempt to reverse 2000 paisa from the transfer
     Then the reversal fails with "InsufficientFunds"
     And the reversal available balance is 500
+
+  @api
+  Scenario: A pending reversal shows as a pending debit and lowers what is available
+    Given a normal account exists for holder "av-ann-01"
+    And the normal account has balance 5000
+    And a "health" account exists for holder "av-ann-01" with origin IFSC "HDFC0095001" and account number "9095001001"
+    When I transfer 3000 paisa from the normal account to the PB account
+    And I initiate a pending reversal of 1000 paisa on the last transfer
+    Then the others contribution should be 3000
+    And the pending debits from others should be 1000
+    And the pending debits from self should be 0
+    And the available others should be 2000
+    And the available total should be 2000

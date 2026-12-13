@@ -75,3 +75,13 @@ Feature: Normal account lifecycle
     Then the withdrawal fails with "InsufficientFunds"
     And the error message contains "available 1000"
     And the normal account balance is 5000
+
+  @api
+  Scenario: A pending transfer out lowers the normal account's available balance
+    Given a normal account exists for holder "av-cat-01"
+    And the normal account has balance 5000
+    And a "health" account exists for holder "av-cat-01" with origin IFSC "HDFC0095003" and account number "9095003001"
+    When I initiate a pending transfer of 2000 paisa from the normal account to the PB account
+    Then the normal account balance is 5000
+    And the normal account pending debits are 2000
+    And the normal account available balance is 3000
