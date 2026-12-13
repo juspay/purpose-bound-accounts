@@ -31,7 +31,6 @@ Feature: Withdrawals
 
   Scenario: Withdrawal on a closed account is rejected
     Given a "health" account exists for holder "79797979-7979-7979-7979-797979797979" with origin IFSC "HDFC0079797" and account number "7979797979"
-    And the account has 5000 in self-pool and 0 in others-pool
     And the account is closed
     When I attempt to withdraw 1000
     Then the withdrawal should be rejected as account not active

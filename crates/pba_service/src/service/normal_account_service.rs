@@ -7,6 +7,9 @@ use crate::domain::normal_account::{tb_normal_id, NormalAccount};
 use crate::error::AppError;
 use crate::repository::ledger_repo::LedgerRepo;
 use crate::repository::normal_account_repo::NormalAccountRepo;
+use crate::service::account_close::{
+    close_in_ledger, reopen_or_log, run_to_completion, LedgerClose,
+};
 
 pub struct NormalAccountService {
     pub normal_account_repo: Arc<NormalAccountRepo>,
@@ -52,31 +55,64 @@ impl NormalAccountService {
 
     /// Changes the account's status under a row lock, so concurrent changes
     /// run one at a time. Setting the current status again returns the
-    /// account unchanged; a move the transition table forbids is refused.
+    /// account unchanged; a move the transition table forbids is refused. A
+    /// close first closes the account in TigerBeetle (`close_in_ledger`), and
+    /// reopens it if the PG write then fails. The change runs to completion
+    /// even if the caller stops waiting.
     pub async fn update_status(
         &self,
         id: Uuid,
         to: AccountStatus,
     ) -> Result<NormalAccount, AppError> {
-        let mut tx = self.normal_account_repo.pool().begin().await?;
-        let account = self
-            .normal_account_repo
-            .get_account_for_update_in_tx(&mut tx, id)
-            .await?;
-        if account.status == to {
-            return Ok(account);
-        }
-        if !account.status.can_transition_to(to) {
-            return Err(AppError::InvalidStatusTransition {
-                from: account.status,
-                to,
-            });
-        }
-        let updated = self
-            .normal_account_repo
-            .update_status_in_tx(&mut tx, id, to)
-            .await?;
-        tx.commit().await?;
-        Ok(updated)
+        let accounts = Arc::clone(&self.normal_account_repo);
+        let ledger = Arc::clone(&self.ledger_repo);
+        run_to_completion(async move { change_status(&accounts, &ledger, id, to).await }).await
     }
+}
+
+async fn change_status(
+    accounts: &NormalAccountRepo,
+    ledger: &LedgerRepo,
+    id: Uuid,
+    to: AccountStatus,
+) -> Result<NormalAccount, AppError> {
+    let mut tx = accounts.pool().begin().await?;
+    let account = accounts.get_account_for_update_in_tx(&mut tx, id).await?;
+    if account.status == to {
+        return Ok(account);
+    }
+    if !account.status.can_transition_to(to) {
+        return Err(AppError::InvalidStatusTransition {
+            from: account.status,
+            to,
+        });
+    }
+    let close = if to == AccountStatus::Closed {
+        close_in_ledger(ledger, &[account.tb_account_id]).await?
+    } else {
+        LedgerClose::default()
+    };
+    match write_status(accounts, tx, id, to).await {
+        Ok(updated) => Ok(updated),
+        Err(e) => match accounts.get_account(id).await {
+            // The COMMIT landed and only its answer was lost: PG has the new
+            // status, and TigerBeetle stays closed with it.
+            Ok(account) if account.status == to => Ok(account),
+            _ => {
+                reopen_or_log(ledger, &close).await;
+                Err(e)
+            }
+        },
+    }
+}
+
+async fn write_status(
+    accounts: &NormalAccountRepo,
+    mut tx: sqlx::Transaction<'_, sqlx::Postgres>,
+    id: Uuid,
+    to: AccountStatus,
+) -> Result<NormalAccount, AppError> {
+    let updated = accounts.update_status_in_tx(&mut tx, id, to).await?;
+    tx.commit().await?;
+    Ok(updated)
 }

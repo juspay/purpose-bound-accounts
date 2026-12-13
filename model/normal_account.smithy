@@ -64,6 +64,8 @@ operation UpdateNormalAccountStatus with [AccountOperation] {
     errors: [
         ValidationError
         InvalidStatusTransitionError
+        AccountNotEmptyError
+        AccountHasPendingTransactionsError
     ]
 }
 

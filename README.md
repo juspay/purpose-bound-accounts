@@ -63,6 +63,8 @@ A refused operation returns `409 AccountNotActive`, and its message names the st
 
 Active, settling and frozen accounts move freely among those three statuses, and any of them can close. A closed account stays closed (`409 InvalidStatusTransition`). Setting the current status again returns the account unchanged.
 
+An account closes only when it holds no money and no open holds (`409 AccountNotEmpty`, `409 AccountHasPendingTransactions`). Its TigerBeetle accounts close with it, so a transfer that races the close is refused (`409 AccountNotActive`).
+
 The API is defined using [Smithy](https://smithy.io/) models under `model/`. A generated Rust client SDK lives at `crates/pba_client/`.
 
 ## Dev Setup

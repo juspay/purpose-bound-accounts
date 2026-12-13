@@ -59,6 +59,19 @@ pub enum AppError {
         from: AccountStatus,
         to: AccountStatus,
     },
+    /// Closing refused: the account still holds `posted` across its
+    /// TigerBeetle accounts.
+    AccountNotEmpty {
+        posted: u64,
+    },
+    /// Closing refused: `pending` is held in open holds (pending credits and
+    /// debits) on the account.
+    AccountHasPendingTransactions {
+        pending: u64,
+    },
+    /// TigerBeetle refused a transfer because an account in it is closed there:
+    /// the transfer raced the account's close.
+    AccountClosed,
     /// Transfer rejected by TigerBeetle because debit would exceed credits (overdraft).
     /// This is retryable with a fresh balance read.
     ExceedsBalance,
@@ -133,6 +146,14 @@ impl std::fmt::Display for AppError {
                 from.as_str(),
                 to.as_str()
             ),
+            Self::AccountNotEmpty { posted } => {
+                write!(f, "Account still holds {posted}; move it out before closing")
+            }
+            Self::AccountHasPendingTransactions { pending } => write!(
+                f,
+                "Account has {pending} in open holds; post or void them before closing"
+            ),
+            Self::AccountClosed => write!(f, "Account is closed in the ledger"),
             Self::ExceedsBalance => write!(f, "Transfer exceeds available balance"),
             Self::PendingAlreadyPosted => write!(f, "Pending transfer already posted"),
             Self::PendingAlreadyVoided => write!(f, "Pending transfer already voided"),
@@ -157,7 +178,7 @@ impl AppError {
             Self::PbAccountNotFound(_) | Self::NormalAccountNotFound(_) => {
                 (StatusCode::NOT_FOUND, "AccountNotFoundError")
             }
-            Self::PbAccountNotActive(_) | Self::NormalAccountNotActive(_) => {
+            Self::PbAccountNotActive(_) | Self::NormalAccountNotActive(_) | Self::AccountClosed => {
                 (StatusCode::CONFLICT, "AccountNotActiveError")
             }
             Self::PurposeTypeNotFound(_) => (StatusCode::NOT_FOUND, "PurposeTypeNotFoundError"),
@@ -194,6 +215,10 @@ impl AppError {
             ),
             Self::InvalidStatusTransition { .. } => {
                 (StatusCode::CONFLICT, "InvalidStatusTransitionError")
+            }
+            Self::AccountNotEmpty { .. } => (StatusCode::CONFLICT, "AccountNotEmptyError"),
+            Self::AccountHasPendingTransactions { .. } => {
+                (StatusCode::CONFLICT, "AccountHasPendingTransactionsError")
             }
             Self::TigerBeetleError(_) | Self::DatabaseError(_) => {
                 (StatusCode::INTERNAL_SERVER_ERROR, "InternalServerError")
@@ -451,6 +476,9 @@ mod response_parts_tests {
                 from: AccountStatus::Closed,
                 to: AccountStatus::Active,
             },
+            AppError::AccountNotEmpty { posted: 1 },
+            AppError::AccountHasPendingTransactions { pending: 1 },
+            AppError::AccountClosed,
             AppError::ExceedsBalance,
             AppError::PendingAlreadyPosted,
             AppError::PendingAlreadyVoided,
