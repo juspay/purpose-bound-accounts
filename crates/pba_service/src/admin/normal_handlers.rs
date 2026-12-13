@@ -68,13 +68,7 @@ async fn render_normal_accounts_list(
         .into_iter()
         .map(|a| {
             let status_str = a.status.as_str().to_string();
-            let status_class = match a.status.as_str() {
-                "active" => "status-active",
-                "frozen" => "status-frozen",
-                "closed" => "status-closed",
-                _ => "",
-            }
-            .to_string();
+            let status_class = a.status.css_class().to_string();
             NormalAccountRow {
                 id: a.id.to_string(),
                 holder_id: a.holder_id,
@@ -192,6 +186,9 @@ struct NormalAccountDetailTemplate {
     origin_account_number: Option<String>,
     balance: String,
     pending: String,
+    available: String,
+    /// Why the last status change was refused.
+    status_error: Option<String>,
     created_at: String,
     updated_at: String,
 }
@@ -199,6 +196,14 @@ struct NormalAccountDetailTemplate {
 pub async fn normal_account_detail(
     State(state): State<AppState>,
     Path(account_id): Path<Uuid>,
+) -> Response {
+    render_normal_account_detail(&state, account_id, None).await
+}
+
+async fn render_normal_account_detail(
+    state: &AppState,
+    account_id: Uuid,
+    status_error: Option<String>,
 ) -> Response {
     let account = match state.normal_account_repo.get_account(account_id).await {
         Ok(a) => a,
@@ -222,13 +227,7 @@ pub async fn normal_account_detail(
 
     let fmt = |amt: u64| format!("{}.{:02}", amt / 100, amt % 100);
     let status_str = account.status.as_str().to_string();
-    let status_class = match account.status.as_str() {
-        "active" => "status-active",
-        "frozen" => "status-frozen",
-        "closed" => "status-closed",
-        _ => "",
-    }
-    .to_string();
+    let status_class = account.status.css_class().to_string();
 
     render(NormalAccountDetailTemplate {
         prefix: state.path_prefix.clone(),
@@ -241,47 +240,33 @@ pub async fn normal_account_detail(
         origin_account_number: account.origin_account_number.map(|v| v.to_string()),
         balance: fmt(balance.posted),
         pending: fmt(balance.pending),
+        available: fmt(balance.available()),
+        status_error,
         created_at: account.created_at.format("%Y-%m-%d %H:%M:%S").to_string(),
         updated_at: account.updated_at.format("%Y-%m-%d %H:%M:%S").to_string(),
     })
 }
 
 // ---------------------------------------------------------------------------
-// Freeze / reactivate
+// Status
 // ---------------------------------------------------------------------------
 
-pub async fn freeze_normal_account(
-    State(state): State<AppState>,
-    Path(account_id): Path<Uuid>,
-) -> Response {
-    match state
-        .normal_account_service
-        .update_status(account_id, AccountStatus::Frozen)
-        .await
-    {
-        Ok(_) => Redirect::to(&prefixed(
-            &state,
-            &format!("/admin/normal-accounts/{account_id}"),
-        ))
-        .into_response(),
-        Err(e) => {
-            tracing::error!("Failed to freeze normal account: {e}");
-            Redirect::to(&prefixed(
-                &state,
-                &format!("/admin/normal-accounts/{account_id}"),
-            ))
-            .into_response()
-        }
-    }
+#[derive(Deserialize)]
+pub struct UpdateNormalStatusForm {
+    status: String,
 }
 
-pub async fn reactivate_normal_account(
+pub async fn update_normal_account_status(
     State(state): State<AppState>,
     Path(account_id): Path<Uuid>,
+    axum::extract::Form(form): axum::extract::Form<UpdateNormalStatusForm>,
 ) -> Response {
+    let Some(status) = AccountStatus::from_str(&form.status) else {
+        return (StatusCode::BAD_REQUEST, "Invalid status").into_response();
+    };
     match state
         .normal_account_service
-        .update_status(account_id, AccountStatus::Active)
+        .update_status(account_id, status)
         .await
     {
         Ok(_) => Redirect::to(&prefixed(
@@ -290,12 +275,8 @@ pub async fn reactivate_normal_account(
         ))
         .into_response(),
         Err(e) => {
-            tracing::error!("Failed to reactivate normal account: {e}");
-            Redirect::to(&prefixed(
-                &state,
-                &format!("/admin/normal-accounts/{account_id}"),
-            ))
-            .into_response()
+            tracing::warn!(account_id = %account_id, error = %e, "Normal account status change refused");
+            render_normal_account_detail(&state, account_id, Some(e.to_string())).await
         }
     }
 }

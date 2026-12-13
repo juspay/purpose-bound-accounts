@@ -125,6 +125,16 @@ impl AccountStatus {
     pub fn can_transition_to(self, to: AccountStatus) -> bool {
         self == to || self != Self::Closed
     }
+
+    /// The admin pages' CSS class for this status.
+    pub fn css_class(&self) -> &'static str {
+        match self {
+            Self::Active => "status-active",
+            Self::Settling => "status-settling",
+            Self::Frozen => "status-frozen",
+            Self::Closed => "status-closed",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -298,5 +308,13 @@ mod tests {
         assert!(Settling.can_transition_to(Frozen) && Frozen.can_transition_to(Settling));
         assert!(Active.can_transition_to(Frozen) && Frozen.can_transition_to(Active));
         assert!(!Closed.can_transition_to(Active));
+    }
+
+    #[test]
+    fn each_status_has_its_css_class() {
+        assert_eq!(Active.css_class(), "status-active");
+        assert_eq!(Settling.css_class(), "status-settling");
+        assert_eq!(Frozen.css_class(), "status-frozen");
+        assert_eq!(Closed.css_class(), "status-closed");
     }
 }

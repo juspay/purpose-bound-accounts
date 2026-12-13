@@ -99,8 +99,9 @@ pub async fn dashboard(State(state): State<AppState>) -> Response {
         }
     }
 
-    let total_pb = pb_active + pb_frozen + pb_closed;
-    let total_normal = normal_active + normal_frozen;
+    // Totals count every status, settling and closed included.
+    let total_pb: i64 = pb_status_counts.iter().map(|(_, count)| count).sum();
+    let total_normal: i64 = normal_status_counts.iter().map(|(_, count)| count).sum();
     render(DashboardTemplate {
         prefix: state.path_prefix.clone(),
         total_accounts: total_pb + total_normal,
@@ -161,13 +162,7 @@ async fn render_accounts_list(
         .into_iter()
         .map(|a| {
             let status_str = a.status.as_str().to_string();
-            let status_class = match a.status.as_str() {
-                "active" => "status-active",
-                "frozen" => "status-frozen",
-                "closed" => "status-closed",
-                _ => "",
-            }
-            .to_string();
+            let status_class = a.status.css_class().to_string();
             AccountRow {
                 id: a.id.to_string(),
                 holder_id: a.holder_id,
@@ -291,9 +286,8 @@ pub async fn update_account_status(
         Ok(_) => Redirect::to(&prefixed(&state, &format!("/admin/accounts/{account_id}")))
             .into_response(),
         Err(e) => {
-            tracing::error!("Failed to update status: {e}");
-            Redirect::to(&prefixed(&state, &format!("/admin/accounts/{account_id}")))
-                .into_response()
+            tracing::warn!(account_id = %account_id, error = %e, "Status change refused");
+            render_account_detail(&state, account_id, Some(e.to_string())).await
         }
     }
 }
@@ -324,6 +318,11 @@ struct AccountDetailTemplate {
     total_balance: String,
     pending_self: String,
     pending_others: String,
+    available_self: String,
+    available_others: String,
+    available_total: String,
+    /// Why the last status change was refused, shown above the cards.
+    status_error: Option<String>,
     created_at: String,
     updated_at: String,
     pending_deposits: Vec<PendingDepositRow>,
@@ -332,6 +331,14 @@ struct AccountDetailTemplate {
 pub async fn account_detail(
     State(state): State<AppState>,
     Path(account_id): Path<Uuid>,
+) -> Response {
+    render_account_detail(&state, account_id, None).await
+}
+
+async fn render_account_detail(
+    state: &AppState,
+    account_id: Uuid,
+    status_error: Option<String>,
 ) -> Response {
     let account = match state.pb_account_repo.get_account(account_id).await {
         Ok(a) => a,
@@ -355,13 +362,7 @@ pub async fn account_detail(
 
     let fmt = |amt: u64| format!("{}.{:02}", amt / 100, amt % 100);
     let status_str = account.status.as_str().to_string();
-    let status_class = match account.status.as_str() {
-        "active" => "status-active",
-        "frozen" => "status-frozen",
-        "closed" => "status-closed",
-        _ => "",
-    }
-    .to_string();
+    let status_class = account.status.css_class().to_string();
 
     let pending_deposits = match state
         .transaction_repo
@@ -417,6 +418,10 @@ pub async fn account_detail(
         total_balance: fmt(balance.self_contribution + balance.others_contribution),
         pending_self: fmt(balance.pending_self),
         pending_others: fmt(balance.pending_others),
+        available_self: fmt(balance.available_self()),
+        available_others: fmt(balance.available_others()),
+        available_total: fmt(balance.available_total()),
+        status_error,
         created_at: account.created_at.format("%Y-%m-%d %H:%M:%S").to_string(),
         updated_at: account.updated_at.format("%Y-%m-%d %H:%M:%S").to_string(),
         pending_deposits,
