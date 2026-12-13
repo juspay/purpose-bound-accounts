@@ -87,10 +87,10 @@ impl PbWithdrawalService {
             .get_balance(account.tb_self_account_id, account.tb_others_account_id)
             .await?;
 
-        if balance.self_contribution < amount {
+        if balance.available_self() < amount {
             return Err(AppError::InsufficientFunds {
                 requested: amount,
-                available: balance.self_contribution,
+                available: balance.available_self(),
             });
         }
 

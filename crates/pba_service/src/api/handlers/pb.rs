@@ -101,6 +101,11 @@ pub async fn get_balance(
         total: balance.total(),
         pending_self: balance.pending_self,
         pending_others: balance.pending_others,
+        pending_debits_self: balance.pending_debits_self,
+        pending_debits_others: balance.pending_debits_others,
+        available_self: balance.available_self(),
+        available_others: balance.available_others(),
+        available_total: balance.available_total(),
     }))
 }
 

@@ -8,18 +8,39 @@ pub enum PoolType {
     OthersContribution,
 }
 
-/// Represents the balance of both pools in an account.
-#[derive(Debug, Clone, Serialize)]
+/// The balances of both pools of an account, from TigerBeetle.
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct PoolBalance {
+    /// Posted credits minus posted debits.
     pub self_contribution: u64,
     pub others_contribution: u64,
+    /// Pending credits: holds that will bring money in.
     pub pending_self: u64,
     pub pending_others: u64,
+    /// Pending debits: holds that will take money out.
+    pub pending_debits_self: u64,
+    pub pending_debits_others: u64,
 }
 
 impl PoolBalance {
     pub fn total(&self) -> u64 {
         self.self_contribution + self.others_contribution
+    }
+
+    /// Self-pool money that can be spent now: posted minus pending debits.
+    pub fn available_self(&self) -> u64 {
+        self.self_contribution
+            .saturating_sub(self.pending_debits_self)
+    }
+
+    /// Others-pool money that can be spent now: posted minus pending debits.
+    pub fn available_others(&self) -> u64 {
+        self.others_contribution
+            .saturating_sub(self.pending_debits_others)
+    }
+
+    pub fn available_total(&self) -> u64 {
+        self.available_self() + self.available_others()
     }
 }
 
@@ -32,22 +53,23 @@ pub struct PaymentSplit {
 }
 
 impl PaymentSplit {
-    /// Calculate the payment split given pool balances and the requested amount.
-    /// Returns `None` if total balance is insufficient.
+    /// Splits a payment across the pools by what each can spend now: the
+    /// others pool first, the rest from self. `None` if the available total
+    /// is short.
     pub fn calculate(balance: &PoolBalance, amount: u64) -> Option<Self> {
-        if balance.total() < amount {
+        if balance.available_total() < amount {
             return None;
         }
-
-        if balance.others_contribution >= amount {
+        let others = balance.available_others();
+        if others >= amount {
             Some(Self {
                 from_others: amount,
                 from_self: 0,
             })
         } else {
             Some(Self {
-                from_others: balance.others_contribution,
-                from_self: amount - balance.others_contribution,
+                from_others: others,
+                from_self: amount - others,
             })
         }
     }
@@ -57,53 +79,78 @@ impl PaymentSplit {
 mod tests {
     use super::*;
 
+    fn posted(self_contribution: u64, others_contribution: u64) -> PoolBalance {
+        PoolBalance {
+            self_contribution,
+            others_contribution,
+            ..Default::default()
+        }
+    }
+
     #[test]
     fn payment_split_others_sufficient() {
-        let balance = PoolBalance {
-            self_contribution: 1000,
-            others_contribution: 5000,
-            pending_self: 0,
-            pending_others: 0,
-        };
-        let split = PaymentSplit::calculate(&balance, 3000).unwrap();
+        let split = PaymentSplit::calculate(&posted(1000, 5000), 3000).unwrap();
         assert_eq!(split.from_others, 3000);
         assert_eq!(split.from_self, 0);
     }
 
     #[test]
     fn payment_split_mixed() {
-        let balance = PoolBalance {
-            self_contribution: 3000,
-            others_contribution: 2000,
-            pending_self: 0,
-            pending_others: 0,
-        };
-        let split = PaymentSplit::calculate(&balance, 4000).unwrap();
+        let split = PaymentSplit::calculate(&posted(3000, 2000), 4000).unwrap();
         assert_eq!(split.from_others, 2000);
         assert_eq!(split.from_self, 2000);
     }
 
     #[test]
     fn payment_split_self_only() {
-        let balance = PoolBalance {
-            self_contribution: 5000,
-            others_contribution: 0,
-            pending_self: 0,
-            pending_others: 0,
-        };
-        let split = PaymentSplit::calculate(&balance, 3000).unwrap();
+        let split = PaymentSplit::calculate(&posted(5000, 0), 3000).unwrap();
         assert_eq!(split.from_others, 0);
         assert_eq!(split.from_self, 3000);
     }
 
     #[test]
     fn payment_split_insufficient() {
+        assert!(PaymentSplit::calculate(&posted(1000, 1000), 3000).is_none());
+    }
+
+    #[test]
+    fn available_is_posted_minus_pending_debits() {
         let balance = PoolBalance {
-            self_contribution: 1000,
-            others_contribution: 1000,
-            pending_self: 0,
-            pending_others: 0,
+            pending_debits_self: 500,
+            pending_debits_others: 1500,
+            ..posted(3000, 2000)
         };
-        assert!(PaymentSplit::calculate(&balance, 3000).is_none());
+        assert_eq!(balance.available_self(), 2500);
+        assert_eq!(balance.available_others(), 500);
+        assert_eq!(balance.available_total(), 3000);
+    }
+
+    #[test]
+    fn available_is_never_negative() {
+        let balance = PoolBalance {
+            pending_debits_others: 1500,
+            ..posted(0, 1000)
+        };
+        assert_eq!(balance.available_others(), 0);
+    }
+
+    #[test]
+    fn payment_split_takes_from_self_what_a_hold_reserves_on_others() {
+        let balance = PoolBalance {
+            pending_debits_others: 2000,
+            ..posted(4000, 3000)
+        };
+        let split = PaymentSplit::calculate(&balance, 2000).unwrap();
+        assert_eq!(split.from_others, 1000);
+        assert_eq!(split.from_self, 1000);
+    }
+
+    #[test]
+    fn payment_split_counts_holds_when_checking_the_total() {
+        let balance = PoolBalance {
+            pending_debits_self: 500,
+            ..posted(1000, 1000)
+        };
+        assert!(PaymentSplit::calculate(&balance, 2000).is_none());
     }
 }
