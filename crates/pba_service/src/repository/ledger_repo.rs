@@ -39,6 +39,9 @@ const INTERNAL_TRANSFER_CODE: u16 = 400;
 const PENDING_INTERNAL_TRANSFER_CODE: u16 = 401;
 pub const INTERNAL_TRANSFER_REVERSAL_CODE: u16 = 410;
 pub const PAYMENT_REFUND_CODE: u16 = 210;
+/// Transfer code of deposit refunds, pending and posted: from a deposit's pool
+/// back to its funding source.
+pub const DEPOSIT_REFUND_CODE: u16 = 150;
 /// Counterparty of the zero-amount pending transfers that close accounts.
 pub const ACCOUNT_CLOSING_TB_ID: u128 = u128::MAX - 15;
 /// Transfer code of those closing transfers.

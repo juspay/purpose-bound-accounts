@@ -50,6 +50,12 @@ pub enum AppError {
     },
     /// Payment has already been fully refunded (sum of refunds == original).
     PaymentFullyRefunded(String),
+    /// A deposit can't be refunded. `reason` is one of: not_posted,
+    /// is_itself_a_refund, wrong_type, use_transfer_reversal,
+    /// unknown_funding_type.
+    DepositNotRefundable(String, String),
+    /// The deposit's pending and posted refunds add up to its whole amount.
+    DepositFullyRefunded(String),
     /// An idempotency key was reused for a different request. The message
     /// names the key and what differs.
     IdempotencyKeyConflict(String),
@@ -144,6 +150,12 @@ impl std::fmt::Display for AppError {
             Self::PaymentFullyRefunded(id) => {
                 write!(f, "Payment {id} has already been fully refunded")
             }
+            Self::DepositNotRefundable(id, reason) => {
+                write!(f, "Deposit {id} cannot be refunded: {reason}")
+            }
+            Self::DepositFullyRefunded(id) => {
+                write!(f, "Deposit {id} has already been fully refunded")
+            }
             Self::IdempotencyKeyConflict(msg) => write!(f, "{msg}"),
             Self::InvalidStatusTransition { from, to } => write!(
                 f,
@@ -203,6 +215,8 @@ impl AppError {
             Self::RefundNotRefundable(_, _) => "RefundNotRefundableError",
             Self::RefundAmountInvalid { .. } => "RefundAmountInvalidError",
             Self::PaymentFullyRefunded(_) => "PaymentFullyRefundedError",
+            Self::DepositNotRefundable(_, _) => "DepositNotRefundableError",
+            Self::DepositFullyRefunded(_) => "DepositFullyRefundedError",
             Self::IdempotencyKeyConflict(_) => "IdempotencyKeyConflictError",
             Self::InvalidStatusTransition { .. } => "InvalidStatusTransitionError",
             Self::AccountNotEmpty { .. } => "AccountNotEmptyError",
@@ -247,6 +261,8 @@ impl IntoResponse for AppError {
                 (StatusCode::BAD_REQUEST, "RefundAmountInvalid")
             }
             AppError::PaymentFullyRefunded(_) => (StatusCode::CONFLICT, "PaymentFullyRefunded"),
+            AppError::DepositNotRefundable(_, _) => (StatusCode::CONFLICT, "DepositNotRefundable"),
+            AppError::DepositFullyRefunded(_) => (StatusCode::CONFLICT, "DepositFullyRefunded"),
             AppError::IdempotencyKeyConflict(_) => (StatusCode::CONFLICT, "IdempotencyKeyConflict"),
             AppError::InvalidStatusTransition { .. } => {
                 (StatusCode::CONFLICT, "InvalidStatusTransition")
@@ -384,6 +400,42 @@ mod reversal_error_tests {
         let body = body_json(resp).await;
         assert_eq!(body["error"], "PaymentFullyRefunded");
         assert!(body["message"].as_str().unwrap().contains("xyz"));
+    }
+
+    #[tokio::test]
+    async fn deposit_not_refundable_returns_409_and_names_the_reason() {
+        let err = AppError::DepositNotRefundable("dep-1".into(), "use_transfer_reversal".into());
+        let resp = err.into_response();
+        assert_eq!(resp.status(), axum::http::StatusCode::CONFLICT);
+        assert_eq!(
+            resp.headers().get("x-amzn-errortype").unwrap(),
+            "DepositNotRefundableError"
+        );
+        let body = body_json(resp).await;
+        assert_eq!(body["error"], "DepositNotRefundable");
+        let msg = body["message"].as_str().unwrap();
+        assert!(
+            msg.contains("dep-1") && msg.contains("use_transfer_reversal"),
+            "{msg}"
+        );
+    }
+
+    #[tokio::test]
+    async fn deposit_fully_refunded_returns_409() {
+        let err = AppError::DepositFullyRefunded("dep-2".into());
+        let resp = err.into_response();
+        assert_eq!(resp.status(), axum::http::StatusCode::CONFLICT);
+        assert_eq!(
+            resp.headers().get("x-amzn-errortype").unwrap(),
+            "DepositFullyRefundedError"
+        );
+        let body = body_json(resp).await;
+        assert_eq!(body["error"], "DepositFullyRefunded");
+        let msg = body["message"].as_str().unwrap();
+        assert!(
+            msg.contains("dep-2") && msg.contains("fully refunded"),
+            "{msg}"
+        );
     }
 }
 
