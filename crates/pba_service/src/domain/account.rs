@@ -296,18 +296,28 @@ mod tests {
 
     #[test]
     fn transitions_follow_the_table() {
-        let statuses = [Active, Settling, Frozen, Closed];
-        for from in statuses {
-            for to in statuses {
-                let expected = from == to || from != Closed;
-                assert_eq!(from.can_transition_to(to), expected, "{from:?} → {to:?}");
-            }
+        // (from, to, allowed): every pair, written out.
+        let table = [
+            (Active, Active, true),
+            (Active, Settling, true),
+            (Active, Frozen, true),
+            (Active, Closed, true),
+            (Settling, Active, true),
+            (Settling, Settling, true),
+            (Settling, Frozen, true),
+            (Settling, Closed, true),
+            (Frozen, Active, true),
+            (Frozen, Settling, true),
+            (Frozen, Frozen, true),
+            (Frozen, Closed, true),
+            (Closed, Active, false),
+            (Closed, Settling, false),
+            (Closed, Frozen, false),
+            (Closed, Closed, true),
+        ];
+        for (from, to, allowed) in table {
+            assert_eq!(from.can_transition_to(to), allowed, "{from:?} → {to:?}");
         }
-        // Spelled out: the moves the design names.
-        assert!(Active.can_transition_to(Settling) && Settling.can_transition_to(Active));
-        assert!(Settling.can_transition_to(Frozen) && Frozen.can_transition_to(Settling));
-        assert!(Active.can_transition_to(Frozen) && Frozen.can_transition_to(Active));
-        assert!(!Closed.can_transition_to(Active));
     }
 
     #[test]
