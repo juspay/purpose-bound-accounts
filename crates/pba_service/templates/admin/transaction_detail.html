@@ -4,7 +4,7 @@
 {% block breadcrumb %}<a href="{{ prefix }}/admin">PBA Admin</a> <span class="sep">/</span> <a href="{{ prefix }}/admin/transactions">Transactions</a> <span class="sep">/</span> <span class="current mono">{{ id_short }}</span>{% endblock %}
 
 {% block content %}
-<div class="page-header">
+<div class="page-header" data-transaction-id="{{ id }}">
     <div>
         <h1 class="page-title">Transaction detail</h1>
         <p class="page-subtitle mono">{{ id }}</p>
@@ -31,6 +31,10 @@
         {% endif %}
     </div>
 </div>
+
+{% if let Some(failure) = action_error %}
+<div class="error-box" id="action-error"><strong>{{ failure.action }} failed:</strong> {{ failure.message }}</div>
+{% endif %}
 
 {% if refund_load_failed %}
 <article style="border-left: 4px solid var(--pico-color-amber-500); padding: 1rem;">
@@ -201,9 +205,11 @@
                 <td>
                     {% if r.is_pending %}
                     <form method="post" action="{{ prefix }}/admin/transactions/{{ r.id }}/void" class="inline-form" onsubmit="return confirm('Void this pending refund? Its amount can be refunded again.');">
+                        <input type="hidden" name="return_to" value="/admin/transactions/{{ id }}">
                         <button type="submit" class="btn-sm outline" style="color: var(--danger); border-color: var(--danger);">Void</button>
                     </form>
                     <form method="post" action="{{ prefix }}/admin/transactions/{{ r.id }}/post" class="inline-form" onsubmit="return confirm('Post this pending refund? The money leaves the pool.');">
+                        <input type="hidden" name="return_to" value="/admin/transactions/{{ id }}">
                         <button type="submit" class="btn-sm" style="background: var(--success);">Post</button>
                     </form>
                     {% endif %}

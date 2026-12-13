@@ -189,3 +189,90 @@ async fn refund_page_says_nothing_left(world: &mut UiWorld) {
         snippet(&content)
     );
 }
+
+/// The value of `attribute` on the first element that has it.
+fn attribute_value(content: &str, attribute: &str) -> Option<String> {
+    let marker = format!("{attribute}=\"");
+    let after = &content[content.find(&marker)? + marker.len()..];
+    Some(after[..after.find('"')?].to_string())
+}
+
+/// Runs `script` on the deposit's page, which the browser has open, and
+/// waits for the page it leads to.
+async fn act_on_listed_refund(world: &mut UiWorld, script: &str) {
+    let page = world.ensure_page().await;
+    page.evaluate(script.to_string())
+        .await
+        .expect("Failed to act on the listed deposit refund");
+    sleep(Duration::from_millis(1200)).await;
+}
+
+/// Submits the Post form of the first pending refund listed on the deposit's
+/// page, which the browser has open.
+#[when("I post the pending refund listed on the deposit")]
+async fn post_listed_refund(world: &mut UiWorld) {
+    let script = r#"
+        (() => {
+            const row = document.querySelector("tr[data-deposit-refund-id][data-status='pending']");
+            if (!row) { throw new Error('No pending deposit refund listed'); }
+            const form = row.querySelector("form[action$='/post']");
+            if (!form) { throw new Error('Post form missing'); }
+            form.submit();
+        })()
+    "#;
+    act_on_listed_refund(world, script).await;
+}
+
+/// Voids the first refund listed on the deposit's page from the page's
+/// script, as a second tab would, then submits the page's stale Post form
+/// for that refund.
+#[when(
+    "the listed pending deposit refund is voided behind the deposit's page, and I post it from that page"
+)]
+async fn void_behind_page_then_post(world: &mut UiWorld) {
+    let script = r#"
+        (async () => {
+            const row = document.querySelector("tr[data-deposit-refund-id]");
+            if (!row) { throw new Error('No deposit refund listed'); }
+            const voidForm = row.querySelector("form[action$='/void']");
+            const postForm = row.querySelector("form[action$='/post']");
+            if (!voidForm || !postForm) { throw new Error('Post or Void form missing'); }
+            const body = new URLSearchParams(new FormData(voidForm)).toString();
+            const headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
+            const voided = await fetch(voidForm.action, { method: 'POST', headers, body });
+            if (!voided.ok) { throw new Error('Void answered ' + voided.status); }
+            postForm.submit();
+        })()
+    "#;
+    act_on_listed_refund(world, script).await;
+}
+
+/// Reads the page the browser is on, without reloading it.
+#[then("I am back on the deposit's page")]
+async fn back_on_deposit_page(world: &mut UiWorld) {
+    let deposit = that_deposit(world);
+    let content = current_page(world).await;
+    assert_eq!(
+        attribute_value(&content, "data-transaction-id").as_deref(),
+        Some(deposit.as_str()),
+        "Expected the deposit's page. Page snippet: {}",
+        snippet(&content)
+    );
+}
+
+/// Reloads the deposit's page and reads the status of the first refund it
+/// lists.
+#[then(regex = r#"^the refund listed on the deposit is "([^"]*)"$"#)]
+async fn listed_refund_status(world: &mut UiWorld, expected: String) {
+    let path = format!("/admin/transactions/{}", that_deposit(world));
+    let content = open(world, &path).await;
+    let row = &content[content
+        .find("data-deposit-refund-id=")
+        .unwrap_or_else(|| panic!("No refund listed: {}", snippet(&content)))..];
+    assert_eq!(
+        attribute_value(row, "data-status").as_deref(),
+        Some(expected.as_str()),
+        "Listed refund status. Page snippet: {}",
+        snippet(&content)
+    );
+}

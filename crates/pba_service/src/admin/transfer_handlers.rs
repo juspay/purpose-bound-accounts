@@ -12,7 +12,7 @@ use crate::service::hold::HoldAction;
 use crate::service::reversal::remaining_reversible;
 use crate::AppState;
 
-use super::hold_action::{self, ActionFailure};
+use super::hold_action::{self, ActionFailure, HoldActionForm};
 
 fn render<T: Template>(tmpl: T) -> Response {
     match tmpl.render() {
@@ -387,14 +387,6 @@ async fn render_transfer_detail(
 // ---------------------------------------------------------------------------
 // Post and void a transfer hold
 // ---------------------------------------------------------------------------
-
-#[derive(Deserialize, Default)]
-pub struct HoldActionForm {
-    /// The admin page the action was sent from, to go back to: the original
-    /// transfer's page when a reversal listed there is posted or voided.
-    #[serde(default)]
-    return_to: Option<String>,
-}
 
 pub async fn post_transfer(
     State(state): State<AppState>,

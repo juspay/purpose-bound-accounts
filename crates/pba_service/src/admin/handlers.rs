@@ -12,6 +12,7 @@ use crate::domain::transaction::{TransactionRecord, TransactionStatus};
 use crate::AppState;
 
 use super::deposit_refund_handlers::{deposit_refund_panel, DepositRefundPanel};
+use super::hold_action::ActionFailure;
 use super::transaction_actions::HoldKind;
 
 pub(super) fn render<T: Template>(tmpl: T) -> Response {
@@ -1119,11 +1120,23 @@ struct TransactionDetailTemplate {
     /// deposit button; on a deposit refund, the deposit it refunds. `None`
     /// for other rows.
     deposit_refunds: Option<DepositRefundPanel>,
+    /// Why the last post or void from this page failed.
+    action_error: Option<ActionFailure>,
 }
 
 pub async fn transaction_detail(
     State(state): State<AppState>,
     Path(transaction_id): Path<Uuid>,
+) -> Response {
+    render_transaction_detail(&state, transaction_id, None).await
+}
+
+/// The page of the transaction `transaction_id`, with `action_error` shown
+/// when a post or void from it failed.
+pub(super) async fn render_transaction_detail(
+    state: &AppState,
+    transaction_id: Uuid,
+    action_error: Option<ActionFailure>,
 ) -> Response {
     let txn = match state.transaction_repo.get_transaction(transaction_id).await {
         Ok(t) => t,
@@ -1190,7 +1203,7 @@ pub async fn transaction_detail(
     // posted and voided from their own page (/admin/transfers/{id}); payment
     // refunds have their own buttons below.
     let can_post_or_void = HoldKind::of(&txn).is_some() && txn.status == TransactionStatus::Pending;
-    let deposit_refunds = deposit_refund_panel(&state, &txn).await;
+    let deposit_refunds = deposit_refund_panel(state, &txn).await;
 
     // Collect all non-ownership-taking fields first
     let transaction_type_label = txn.type_label().to_string();
@@ -1389,6 +1402,7 @@ pub async fn transaction_detail(
         refund_of_payment_id,
         refund_load_failed,
         deposit_refunds,
+        action_error,
     })
 }
 
@@ -1605,6 +1619,7 @@ mod tests {
             refund_of_payment_id: String::new(),
             refund_load_failed: false,
             deposit_refunds: None,
+            action_error: None,
         }
     }
 
@@ -1649,6 +1664,7 @@ mod tests {
             refund_of_payment_id: String::new(),
             refund_load_failed: false,
             deposit_refunds: None,
+            action_error: None,
         }
     }
 
@@ -1693,6 +1709,7 @@ mod tests {
             refund_of_payment_id: String::new(),
             refund_load_failed: false,
             deposit_refunds: None,
+            action_error: None,
         }
     }
 

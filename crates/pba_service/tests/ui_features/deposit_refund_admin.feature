@@ -74,3 +74,28 @@ Feature: Deposit refunds in the admin UI
     And the page does not show a Refund deposit button
     When I open the refund form for that deposit
     Then the deposit refund page says nothing is left to refund, in place of the form
+
+  Scenario: A pending deposit refund posted from the deposit's list returns to the deposit's page
+    Given a "health" account exists for holder "dr-ui-gil-01" with origin IFSC "HDFC0047007" and account number "9047007001"
+    And the account has 5000 in self-pool and 0 in others-pool
+    When I open the newest deposit of the PB account
+    And I open the refund form for that deposit
+    And I select "Hold as pending" mode
+    And I enter 2000 as the refund amount paisa
+    And I submit the deposit refund form
+    And I post the pending refund listed on the deposit
+    Then I am back on the deposit's page
+    And the refund listed on the deposit is "posted"
+
+  Scenario: A Post from the deposit refund list that fails shows why on the deposit's page
+    Given a "health" account exists for holder "dr-ui-hux-01" with origin IFSC "HDFC0047008" and account number "9047008001"
+    And the account has 5000 in self-pool and 0 in others-pool
+    When I open the newest deposit of the PB account
+    And I open the refund form for that deposit
+    And I select "Hold as pending" mode
+    And I enter 2000 as the refund amount paisa
+    And I submit the deposit refund form
+    And the listed pending deposit refund is voided behind the deposit's page, and I post it from that page
+    Then I am back on the deposit's page
+    And the page shows the action error "Post failed" with "not in pending state"
+    And the refund listed on the deposit is "voided"
