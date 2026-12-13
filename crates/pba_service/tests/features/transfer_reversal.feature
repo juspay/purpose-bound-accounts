@@ -257,3 +257,28 @@ Feature: Reversal of normal → PB transfers
     Then the reversal is successful
     And the reversal leaves 1500 to reverse
     And the normal account balance is 3500
+
+  # The service has 10 database connections; 20 requests queue for them and
+  # for the transfer's row lock.
+  @api
+  Scenario: More concurrent same-key reversals than database connections still make one reversal
+    Given a normal account exists for holder "rev-uma-01"
+    And the normal account has balance 5000
+    And a "health" account exists for holder "rev-uma-01" with origin IFSC "HDFC0036008" and account number "9036008001"
+    When I transfer 3000 paisa from the normal account to the PB account
+    And 20 concurrent reversals of 1000 paisa with idempotency key "rev-uma-key-1" are attempted on the last transfer
+    Then all concurrent reversals return one reversal
+    And the normal account balance is 3000
+    And the PB account others-pool balance is 2000
+
+  @api
+  Scenario: More concurrent reversals than database connections never reverse more than the transfer
+    Given a normal account exists for holder "rev-vic-01"
+    And the normal account has balance 5000
+    And a "health" account exists for holder "rev-vic-01" with origin IFSC "HDFC0036009" and account number "9036009001"
+    When I transfer 5000 paisa from the normal account to the PB account
+    And 20 concurrent reversals of 1000 paisa are attempted on the last transfer
+    Then 5 of the concurrent reversals succeed
+    And the other concurrent reversals fail with "TransferFullyReversed"
+    And the normal account balance is 5000
+    And the PB account others-pool balance is 0

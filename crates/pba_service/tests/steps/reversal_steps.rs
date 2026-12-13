@@ -2,12 +2,14 @@
 //! amount a reversal leaves to reverse.
 
 use cucumber::{then, when};
+use pba_client::config::retry::RetryConfig;
 
 use crate::PbaWorld;
 
 /// Sends `count` reversals of `amount` of the last transfer at once, each
 /// with `key` when given, and records the reversal ids returned and the
-/// kinds of the errors.
+/// kinds of the errors. Each request is sent once, without the SDK's
+/// retries, so a server error is seen as it is, not retried away.
 async fn reverse_concurrently(
     world: &mut PbaWorld,
     count: usize,
@@ -31,6 +33,10 @@ async fn reverse_concurrently(
                 .transfer_id(&transfer_id)
                 .amount(amount)
                 .set_idempotency_key(key)
+                .customize()
+                .config_override(
+                    pba_client::config::Builder::default().retry_config(RetryConfig::disabled()),
+                )
                 .send()
                 .await
         }
