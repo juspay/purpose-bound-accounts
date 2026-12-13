@@ -94,6 +94,26 @@ operation GetPBAccountBalance with [AccountOperation] {
 
         @required
         pending_others: Money
+
+        /// Pending debits on the self pool: holds that will take money out.
+        @required
+        pending_debits_self: Money
+
+        /// Pending debits on the others pool.
+        @required
+        pending_debits_others: Money
+
+        /// Self-pool money that can be spent now: posted minus pending debits.
+        @required
+        available_self: Money
+
+        /// Others-pool money that can be spent now.
+        @required
+        available_others: Money
+
+        /// available_self + available_others.
+        @required
+        available_total: Money
     }
 }
 
@@ -124,6 +144,26 @@ operation GetBalance with [AccountOperation] {
 
         @required
         pending_others: Money
+
+        /// Pending debits on the self pool: holds that will take money out.
+        @required
+        pending_debits_self: Money
+
+        /// Pending debits on the others pool.
+        @required
+        pending_debits_others: Money
+
+        /// Self-pool money that can be spent now: posted minus pending debits.
+        @required
+        available_self: Money
+
+        /// Others-pool money that can be spent now.
+        @required
+        available_others: Money
+
+        /// available_self + available_others.
+        @required
+        available_total: Money
     }
 }
 

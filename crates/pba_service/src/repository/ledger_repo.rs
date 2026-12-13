@@ -32,11 +32,28 @@ const PENDING_INTERNAL_TRANSFER_CODE: u16 = 401;
 pub const INTERNAL_TRANSFER_REVERSAL_CODE: u16 = 410;
 pub const PAYMENT_REFUND_CODE: u16 = 210;
 
+/// One TigerBeetle account's balance.
 #[allow(dead_code)]
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Default)]
 pub struct SingleBalance {
+    /// Posted credits minus posted debits.
     pub posted: u64,
+    /// Pending credits.
     pub pending: u64,
+    /// Pending debits: holds that will take money out.
+    pub pending_debits: u64,
+}
+
+impl SingleBalance {
+    /// Money that can be spent now: posted minus pending debits.
+    pub fn available(&self) -> u64 {
+        self.posted.saturating_sub(self.pending_debits)
+    }
+}
+
+/// A TigerBeetle amount as `u64`, saturating.
+fn to_u64(amount: u128) -> u64 {
+    u64::try_from(amount).unwrap_or(u64::MAX)
 }
 
 fn generate_transfer_id() -> u128 {
@@ -187,33 +204,26 @@ impl LedgerRepo {
             .await
             .map_err(|e| AppError::TigerBeetleError(format!("lookup_accounts failed: {e:?}")))?;
 
-        let mut self_balance: u64 = 0;
-        let mut others_balance: u64 = 0;
-        let mut pending_self: u64 = 0;
-        let mut pending_others: u64 = 0;
-
+        let mut balance = PoolBalance::default();
         for account in &accounts {
-            let posted = account
-                .credits_posted()
-                .saturating_sub(account.debits_posted());
-            let posted_u64 = u64::try_from(posted).unwrap_or(u64::MAX);
-            let pending = u64::try_from(account.credits_pending()).unwrap_or(u64::MAX);
-
+            let posted = to_u64(
+                account
+                    .credits_posted()
+                    .saturating_sub(account.debits_posted()),
+            );
+            let pending = to_u64(account.credits_pending());
+            let pending_debits = to_u64(account.debits_pending());
             if account.id() == self_id {
-                self_balance = posted_u64;
-                pending_self = pending;
+                balance.self_contribution = posted;
+                balance.pending_self = pending;
+                balance.pending_debits_self = pending_debits;
             } else if account.id() == others_id {
-                others_balance = posted_u64;
-                pending_others = pending;
+                balance.others_contribution = posted;
+                balance.pending_others = pending;
+                balance.pending_debits_others = pending_debits;
             }
         }
-
-        Ok(PoolBalance {
-            self_contribution: self_balance,
-            others_contribution: others_balance,
-            pending_self,
-            pending_others,
-        })
+        Ok(balance)
     }
 
     pub async fn create_transfer(
@@ -620,20 +630,19 @@ impl LedgerRepo {
             .await
             .map_err(|e| AppError::TigerBeetleError(format!("lookup_accounts failed: {e:?}")))?;
 
-        let mut posted: u64 = 0;
-        let mut pending: u64 = 0;
-
-        for account in &accounts {
-            if account.id() == tb_account_id {
-                let net = account
-                    .credits_posted()
-                    .saturating_sub(account.debits_posted());
-                posted = u64::try_from(net).unwrap_or(u64::MAX);
-                pending = u64::try_from(account.credits_pending()).unwrap_or(u64::MAX);
-            }
-        }
-
-        Ok(SingleBalance { posted, pending })
+        Ok(accounts
+            .iter()
+            .find(|account| account.id() == tb_account_id)
+            .map(|account| SingleBalance {
+                posted: to_u64(
+                    account
+                        .credits_posted()
+                        .saturating_sub(account.debits_posted()),
+                ),
+                pending: to_u64(account.credits_pending()),
+                pending_debits: to_u64(account.debits_pending()),
+            })
+            .unwrap_or_default())
     }
 
     // ----- Explorer methods (read-only queries for /admin/tb) -----
@@ -1013,5 +1022,26 @@ mod linked_chain_tests {
             "test",
         );
         assert!(matches!(outcomes[0], LinkedEventOutcome::ChainFailed));
+    }
+}
+
+#[cfg(test)]
+mod single_balance_tests {
+    use super::*;
+
+    #[test]
+    fn available_is_posted_minus_pending_debits_and_never_negative() {
+        let balance = SingleBalance {
+            posted: 5000,
+            pending: 700,
+            pending_debits: 4000,
+        };
+        assert_eq!(balance.available(), 1000);
+        let overdrawn = SingleBalance {
+            posted: 100,
+            pending: 0,
+            pending_debits: 500,
+        };
+        assert_eq!(overdrawn.available(), 0);
     }
 }

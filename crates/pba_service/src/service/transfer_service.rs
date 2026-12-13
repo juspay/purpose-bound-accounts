@@ -191,10 +191,10 @@ impl TransferService {
                 .ledger_repo
                 .get_single_balance(source.tb_account_id)
                 .await?;
-            if balance.posted < amount {
+            if balance.available() < amount {
                 return Err(AppError::InsufficientFunds {
                     requested: amount,
-                    available: balance.posted,
+                    available: balance.available(),
                 });
             }
 
@@ -721,13 +721,10 @@ impl TransferService {
                     .ledger_repo
                     .get_single_balance(destination.tb_others_account_id)
                     .await
-                    .unwrap_or(crate::repository::ledger_repo::SingleBalance {
-                        posted: 0,
-                        pending: 0,
-                    });
+                    .unwrap_or_default();
                 Err(AppError::InsufficientFunds {
                     requested: amount,
-                    available: balance.posted,
+                    available: balance.available(),
                 })
             }
             Err(e) => Err(e),

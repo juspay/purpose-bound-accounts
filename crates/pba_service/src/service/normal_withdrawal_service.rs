@@ -85,10 +85,10 @@ impl NormalWithdrawalService {
             .ledger_repo
             .get_single_balance(account.tb_account_id)
             .await?;
-        if balance.posted < amount {
+        if balance.available() < amount {
             return Err(AppError::InsufficientFunds {
                 requested: amount,
-                available: balance.posted,
+                available: balance.available(),
             });
         }
 

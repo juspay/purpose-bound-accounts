@@ -31,7 +31,7 @@ PostgreSQL (account metadata)  +  TigerBeetle (ledger / balances)
 | `GET` | `/purpose-types/{code}` | Get a specific purpose type |
 | `POST` | `/accounts` | Create a purpose-bound account |
 | `GET` | `/accounts/{id}` | Get account details |
-| `GET` | `/accounts/{id}/balance` | Get pool balances |
+| `GET` | `/accounts/{id}/balance` | Get pool balances: posted, pending credits and debits, and available (posted minus pending debits) |
 | `PATCH` | `/accounts/{id}/status` | Freeze/reactivate an account |
 | `POST` | `/accounts/{id}/deposits` | Deposit funds (auto-routed to self/others pool) |
 | `POST` | `/accounts/{id}/payments` | Pay a merchant (MCC-validated, others-first splitting) |

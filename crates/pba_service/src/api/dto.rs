@@ -61,6 +61,11 @@ pub struct BalanceResponse {
     pub total: u64,
     pub pending_self: u64,
     pub pending_others: u64,
+    pub pending_debits_self: u64,
+    pub pending_debits_others: u64,
+    pub available_self: u64,
+    pub available_others: u64,
+    pub available_total: u64,
 }
 
 // ── Deposit ──
@@ -311,6 +316,8 @@ pub struct NormalAccountBalanceResponse {
     pub account_id: Uuid,
     pub balance: u64,
     pub pending: u64,
+    pub pending_debits: u64,
+    pub available: u64,
 }
 
 #[derive(Debug, Deserialize)]
