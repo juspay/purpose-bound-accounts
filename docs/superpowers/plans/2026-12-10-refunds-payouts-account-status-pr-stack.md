@@ -8,7 +8,7 @@
 
 **Tech stack:** Rust, Axum, SQLx (PostgreSQL), TigerBeetle 0.16 (`tigerbeetle-unofficial` 0.14.28), Smithy model with the generated `pba_client` SDK, Askama admin templates, cucumber-rs API and UI end-to-end tests.
 
-**Status:** Split and decisions approved (2026-12-11). Nothing implemented.
+**Status:** Split and decisions approved (2026-12-11). D14 and D15 added (2026-12-13). PR 1 open as #50.
 **Design:** `docs/superpowers/specs/2026-12-10-refunds-payouts-account-status-design.md` (defines the K and C codes used below)
 **PR 1 step plan:** `docs/superpowers/plans/2026-12-11-pr1-foundations.md`
 
@@ -26,7 +26,7 @@
 | # | PR | Flows it solves | Main changes | Migration | Depends on | Size |
 |---|---|---|---|---|---|---|
 | 1 | Safe holds, idempotency and typed errors | Retrying or timing out a refund or reversal never corrupts rows or returns a 500 (K2, K3, K4). SDK clients match error types (K10). | One hold-resolution helper for every post/void; replay check with `IdempotencyKeyConflict`; `x-amzn-errortype` header and complete Smithy error lists | — | — | L |
-| 2 | Available balance and account status | Pause an account while money moves out. Close it only when empty. (C1, K1, K6, K7) | `available` balances; `settling` status and per-operation rules; transition table; race-free close; admin status controls | — | 1 | L |
+| 2 | Holds that match TigerBeetle, available balance and account status | A refund's legs post or void together. The timeout poller records what TigerBeetle did. Pause an account while money moves out. Close it only when empty. (D14, D15, C1, K1, K6, K7) | Linked post/void of multi-leg holds; poller resolves through TigerBeetle; `available` balances; `settling` status and per-operation rules; transition table; race-free close; admin status controls | — | 1 | XL |
 | 3 | Partial transfer reversals | Reverse a normal → PB transfer in parts, more than once (C4, K8) | Drop the unique index; lock and sum; `remaining_reversible`; admin lists every reversal | 1 | 1, 2 | M |
 | 4 | Deposit refunds | Refund a posted deposit to its funding source, in parts, more than once (C3) | New endpoints, code 150; admin refund form; admin Post/Void by row type | — | 1, 2, 3 | L |
 | 5 | Two-phase withdrawals | Withdraw self-pool money, or normal-account money, to a bank behind a hold (C5) | `pending`, post/void, id and status returned, destination stored, for PB and normal accounts; admin forms | 1 | 1, 2, 4 | L |
@@ -62,6 +62,7 @@ Size, counting hand-written lines only (generated SDK and OpenAPI excluded): **M
 - **README.** Each PR that adds or changes an endpoint updates the endpoint table in `README.md`.
 - **Compatibility.** Every new request field is optional, and `pending` defaults to `false`, so existing callers keep today's behaviour. The only intentional behaviour changes:
   - PR 1 returns 200 instead of 409 when a deposit post or void is repeated (D13), and 404 when a transfer leg is posted or voided through a deposit endpoint.
+  - PR 2 records a timed-out hold as posted when TigerBeetle posted it (today the poller marks it `voided`), and leaves rows `pending` while TigerBeetle can't be reached (today it voids them anyway) (D15).
   - PR 2 refuses post and void of holds on a Closed account (allowed today).
   - PR 2 refuses invalid status transitions and closing an account that isn't empty.
   - PR 3 renames one error code (D2).
@@ -77,6 +78,7 @@ Built once and reused, so each flow PR stays focused on its flow.
 | `AppError::smithy_error_type()` and the `x-amzn-errortype` header; the `error_kind()` test helper | `error.rs`, `tests/e2e.rs` | PR 1 | Every later PR adds its new errors to the mapping |
 | `HoldAction`, `HoldResolution`, `resolve_hold()`, `plan_hold_update()` | new `service/hold.rs` | PR 1 | 3, 4, 5, 6 |
 | `IdempotencyKeyConflict`, `ReplayFingerprint`, `check_replay()` | new `service/idempotency.rs` | PR 1 | 3, 4, 5, 6 |
+| `resolve_holds()` (several TigerBeetle holds as one linked batch), `TransactionType::posted_status()` | `service/hold.rs`, `domain/transaction.rs` | PR 2 | the poller; any later hold with more than one TigerBeetle transfer |
 | `available` balances (`PoolBalance::available_self/others/total`, `SingleBalance::available`) | `domain/pool.rs`, `repository/ledger_repo.rs` | PR 2 | 4, 5, 6 |
 | `AccountStatus::allows_money_in/spending/refund_in/money_out/hold_resolution`, `can_transition_to()` | `domain/account.rs` | PR 2 | 3, 4, 5, 6 |
 | `sum_reversals_of_in_tx()` (any type, `status <> 'voided'`), `get_by_id_for_update()` | `repository/transaction_repo.rs` | PR 3 | 4 |
@@ -84,8 +86,8 @@ Built once and reused, so each flow PR stays focused on its flow.
 | `Destination`, `WithdrawalResult` | new `service/withdrawal_common.rs` | PR 5 | 5 (PB and normal) |
 
 **Every new or changed money-out operation (PRs 3–6) follows the same rules:**
-1. **`pending`:** defaults to `false`. With `pending=true`, the row stores `timeout_seconds` (falling back to `PENDING_TIMEOUT_SECONDS`) and a `correlation_id`, so the existing poller in `service/pending_timeout.rs` expires it with no new worker.
-2. **Post and void:** go through `resolve_hold()` and `plan_hold_update()`. The rows are locked first (`find_by_correlation_id_for_update`, as `resolve_refund` does today). Posting a posted hold, or voiding a voided one, returns the row with 200; the opposite returns 409 `TransactionNotPending`.
+1. **`pending`:** defaults to `false`. With `pending=true`, the row stores `timeout_seconds` (falling back to `PENDING_TIMEOUT_SECONDS`) and a `correlation_id`, so the existing poller in `service/pending_timeout.rs` expires it with no new worker. From PR 2 the poller asks TigerBeetle, so it needs the row's `tb_transfer_id` (D15).
+2. **Post and void:** go through `resolve_hold()` (or `resolve_holds()` when the hold has more than one TigerBeetle transfer, D14) and `plan_hold_update()`. The rows are locked first (`find_by_correlation_id_for_update`, as `resolve_refund` does today). Posting a posted hold, or voiding a voided one, returns the row with 200; the opposite returns 409 `TransactionNotPending`.
 3. **Replays:** go through `check_replay()`.
 4. **Status:** the debited account must pass `allows_money_out()`; the credited account must pass `allows_money_in()` or `allows_refund_in()`.
 5. **Insufficient funds:** a short balance returns `InsufficientFunds` with `available` filled in.
@@ -97,7 +99,7 @@ Built once and reused, so each flow PR stays focused on its flow.
 
 ## 4. Decisions
 
-Approved on 2026-12-11.
+Approved on 2026-12-11. D14 and D15 were added on 2026-12-13, from the open questions on PR 1.
 
 | # | Question | Decision | PR |
 |---|---|---|---|
@@ -114,6 +116,8 @@ Approved on 2026-12-11.
 | D11 | How close is made race-free | After the balance checks pass, close the TigerBeetle account(s) with a pending closing transfer (TigerBeetle 0.16 supports `CLOSING_DEBIT`), re-check the balances, then write `closed`. Once closed, TigerBeetle rejects any late transfer. If the re-check fails, void the closing transfer, which reopens the account. | 2 |
 | D12 | How new columns get written | Small setters (`set_destination_in_tx`, `set_category_in_tx`) instead of adding parameters to `insert_in_tx`, which already takes 20 positional arguments. This keeps the diffs small; a builder refactor can follow later. | 5, 6 |
 | D13 | Repeating a deposit post or void | Return 200 with the row, like transfers and refunds (today 409). Needed so a void after expiry (D3) gets the same answer whether the timeout poller or the request records the expiry first. Added while planning PR 1. | 1 |
+| D14 | Posting or voiding a hold made of several TigerBeetle transfers (a payment refund split across both pools) | Send the legs as one linked TigerBeetle batch, so they all apply or none do. Today each leg is a separate call, so a post that straddles the timeout can settle one leg while the other expires, leaving the refund half applied. If a leg can't go the requested way, void every leg still pending, so no leg is ever posted on its own. | 2 |
+| D15 | How the timeout poller records an expiry | Void through TigerBeetle and write the state it reports, as the post/void endpoints do. Today the poller writes `voided` from its own clock, so a hold TigerBeetle posted whose PG write was lost (a crash after TigerBeetle answered) ends up `voided` while the money has moved. If TigerBeetle can't be reached, the rows stay `pending` until the next cycle. | 2 |
 
 ---
 
@@ -288,7 +292,7 @@ Paths are relative to `crates/pba_service/` unless they start with `model/`, `RE
   - the existing replay scenario still returns the same row.
 - **Existing features** all stay green, now asserting through `error_kind()`.
 
-**Not in this PR:** status checks on post/void (PR 2); idempotency for deposits, payments and normal → PB transfers (D7); concurrent reversals with one key (PR 3, under its new row lock).
+**Not in this PR:** status checks on post/void (PR 2); posting or voiding a refund's legs as one batch (PR 2, D14); a poller that asks TigerBeetle (PR 2, D15); idempotency for deposits, payments and normal → PB transfers (D7); concurrent reversals with one key (PR 3, under its new row lock).
 
 **Review focus**
 - Header values match the shape names exactly; nothing changes in the JSON body.
@@ -297,23 +301,81 @@ Paths are relative to `crates/pba_service/` unless they start with `model/`, `RE
 
 ---
 
-### PR 2 — Available balance and account status
+### PR 2 — Holds that match TigerBeetle, available balance and account status
 
-**Branch:** `pba-stack/2-account-status` · **Depends on:** 1 · **Size:** L · **Decisions:** D11
+**Branch:** `pba-stack/2-account-status` · **Depends on:** 1 · **Size:** XL (part A is about 400 lines; parts B–E as planned) · **Decisions:** D11, D14, D15
 
 **Solves**
+- **Holds that always match TigerBeetle.**
+  - A refund split across both pools posts or voids as one unit, never half (D14).
+  - The timeout poller records what TigerBeetle did. A hold TigerBeetle posted is never marked `voided` (D15).
 - **Pause an account while money moves out.**
   - No new money in, no spending; refunds, payouts and post/void of holds still work.
   - Balances show what can really be spent while holds are open, so open holds no longer make payments fail.
 - **Close only when empty.** Status changes follow a fixed set of transitions, and an account can only be closed when it holds no money and no holds. Closed is final.
 
 **Commits, in review order**
-1. `feat(ledger): available balance` (A), then `chore(sdk)`
-2. `feat(domain): settling status and per-operation rules` (B), then `chore(sdk)`
-3. `feat(service): status transitions and race-free close` (C), then `chore(sdk)`
-4. `feat(admin): available balance, settling controls and close confirmation` (D)
+1. `docs: plan for PR 2` (the step plan, and D14/D15 in this stack plan)
+2. `fix(service): post and void a refund's legs as one linked batch` (A)
+3. `fix(service): the timeout poller records what TigerBeetle reports` (A)
+4. `feat(ledger): available balance` (B), then `chore(sdk)`
+5. `feat(domain): settling status and per-operation rules` (C), then `chore(sdk)`
+6. `feat(service): status transitions and race-free close` (D), then `chore(sdk)`
+7. `feat(admin): available balance, settling controls and close confirmation` (E)
 
-#### A. Available balance
+#### A. Holds that always match TigerBeetle
+
+**Today**
+- **Refund legs one at a time.** `resolve_refund_legs` (`src/service/pb_payment_service.rs`) posts or voids a two-leg refund with one TigerBeetle call per leg.
+  - A post that straddles the timeout can settle one leg and find the other expired.
+  - The refund is then half applied: rows `settled` and `voided`, answer 409.
+  - The legs were created as one linked batch, but they are resolved separately.
+- **The poller trusts its own clock.** `src/service/pending_timeout.rs` marks timed-out rows `voided` in PG without asking TigerBeetle.
+  - Suppose TigerBeetle posted a hold but the PG write was lost (a crash after TigerBeetle answered). The row still says `pending`, so once the timeout passes, the poller marks it `voided` while the money has moved.
+  - From then on every post answers 409, so the caller concludes the money didn't move.
+  - It also voids rows while TigerBeetle is down.
+
+**Changes**
+- **D14 — `src/repository/ledger_repo.rs`:**
+  - New `resolve_pending_transfers_linked(ids: &[u128], action) -> Result<Vec<Option<CreateTransferErrorKind>>, AppError>`.
+  - It sends one batch, with every event but the last flagged `LINKED`, each carrying `POST_PENDING_TRANSFER` or `VOID_PENDING_TRANSFER`.
+  - It returns each event's own error. `LinkedEventFailed` means "not applied because another event in the chain failed".
+- **D14 — `src/service/hold.rs`:** `resolve_holds(ledger, ids, action) -> Result<Vec<HoldResolution>, AppError>`.
+  1. One id: same as `resolve_hold`.
+  2. Several ids: send the linked batch. If it succeeds, every leg is `Applied`.
+  3. If it fails, map each leg's own error with `resolution_from_error`. Legs that are already in the requested state are done, and so are expired legs on a void. Resend the batch for the rest.
+  4. If any leg went the other way, or expired before a post, void every leg still pending in one linked batch, so no leg is posted alone.
+
+  Put the decision for steps 3–4 in a pure function, `plan_linked_retry(action, per_leg_errors)`, so it can be unit-tested. Both legs are created in one linked batch with the same timeout, so they expire together; step 4 mostly covers refunds left half resolved before this change.
+- **`resolve_refund_legs`:**
+  - calls `resolve_holds` once with the refund's pending legs;
+  - each row takes its own leg's resolution through `plan_hold_update`;
+  - the "legs ended in different states" warning stays, for older refunds;
+  - the "Known limitation" doc comment goes.
+- **D15 — `src/domain/transaction.rs`:** `TransactionType::posted_status()` returns `Settled` for `Payment` and `Withdrawal` and `Posted` for `Deposit` and `Transfer`, the split the services use today. Payment refunds are `Payment` rows.
+- **D15 — `src/service/pending_timeout.rs`:** the poller gets the `LedgerRepo`. For each timed-out group (one row, or the rows sharing a `correlation_id`), it:
+  1. locks the group's rows with `FOR UPDATE SKIP LOCKED`, so a request resolving the same hold goes first and the poller tries again next cycle. Rows that are no longer `pending` are skipped.
+  2. voids the group's distinct non-zero `tb_transfer_id`s through `resolve_holds`;
+  3. writes `plan_hold_update(Void, resolution, row.transaction_type.posted_status())` to each row:
+     - expired, applied or already voided → `voided`;
+     - already posted → the posted status. This is a lost write being repaired, so it is logged at `error` with the ids.
+  4. leaves the rows `pending` if TigerBeetle doesn't answer, and tries again next cycle.
+  - A pending row with `tb_transfer_id = 0` has no hold to void. Nothing can post it through the API, and any TigerBeetle transfer made for it expires on its own, so it is voided in PG with a warning.
+  - The poller makes no account-status check. An expiry is TigerBeetle's decision; `allows_hold_resolution()` (part C) applies to callers.
+- **`src/repository/transaction_repo.rs`:**
+  - `lock_pending_group_in_tx(tx, id, correlation_id)` returns the locked rows;
+  - `void_if_pending` and `void_pending_by_correlation` go once nothing uses them.
+
+**Tests (A)**
+- **Unit:**
+  - `plan_linked_retry`: all applied; one leg already applied; one leg expired on a post (void the rest); one leg expired on a void (done); one leg posted on a void;
+  - `posted_status()` for every type.
+- **`hold_expiry.feature`:**
+  - the existing two-leg refund post after the timeout still gives 409 with both legs `voided`;
+  - new: a pending deposit, transfer or two-leg refund is posted, then its rows are put back to `pending` with a 1-second timeout (the DB step from PR 1). After 2 seconds the poller has recorded it as posted (`posted`, or `settled` for the refund legs), not `voided`, and the balances still include the money.
+- **`payment_refund.feature`:** a two-leg pending refund posted in time settles both legs (exists; stays green).
+
+#### B. Available balance
 
 **Today**
 - `src/repository/ledger_repo.rs:166-204` (`get_balance`) and `:538-556` (`get_single_balance`) read posted balances and pending credits, but ignore pending debits (K1).
@@ -334,7 +396,7 @@ Paths are relative to `crates/pba_service/` unless they start with `model/`, `RE
   - the handlers fill them.
 - **Smithy:** the outputs of `GetPBAccountBalance`, `GetBalance` (legacy, same handler) and `GetNormalAccountBalance` gain the fields.
 
-#### B. Settling status and per-operation rules
+#### C. Settling status and per-operation rules
 
 **Today**
 - `AccountStatus` is `Active | Frozen | Closed` (`src/domain/account.rs:9-36`). Only `is_active()` exists, so Frozen behaves like Closed.
@@ -374,7 +436,7 @@ Paths are relative to `crates/pba_service/` unless they start with `model/`, `RE
 - **K7:** an unknown status string → 400 `ValidationError` on both PATCH handlers.
 - **Smithy:** the account status enum gains `SETTLING`.
 
-#### C. Status transitions and close
+#### D. Status transitions and close
 
 **Today**
 - `pb_account_service.rs:63-71` and `normal_account_service.rs:53-60` allow any transition. That includes Closed → Active, and closing an account that still holds money.
@@ -398,7 +460,7 @@ Paths are relative to `crates/pba_service/` unless they start with `model/`, `RE
   After step 2, TigerBeetle rejects any late transfer on the account. The step plan must confirm, against TigerBeetle 0.16.78, that a zero-amount closing transfer is accepted.
 - **Smithy:** add the new errors to `UpdatePBAccountStatus`, `UpdateAccountStatus` (legacy) and `UpdateNormalAccountStatus`, and to `smithy_error_type()`.
 
-#### D. Admin
+#### E. Admin
 
 **Today:** the admin Close / Freeze buttons have no confirmation (`templates/admin/account_detail.html:49-68`; `admin/normal_handlers.rs:253-300`).
 
@@ -429,6 +491,7 @@ Paths are relative to `crates/pba_service/` unless they start with `model/`, `RE
 **Not in this PR:** the new operations (PRs 3–6) get their status checks in their own PRs.
 
 **Review focus**
+- No path, the poller included, writes a status TigerBeetle doesn't have. A refund's legs never end in different states through the new code.
 - The close sequence's failure paths, for example the TigerBeetle close succeeds but the PG write fails, after which a retry must succeed.
 - Every one of the 10 call sites uses the predicate the matrix says.
 
@@ -770,7 +833,7 @@ Paths are relative to `crates/pba_service/` unless they start with `model/`, `RE
 
 1. ~~Settle the decisions in §4.~~ Done 2026-12-11.
 2. ~~Write the step plan for PR 1.~~ `docs/superpowers/plans/2026-12-11-pr1-foundations.md`.
-3. Implement PR 1 on `pba-stack/1-foundations` and open it against `main`.
+3. ~~Implement PR 1 on `pba-stack/1-foundations` and open it against `main`.~~ #50.
 4. For each later PR: write its step plan from the code merged so far, implement it on a branch that starts from the previous one.
 
 **Wording rule for the whole stack.** PBA is a generic ledger. Plans, code, comments, commit messages and PR descriptions describe flows in PBA terms (deposits, payments, transfers, pools, holds) and never name a client or a client's product flows.
