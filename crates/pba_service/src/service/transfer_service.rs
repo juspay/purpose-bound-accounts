@@ -18,6 +18,7 @@ use crate::service::hold::{check_row, plan_hold_update, resolve_hold, HoldAction
 use crate::service::idempotency::{
     check_replay, committed_row_or, ensure_refund_row, ReplayFingerprint,
 };
+use crate::service::reversal;
 
 const MAX_RETRIES: u32 = 3;
 
@@ -50,6 +51,9 @@ pub struct ReversalResult {
     pub destination_account_id: Uuid, // the PB account being debited
     pub amount: u64,
     pub original_amount: u64,
+    /// What is left to reverse after this reversal; for a replay, what is
+    /// left now.
+    pub remaining_reversible: u64,
     pub status: TransactionStatus,
     pub correlation_id: Uuid,
     pub created_at: chrono::DateTime<chrono::Utc>,
@@ -617,22 +621,14 @@ impl TransferService {
             ));
         }
 
-        // Step 6: at most one pending or posted reversal, counted under the lock.
+        // Step 6: what is left to reverse, summed under the lock. Pending and
+        // posted reversals count; a voided one frees its amount.
         let already_reversed = self
             .transaction_repo
             .sum_reversals_of_in_tx(&mut tx, original.id)
             .await?;
-        if already_reversed > 0 {
-            return Err(AppError::TransferAlreadyReversed(
-                original_transfer_id.to_string(),
-            ));
-        }
-        if amount == 0 || amount > original.amount {
-            return Err(AppError::ReversalAmountInvalid {
-                requested: amount,
-                original: original.amount,
-            });
-        }
+        let remaining =
+            reversal::remaining_after(original.id, original.amount, already_reversed, amount)?;
 
         // Step 7: the normal account must allow refunds in, the PB account
         // money out (both loaded in step 2).
@@ -764,9 +760,12 @@ impl TransferService {
                     .transaction_repo
                     .find_by_correlation_id(correlation_id)
                     .await?;
-                let mut result = self.reversal_legs_to_result(&updated_legs, source_normal_id);
-                result.original_amount = original.amount;
-                Ok(result)
+                Ok(self.reversal_legs_to_result(
+                    &updated_legs,
+                    source_normal_id,
+                    original.amount,
+                    remaining,
+                ))
             }
             Err(AppError::ExceedsBalance) => {
                 // Roll back PG, fetch fresh balance, surface InsufficientFunds.
@@ -827,13 +826,17 @@ impl TransferService {
                 "reversal correlation has != 2 legs".to_string(),
             ));
         }
-        let mut result = self.reversal_legs_to_result(&legs, source_normal_id);
-        result.original_amount = self
+        let original = self
             .transaction_repo
             .get_transaction(original_transfer_id)
-            .await?
-            .amount;
-        Ok(result)
+            .await?;
+        let reversals = self.transaction_repo.find_reversals_of(original.id).await?;
+        Ok(self.reversal_legs_to_result(
+            &legs,
+            source_normal_id,
+            original.amount,
+            reversal::remaining_reversible(original.amount, &reversals),
+        ))
     }
 
     /// The PB account a reversal of `original_transfer_id` debits: the account
@@ -868,6 +871,8 @@ impl TransferService {
         &self,
         legs: &[TransactionRecord],
         source_normal_id: Uuid,
+        original_amount: u64,
+        remaining_reversible: u64,
     ) -> ReversalResult {
         let normal_leg = legs
             .iter()
@@ -885,7 +890,8 @@ impl TransferService {
             source_account_id: source_normal_id,
             destination_account_id: pb_leg.account_id,
             amount: normal_leg.amount,
-            original_amount: normal_leg.amount, // overwritten by caller with original.amount
+            original_amount,
+            remaining_reversible,
             status: normal_leg.status,
             correlation_id: normal_leg
                 .correlation_id

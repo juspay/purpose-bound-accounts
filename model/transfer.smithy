@@ -66,7 +66,7 @@ operation VoidNormalAccountTransfer with [HoldOperation] {
     output := with [TransferResponseMixin] {}
 }
 
-/// Reverse a posted normal→PB transfer.
+/// Reverse a posted normal→PB transfer, in whole or in part.
 ///
 /// Records a new compensating transaction pair (PB others-pool debit + normal
 /// account credit) plus a new TB transfer in the opposite direction. The
@@ -74,10 +74,12 @@ operation VoidNormalAccountTransfer with [HoldOperation] {
 /// `reverses_transaction_id` on the normal-side reversal row.
 ///
 /// Only `posted` transfers can be reversed. Pending transfers should be
-/// cancelled via VoidNormalAccountTransfer. At most one reversal per original
-/// transfer. Both source and destination accounts must be Active. The PB
-/// others-pool must have sufficient balance; if not, returns InsufficientFunds
-/// with the available amount.
+/// cancelled via VoidNormalAccountTransfer. A transfer can be reversed in
+/// parts, more than once, until its whole amount is reversed: pending and
+/// posted reversals count toward it, a voided one frees its amount. The
+/// normal account must allow refunds in and the PB account money out (active
+/// or settling). The PB others-pool must have sufficient balance; if not,
+/// returns InsufficientFunds with the available amount.
 @http(
     method: "POST",
     uri: "/normal-accounts/{account_id}/transfers/{transfer_id}/reverse",
@@ -110,7 +112,7 @@ operation ReverseNormalAccountTransfer with [MoneyMovementOperation] {
     errors: [
         TransactionNotFoundError
         TransferNotReversibleError
-        TransferAlreadyReversedError
+        TransferFullyReversedError
         ReversalAmountInvalidError
         InsufficientFundsError
         ValidationError
@@ -136,6 +138,11 @@ structure ReversalResponseMixin {
 
     @required
     original_amount: Money
+
+    /// What is left to reverse of the original transfer after this reversal.
+    /// A replay with the same idempotency key reports what is left now.
+    @required
+    remaining_reversible: Money
 
     @required
     status: String
@@ -182,17 +189,19 @@ structure TransferNotReversibleError {
     message: String
 }
 
-/// The transfer has already been reversed.
+/// The whole amount of the transfer has been reversed: its pending and posted
+/// reversals add up to it. Voiding a pending reversal frees its amount.
 @error("client")
 @httpError(409)
-structure TransferAlreadyReversedError {
+structure TransferFullyReversedError {
     @required
     error: String
     @required
     message: String
 }
 
-/// The reversal amount is zero or larger than the transfer.
+/// The reversal amount is zero or more than what is left to reverse. The
+/// message names what is left.
 @error("client")
 @httpError(400)
 structure ReversalAmountInvalidError {

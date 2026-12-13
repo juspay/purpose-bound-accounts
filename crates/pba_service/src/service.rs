@@ -9,4 +9,5 @@ pub mod pb_deposit_service;
 pub mod pb_payment_service;
 pub mod pb_withdrawal_service;
 pub mod pending_timeout;
+pub mod reversal;
 pub mod transfer_service;

@@ -31,16 +31,6 @@ Feature: Reversal of normal → PB transfers
     And I attempt to reverse 1500 paisa from the transfer
     Then the reversal fails with "TransferNotReversible" reason "not_posted"
 
-  Scenario: Already-reversed transfer cannot be reversed again
-    Given a normal account exists for holder "rev-dan-01"
-    And the normal account has balance 5000
-    And a "health" account exists for holder "rev-dan-01" with origin IFSC "HDFC0024004" and account number "9024004001"
-    When I transfer 2000 paisa from the normal account to the PB account
-    And I reverse 2000 paisa from the transfer
-    Then the reversal is successful
-    When I attempt to reverse 2000 paisa from the transfer
-    Then the reversal fails with "TransferAlreadyReversed"
-
   Scenario: Reversal amount above original is rejected
     Given a normal account exists for holder "rev-eve-01"
     And the normal account has balance 5000
@@ -176,7 +166,7 @@ Feature: Reversal of normal → PB transfers
     When I transfer 2000 paisa from the normal account to the PB account
     And 5 concurrent reversals of 2000 paisa are attempted on the last transfer
     Then 1 of the concurrent reversals succeeds
-    And the other concurrent reversals fail with "TransferAlreadyReversed"
+    And the other concurrent reversals fail with "TransferFullyReversed"
     And the normal account balance is 5000
     And the PB account others-pool balance is 0
 
@@ -190,3 +180,62 @@ Feature: Reversal of normal → PB transfers
     Then all concurrent reversals return one reversal
     And the normal account balance is 3000
     And the PB account others-pool balance is 2000
+
+  @api
+  Scenario: Two partial reversals succeed; a third over what is left is refused
+    Given a normal account exists for holder "rev-pia-01"
+    And the normal account has balance 10000
+    And a "health" account exists for holder "rev-pia-01" with origin IFSC "HDFC0036003" and account number "9036003001"
+    When I transfer 5000 paisa from the normal account to the PB account
+    And I reverse 2000 paisa from the transfer
+    Then the reversal is successful
+    When I reverse 1000 paisa from the transfer
+    Then the reversal is successful
+    When I attempt to reverse 2500 paisa from the transfer
+    Then the reversal fails with "ReversalAmountInvalid"
+    And the error message contains "2000 is left to reverse"
+    And the normal account balance is 8000
+    And the PB account others-pool balance is 2000
+
+  @api
+  Scenario: Once the whole amount is reversed, any further reversal is refused
+    Given a normal account exists for holder "rev-quin-01"
+    And the normal account has balance 5000
+    And a "health" account exists for holder "rev-quin-01" with origin IFSC "HDFC0036004" and account number "9036004001"
+    When I transfer 2000 paisa from the normal account to the PB account
+    And I reverse 500 paisa from the transfer
+    Then the reversal is successful
+    When I reverse 1500 paisa from the transfer
+    Then the reversal is successful
+    When I attempt to reverse 1 paisa from the transfer
+    Then the reversal fails with "TransferFullyReversed"
+    And the normal account balance is 5000
+    And the PB account others-pool balance is 0
+
+  @api
+  Scenario: A voided reversal frees its amount
+    Given a normal account exists for holder "rev-ray-01"
+    And the normal account has balance 5000
+    And a "health" account exists for holder "rev-ray-01" with origin IFSC "HDFC0036005" and account number "9036005001"
+    When I transfer 2000 paisa from the normal account to the PB account
+    And I initiate a pending reversal of 1500 paisa on the last transfer
+    And I attempt to reverse 1000 paisa from the transfer
+    Then the reversal fails with "ReversalAmountInvalid"
+    And the error message contains "500 is left to reverse"
+    When I void the pending reversal
+    And I reverse 2000 paisa from the transfer
+    Then the reversal is successful
+    And the normal account balance is 5000
+    And the PB account others-pool balance is 0
+
+  @api
+  Scenario: Concurrent partial reversals that together exceed the transfer: one is refused
+    Given a normal account exists for holder "rev-sam-01"
+    And the normal account has balance 5000
+    And a "health" account exists for holder "rev-sam-01" with origin IFSC "HDFC0036006" and account number "9036006001"
+    When I transfer 3000 paisa from the normal account to the PB account
+    And 2 concurrent reversals of 2000 paisa are attempted on the last transfer
+    Then 1 of the concurrent reversals succeeds
+    And the other concurrent reversals fail with "ReversalAmountInvalid"
+    And the normal account balance is 4000
+    And the PB account others-pool balance is 1000

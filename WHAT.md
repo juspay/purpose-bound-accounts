@@ -51,10 +51,14 @@ Constraints:
 
 - Only `posted` transfers are reversible. Pending transfers continue to be
   cancelled via `VoidNormalAccountTransfer`.
-- At most one reversal per original transfer.
-- Both the source normal account and destination PB account must be Active.
-- The reversal amount must be greater than zero and at most the original
-  amount. The PB others-pool must have sufficient balance; if it does not
+- A transfer can be reversed in parts, more than once, until its whole amount
+  is reversed. Pending and posted reversals count toward that amount; a
+  voided reversal frees its share. A reversal of a fully reversed transfer is
+  rejected with `TransferFullyReversed`.
+- The source normal account must allow refunds in and the destination PB
+  account money out: each must be active or settling.
+- The reversal amount must be greater than zero and at most what is left to
+  reverse. The PB others-pool must have sufficient balance; if it does not
   (because earlier payments spent the pool down), the reversal is rejected
   with `InsufficientFunds` and the admin can retry with a smaller amount.
 - After reversal, the funds sit in the source normal account. The admin can
