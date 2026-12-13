@@ -4,6 +4,7 @@ mod hold_action;
 mod normal_handlers;
 mod status_error;
 mod tb;
+mod transaction_actions;
 mod transfer_handlers;
 
 use axum::routing::{get, post};
@@ -64,11 +65,11 @@ pub fn create_router() -> Router<AppState> {
         )
         .route(
             "/admin/transactions/{transaction_id}/post",
-            axum::routing::post(handlers::post_transaction),
+            axum::routing::post(transaction_actions::post_transaction),
         )
         .route(
             "/admin/transactions/{transaction_id}/void",
-            axum::routing::post(handlers::void_transaction),
+            axum::routing::post(transaction_actions::void_transaction),
         )
         .route(
             "/admin/system-accounts",

@@ -11,6 +11,8 @@ use crate::domain::purpose::PurposeType;
 use crate::domain::transaction::{TransactionRecord, TransactionStatus};
 use crate::AppState;
 
+use super::transaction_actions::HoldKind;
+
 fn render<T: Template>(tmpl: T) -> Response {
     match tmpl.render() {
         Ok(html) => Html(html).into_response(),
@@ -21,7 +23,7 @@ fn render<T: Template>(tmpl: T) -> Response {
     }
 }
 
-fn prefixed(state: &AppState, path: &str) -> String {
+pub(super) fn prefixed(state: &AppState, path: &str) -> String {
     format!("{}{path}", state.path_prefix)
 }
 
@@ -1178,10 +1180,11 @@ pub async fn transaction_detail(
         "Others".to_string()
     };
 
-    // Post and Void here go through the deposit service, which only accepts
-    // solo deposits. Pending transfers are posted and voided from their own
-    // page (/admin/transfers/{id}).
-    let can_post_or_void = txn.is_deposit() && txn.status == TransactionStatus::Pending;
+    // Post and Void here go to the service of the row's kind (`HoldKind`):
+    // solo deposits and deposit refunds. Pending transfers and reversals are
+    // posted and voided from their own page (/admin/transfers/{id}); payment
+    // refunds have their own buttons below.
+    let can_post_or_void = HoldKind::of(&txn).is_some() && txn.status == TransactionStatus::Pending;
 
     // Collect all non-ownership-taking fields first
     let transaction_type_label = txn.type_label().to_string();
@@ -1380,67 +1383,6 @@ pub async fn transaction_detail(
         refund_of_payment_id,
         refund_load_failed,
     })
-}
-
-/// Posts a pending deposit from its transaction page, through the deposit
-/// service of the row's account kind (normal or PB).
-pub async fn post_transaction(
-    State(state): State<AppState>,
-    Path(transaction_id): Path<Uuid>,
-) -> Response {
-    let txn = match state.transaction_repo.get_transaction(transaction_id).await {
-        Ok(t) => t,
-        Err(_) => return (StatusCode::NOT_FOUND, "Transaction not found").into_response(),
-    };
-    let posted = if txn.account_kind == crate::domain::account_kind::AccountKind::Normal {
-        state
-            .normal_deposit_service
-            .post_deposit(txn.account_id, transaction_id)
-            .await
-    } else {
-        state
-            .pb_deposit_service
-            .post_deposit(txn.account_id, transaction_id)
-            .await
-    };
-    if let Err(e) = posted {
-        tracing::error!("Failed to post deposit from detail page: {e}");
-    }
-    Redirect::to(&prefixed(
-        &state,
-        &format!("/admin/transactions/{transaction_id}"),
-    ))
-    .into_response()
-}
-
-/// Voids a pending deposit from its transaction page, like `post_transaction`.
-pub async fn void_transaction(
-    State(state): State<AppState>,
-    Path(transaction_id): Path<Uuid>,
-) -> Response {
-    let txn = match state.transaction_repo.get_transaction(transaction_id).await {
-        Ok(t) => t,
-        Err(_) => return (StatusCode::NOT_FOUND, "Transaction not found").into_response(),
-    };
-    let voided = if txn.account_kind == crate::domain::account_kind::AccountKind::Normal {
-        state
-            .normal_deposit_service
-            .void_deposit(txn.account_id, transaction_id)
-            .await
-    } else {
-        state
-            .pb_deposit_service
-            .void_deposit(txn.account_id, transaction_id, None)
-            .await
-    };
-    if let Err(e) = voided {
-        tracing::error!("Failed to void deposit from detail page: {e}");
-    }
-    Redirect::to(&prefixed(
-        &state,
-        &format!("/admin/transactions/{transaction_id}"),
-    ))
-    .into_response()
 }
 
 // ─── Refund payment handlers ──────────────────────────────────────────────────
