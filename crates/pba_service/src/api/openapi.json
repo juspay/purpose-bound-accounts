@@ -561,6 +561,16 @@
                             }
                         }
                     },
+                    "400": {
+                        "description": "ValidationError 400 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
                     "401": {
                         "description": "UnauthorizedError 401 response",
                         "content": {
@@ -2650,6 +2660,16 @@
                             }
                         }
                     },
+                    "400": {
+                        "description": "ValidationError 400 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
                     "401": {
                         "description": "UnauthorizedError 401 response",
                         "content": {
@@ -4625,9 +4645,10 @@
             },
             "Status": {
                 "type": "string",
-                "description": "Account status.",
+                "description": "Account status.\n- ACTIVE: every operation allowed.\n- SETTLING: money is being moved out. Refunds in, money out (withdrawals,\n  reversals) and post or void of holds are allowed; deposits, transfers in,\n  payments and transfers out are refused.\n- FROZEN: only post or void of existing holds.\n- CLOSED: nothing. Final.",
                 "enum": [
                     "ACTIVE",
+                    "SETTLING",
                     "FROZEN",
                     "CLOSED"
                 ]
