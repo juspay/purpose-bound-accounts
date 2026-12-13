@@ -428,8 +428,8 @@ pub struct ReversalResponse {
     pub created_at: chrono::DateTime<chrono::Utc>,
 }
 
-impl From<crate::service::transfer_service::ReversalResult> for ReversalResponse {
-    fn from(r: crate::service::transfer_service::ReversalResult) -> Self {
+impl From<crate::service::reversal::ReversalResult> for ReversalResponse {
+    fn from(r: crate::service::reversal::ReversalResult) -> Self {
         Self {
             reversal_id: r.reversal_id,
             original_transfer_id: r.original_transfer_id,
