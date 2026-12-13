@@ -79,6 +79,27 @@ fn hold_rows_filter(world: &PbaWorld, hold: &str) -> (&'static str, Uuid) {
     (column, id)
 }
 
+/// Puts the hold's rows back to `pending` with `timeout_seconds`, leaving
+/// TigerBeetle as it is: 1 lets the poller find them on its next cycle,
+/// 3600 keeps them out of its reach.
+async fn reset_hold_rows(world: &mut PbaWorld, hold: &str, timeout_seconds: i32) {
+    let (column, id) = hold_rows_filter(world, hold);
+    let sql = format!(
+        "UPDATE transactions SET status = 'pending', timeout_seconds = $2, updated_at = now() \
+         WHERE {column} = $1"
+    );
+    let result = sqlx::query(&sql)
+        .bind(id)
+        .bind(timeout_seconds)
+        .execute(db(world).await)
+        .await
+        .unwrap_or_else(|e| panic!("Failed to reset the {hold} hold's rows: {e}"));
+    assert!(
+        result.rows_affected() > 0,
+        "No rows found for the {hold} hold {id}"
+    );
+}
+
 /// Simulates a timeout poller that hasn't recorded an expiry yet: puts the
 /// hold's rows back to `pending` and moves their timeout out of the poller's
 /// reach. TigerBeetle still has the hold expired, so the next post or void
@@ -87,21 +108,16 @@ fn hold_rows_filter(world: &PbaWorld, hold: &str) -> (&'static str, Uuid) {
     regex = r"^the poller has not yet recorded the expiry of the (deposit|transfer|refund) hold$"
 )]
 async fn poller_has_not_recorded_expiry(world: &mut PbaWorld, hold: String) {
-    let (column, id) = hold_rows_filter(world, &hold);
-    let sql = format!(
-        "UPDATE transactions SET status = 'pending', timeout_seconds = $2, updated_at = now() \
-         WHERE {column} = $1"
-    );
-    let result = sqlx::query(&sql)
-        .bind(id)
-        .bind(TIMEOUT_THE_POLLER_IGNORES_SECONDS)
-        .execute(db(world).await)
-        .await
-        .unwrap_or_else(|e| panic!("Failed to reset the {hold} hold's rows: {e}"));
-    assert!(
-        result.rows_affected() > 0,
-        "No rows found for the {hold} hold {id}"
-    );
+    reset_hold_rows(world, &hold, TIMEOUT_THE_POLLER_IGNORES_SECONDS).await;
+}
+
+/// Simulates a post whose PG write was lost: TigerBeetle has the hold posted,
+/// but its rows say `pending`.
+#[when(
+    regex = r"^the (deposit|transfer|refund) hold's rows are put back to pending with timeout (\d+) seconds?$"
+)]
+async fn hold_rows_back_to_pending(world: &mut PbaWorld, hold: String, timeout_seconds: i32) {
+    reset_hold_rows(world, &hold, timeout_seconds).await;
 }
 
 #[then(regex = r#"^the (deposit|transfer|refund) hold has (\d+) rows?, all "([^"]*)"$"#)]

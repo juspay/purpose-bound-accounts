@@ -24,10 +24,10 @@
 //! pending is voided.
 //!
 //! `check_row` trusts a final PG status, so PG and TigerBeetle agree afterwards
-//! for every row the helpers send to TigerBeetle. The poller only voids rows
-//! that are still pending, so it can't overwrite a resolved one. Known gap: if
-//! TigerBeetle accepts a post and the PG write fails, and nobody retries before
-//! the timeout, the poller marks the row voided while TigerBeetle has it posted.
+//! for every row the helpers send to TigerBeetle. The timeout poller voids
+//! timed-out holds through `resolve_holds` and writes what TigerBeetle reports,
+//! so a hold TigerBeetle posted is recorded as posted even when the PG write of
+//! the post was lost.
 
 use crate::domain::transaction::{TransactionRecord, TransactionStatus};
 use crate::error::AppError;
