@@ -10,7 +10,7 @@ impl super::Client {
     ///   - [`original_deposit_id(String)`](crate::operation::void_pb_account_deposit_refund::VoidPbAccountDepositRefundOutput::original_deposit_id): (undocumented)
     ///   - [`account_id(String)`](crate::operation::void_pb_account_deposit_refund::VoidPbAccountDepositRefundOutput::account_id): (undocumented)
     ///   - [`pool(String)`](crate::operation::void_pb_account_deposit_refund::VoidPbAccountDepositRefundOutput::pool): The pool the refund debits: the deposit's (`self` or `others`).
-    ///   - [`funding_type(String)`](crate::operation::void_pb_account_deposit_refund::VoidPbAccountDepositRefundOutput::funding_type): The deposit's funding type (`self` or `third_party`): the refund credits that funding source.
+    ///   - [`funding_type(String)`](crate::operation::void_pb_account_deposit_refund::VoidPbAccountDepositRefundOutput::funding_type): The deposit's funding type (`self`, `third_party`, or `trust` for a trust-funded deposit made directly): the refund credits that funding source.
     ///   - [`amount(i64)`](crate::operation::void_pb_account_deposit_refund::VoidPbAccountDepositRefundOutput::amount): Monetary amount in the smallest currency unit (e.g., paise for INR).
     ///   - [`original_amount(i64)`](crate::operation::void_pb_account_deposit_refund::VoidPbAccountDepositRefundOutput::original_amount): The deposit's amount.
     ///   - [`remaining_refundable(i64)`](crate::operation::void_pb_account_deposit_refund::VoidPbAccountDepositRefundOutput::remaining_refundable): What is left to refund of the deposit after this refund. A replay, a post or a void reports what is left now.

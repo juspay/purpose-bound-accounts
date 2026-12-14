@@ -19,7 +19,7 @@ impl crate::operation::refund_pb_account_deposit::builders::RefundPbAccountDepos
                 }
 /// Fluent builder constructing a request to `RefundPBAccountDeposit`.
 /// 
-/// Refund a posted deposit to where it came from, in whole or in part. Debits the deposit's pool and credits the deposit's funding source: a self-funded deposit goes back to the self funding source, a third-party deposit to the third-party funding source. Records one new outbound deposit row that links to the deposit; the deposit itself is not changed. A deposit can be refunded in parts, more than once, until its whole amount is refunded: pending and posted refunds count toward it, a voided one frees its amount. Only posted self- and third-party-funded deposits can be refunded; the PB-side leg of a normal-account transfer (funding type `trust`) is undone with ReverseNormalAccountTransfer. The account must allow money out (active or settling). If the pool holds less than the amount, returns InsufficientFunds with the available amount. Set `pending` to place a hold, then post or void it with PostPBAccountDepositRefund or VoidPBAccountDepositRefund. Repeating a request with the same `idempotency_key` returns the first refund; a retry without a key makes a second refund.
+/// Refund a posted deposit to where it came from, in whole or in part. Debits the deposit's pool and credits the deposit's funding source: a self-funded deposit goes back to the self funding source, a third-party deposit to the third-party funding source, and a trust-funded deposit made directly (before trust money had to come through a normal-account transfer) to the trust funding source. Records one new outbound deposit row that links to the deposit; the deposit itself is not changed. A deposit can be refunded in parts, more than once, until its whole amount is refunded: pending and posted refunds count toward it, a voided one frees its amount. Only posted deposits can be refunded; the PB-side leg of a normal-account transfer (funding type `trust`, with a `correlation_id`) is undone with ReverseNormalAccountTransfer. The account must allow money out (active or settling). If the pool holds less than the amount, returns InsufficientFunds with the available amount. Set `pending` to place a hold, then post or void it with PostPBAccountDepositRefund or VoidPBAccountDepositRefund. Repeating a request with the same `idempotency_key` returns the first refund; a retry without a key makes a second refund. In transaction lists the refund is a `deposit` row with `direction: outbound` that names the deposit in `reverses_transaction_id`.
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct RefundPBAccountDepositFluentBuilder {
                 handle: ::std::sync::Arc<crate::client::Handle>,
@@ -152,31 +152,31 @@ impl RefundPBAccountDepositFluentBuilder {
     pub fn get_pending(&self) -> &::std::option::Option<bool> {
                     self.inner.get_pending()
                 }
-    #[allow(missing_docs)] // documentation missing in model
+    /// Seconds until the hold expires, from 1 to 2147483647; only with `pending: true`. Defaults to the service's hold timeout.
     pub fn timeout_seconds(mut self, input: i32) -> Self {
                     self.inner = self.inner.timeout_seconds(input);
                     self
                 }
-    #[allow(missing_docs)] // documentation missing in model
+    /// Seconds until the hold expires, from 1 to 2147483647; only with `pending: true`. Defaults to the service's hold timeout.
     pub fn set_timeout_seconds(mut self, input: ::std::option::Option<i32>) -> Self {
                     self.inner = self.inner.set_timeout_seconds(input);
                     self
                 }
-    #[allow(missing_docs)] // documentation missing in model
+    /// Seconds until the hold expires, from 1 to 2147483647; only with `pending: true`. Defaults to the service's hold timeout.
     pub fn get_timeout_seconds(&self) -> &::std::option::Option<i32> {
                     self.inner.get_timeout_seconds()
                 }
-    #[allow(missing_docs)] // documentation missing in model
+    /// At most 256 characters.
     pub fn description(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
                     self.inner = self.inner.description(input.into());
                     self
                 }
-    #[allow(missing_docs)] // documentation missing in model
+    /// At most 256 characters.
     pub fn set_description(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
                     self.inner = self.inner.set_description(input);
                     self
                 }
-    #[allow(missing_docs)] // documentation missing in model
+    /// At most 256 characters.
     pub fn get_description(&self) -> &::std::option::Option<::std::string::String> {
                     self.inner.get_description()
                 }

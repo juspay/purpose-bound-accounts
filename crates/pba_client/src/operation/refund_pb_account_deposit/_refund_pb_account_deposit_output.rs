@@ -11,7 +11,7 @@ pub struct RefundPbAccountDepositOutput  {
     pub account_id: ::std::string::String,
     /// The pool the refund debits: the deposit's (`self` or `others`).
     pub pool: ::std::string::String,
-    /// The deposit's funding type (`self` or `third_party`): the refund credits that funding source.
+    /// The deposit's funding type (`self`, `third_party`, or `trust` for a trust-funded deposit made directly): the refund credits that funding source.
     pub funding_type: ::std::string::String,
     /// Monetary amount in the smallest currency unit (e.g., paise for INR).
     pub amount: i64,
@@ -43,7 +43,7 @@ impl  RefundPbAccountDepositOutput  {
     pub fn pool(&self) -> &str {
         use std::ops::Deref; self.pool.deref()
     }
-    /// The deposit's funding type (`self` or `third_party`): the refund credits that funding source.
+    /// The deposit's funding type (`self`, `third_party`, or `trust` for a trust-funded deposit made directly): the refund credits that funding source.
     pub fn funding_type(&self) -> &str {
         use std::ops::Deref; self.funding_type.deref()
     }
@@ -152,17 +152,17 @@ impl RefundPbAccountDepositOutputBuilder {
     pub fn get_pool(&self) -> &::std::option::Option<::std::string::String> {
         &self.pool
     }
-    /// The deposit's funding type (`self` or `third_party`): the refund credits that funding source.
+    /// The deposit's funding type (`self`, `third_party`, or `trust` for a trust-funded deposit made directly): the refund credits that funding source.
     /// This field is required.
     pub fn funding_type(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
         self.funding_type = ::std::option::Option::Some(input.into());
         self
     }
-    /// The deposit's funding type (`self` or `third_party`): the refund credits that funding source.
+    /// The deposit's funding type (`self`, `third_party`, or `trust` for a trust-funded deposit made directly): the refund credits that funding source.
     pub fn set_funding_type(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
         self.funding_type = input; self
     }
-    /// The deposit's funding type (`self` or `third_party`): the refund credits that funding source.
+    /// The deposit's funding type (`self`, `third_party`, or `trust` for a trust-funded deposit made directly): the refund credits that funding source.
     pub fn get_funding_type(&self) -> &::std::option::Option<::std::string::String> {
         &self.funding_type
     }

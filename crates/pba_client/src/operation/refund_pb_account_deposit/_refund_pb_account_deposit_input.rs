@@ -11,9 +11,9 @@ pub struct RefundPbAccountDepositInput  {
     pub amount: ::std::option::Option<i64>,
     #[allow(missing_docs)] // documentation missing in model
     pub pending: ::std::option::Option<bool>,
-    #[allow(missing_docs)] // documentation missing in model
+    /// Seconds until the hold expires, from 1 to 2147483647; only with `pending: true`. Defaults to the service's hold timeout.
     pub timeout_seconds: ::std::option::Option<i32>,
-    #[allow(missing_docs)] // documentation missing in model
+    /// At most 256 characters.
     pub description: ::std::option::Option<::std::string::String>,
     #[allow(missing_docs)] // documentation missing in model
     pub gateway_ref: ::std::option::Option<::std::string::String>,
@@ -37,11 +37,11 @@ impl  RefundPbAccountDepositInput  {
     pub fn pending(&self) -> ::std::option::Option<bool> {
         self.pending
     }
-    #[allow(missing_docs)] // documentation missing in model
+    /// Seconds until the hold expires, from 1 to 2147483647; only with `pending: true`. Defaults to the service's hold timeout.
     pub fn timeout_seconds(&self) -> ::std::option::Option<i32> {
         self.timeout_seconds
     }
-    #[allow(missing_docs)] // documentation missing in model
+    /// At most 256 characters.
     pub fn description(&self) -> ::std::option::Option<&str> {
         self.description.as_deref()
     }
@@ -130,29 +130,29 @@ impl RefundPbAccountDepositInputBuilder {
     pub fn get_pending(&self) -> &::std::option::Option<bool> {
         &self.pending
     }
-    #[allow(missing_docs)] // documentation missing in model
+    /// Seconds until the hold expires, from 1 to 2147483647; only with `pending: true`. Defaults to the service's hold timeout.
     pub fn timeout_seconds(mut self, input: i32) -> Self {
         self.timeout_seconds = ::std::option::Option::Some(input);
         self
     }
-    #[allow(missing_docs)] // documentation missing in model
+    /// Seconds until the hold expires, from 1 to 2147483647; only with `pending: true`. Defaults to the service's hold timeout.
     pub fn set_timeout_seconds(mut self, input: ::std::option::Option<i32>) -> Self {
         self.timeout_seconds = input; self
     }
-    #[allow(missing_docs)] // documentation missing in model
+    /// Seconds until the hold expires, from 1 to 2147483647; only with `pending: true`. Defaults to the service's hold timeout.
     pub fn get_timeout_seconds(&self) -> &::std::option::Option<i32> {
         &self.timeout_seconds
     }
-    #[allow(missing_docs)] // documentation missing in model
+    /// At most 256 characters.
     pub fn description(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
         self.description = ::std::option::Option::Some(input.into());
         self
     }
-    #[allow(missing_docs)] // documentation missing in model
+    /// At most 256 characters.
     pub fn set_description(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
         self.description = input; self
     }
-    #[allow(missing_docs)] // documentation missing in model
+    /// At most 256 characters.
     pub fn get_description(&self) -> &::std::option::Option<::std::string::String> {
         &self.description
     }

@@ -19,6 +19,7 @@ impl crate::operation::list_transactions::builders::ListTransactionsInputBuilder
                 }
 /// Fluent builder constructing a request to `ListTransactions`.
 /// 
+/// Same rows as ListPBAccountTransactions: read `direction` with `type`, as a deposit refund is a `deposit` row with `direction: outbound`.
 #[deprecated(note = "Use ListPBAccountTransactions.", since = "2026-05-08")]
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct ListTransactionsFluentBuilder {

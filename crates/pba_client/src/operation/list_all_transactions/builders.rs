@@ -19,7 +19,7 @@ impl crate::operation::list_all_transactions::builders::ListAllTransactionsInput
                 }
 /// Fluent builder constructing a request to `ListAllTransactions`.
 /// 
-/// List all transactions across all accounts with offset/limit pagination.
+/// List all transactions across all accounts with offset/limit pagination. As for ListPBAccountTransactions, read `direction` with `type`: a deposit refund is a `deposit` row with `direction: outbound`.
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct ListAllTransactionsFluentBuilder {
                 handle: ::std::sync::Arc<crate::client::Handle>,

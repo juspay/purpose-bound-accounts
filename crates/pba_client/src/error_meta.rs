@@ -825,6 +825,7 @@ impl From<crate::operation::refund_pb_account_deposit::RefundPBAccountDepositErr
             crate::operation::refund_pb_account_deposit::RefundPBAccountDepositError::DepositFullyRefundedError(inner) => Error::DepositFullyRefundedError(inner),
             crate::operation::refund_pb_account_deposit::RefundPBAccountDepositError::RefundAmountInvalidError(inner) => Error::RefundAmountInvalidError(inner),
             crate::operation::refund_pb_account_deposit::RefundPBAccountDepositError::InsufficientFundsError(inner) => Error::InsufficientFundsError(inner),
+            crate::operation::refund_pb_account_deposit::RefundPBAccountDepositError::ValidationError(inner) => Error::ValidationError(inner),
             crate::operation::refund_pb_account_deposit::RefundPBAccountDepositError::InternalServerError(inner) => Error::InternalServerError(inner),
             crate::operation::refund_pb_account_deposit::RefundPBAccountDepositError::Unhandled(inner) => Error::Unhandled(inner),
         }

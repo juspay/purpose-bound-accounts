@@ -9,7 +9,7 @@ pub struct TransactionSummary  {
     pub account_id: ::std::string::String,
     #[allow(missing_docs)] // documentation missing in model
     pub account_kind: ::std::string::String,
-    /// Transaction type.
+    /// The kind of transaction the row belongs to. It doesn't say which way the money went: a `deposit` row is a deposit (`inbound`) or a deposit refund (`outbound`), a `payment` row a payment (`outbound`) or a payment refund (`inbound`). Read `direction` for that.
     pub r#type: crate::types::TransactionType,
     /// Transaction status.
     pub status: crate::types::TransactionStatus,
@@ -17,7 +17,7 @@ pub struct TransactionSummary  {
     pub amount: i64,
     /// Pool type indicating the source of funds.
     pub pool: ::std::option::Option<crate::types::PoolType>,
-    /// Transaction direction.
+    /// Whether the money came into the account (`inbound`) or left it (`outbound`).
     pub direction: crate::types::TransactionDirection,
     #[allow(missing_docs)] // documentation missing in model
     pub description: ::std::option::Option<::std::string::String>,
@@ -35,6 +35,8 @@ pub struct TransactionSummary  {
     pub funding_type: ::std::option::Option<::std::string::String>,
     #[allow(missing_docs)] // documentation missing in model
     pub correlation_id: ::std::option::Option<::std::string::String>,
+    /// On a refund or reversal row: the row it undoes. A deposit refund names its deposit, a payment refund the payment row it refunds, and the normal account's row of a transfer reversal the transfer's row. Absent on other rows.
+    pub reverses_transaction_id: ::std::option::Option<::std::string::String>,
     /// ISO 8601 date-time.
     pub created_at: ::aws_smithy_types::DateTime,
 }
@@ -51,7 +53,7 @@ impl  TransactionSummary  {
     pub fn account_kind(&self) -> &str {
         use std::ops::Deref; self.account_kind.deref()
     }
-    /// Transaction type.
+    /// The kind of transaction the row belongs to. It doesn't say which way the money went: a `deposit` row is a deposit (`inbound`) or a deposit refund (`outbound`), a `payment` row a payment (`outbound`) or a payment refund (`inbound`). Read `direction` for that.
     pub fn r#type(&self) -> &crate::types::TransactionType {
         &self.r#type
     }
@@ -67,7 +69,7 @@ impl  TransactionSummary  {
     pub fn pool(&self) -> ::std::option::Option<&crate::types::PoolType> {
         self.pool.as_ref()
     }
-    /// Transaction direction.
+    /// Whether the money came into the account (`inbound`) or left it (`outbound`).
     pub fn direction(&self) -> &crate::types::TransactionDirection {
         &self.direction
     }
@@ -103,6 +105,10 @@ impl  TransactionSummary  {
     pub fn correlation_id(&self) -> ::std::option::Option<&str> {
         self.correlation_id.as_deref()
     }
+    /// On a refund or reversal row: the row it undoes. A deposit refund names its deposit, a payment refund the payment row it refunds, and the normal account's row of a transfer reversal the transfer's row. Absent on other rows.
+    pub fn reverses_transaction_id(&self) -> ::std::option::Option<&str> {
+        self.reverses_transaction_id.as_deref()
+    }
     /// ISO 8601 date-time.
     pub fn created_at(&self) -> &::aws_smithy_types::DateTime {
         &self.created_at
@@ -135,6 +141,7 @@ pub struct TransactionSummaryBuilder {
     pub(crate) gateway_ref: ::std::option::Option<::std::string::String>,
     pub(crate) funding_type: ::std::option::Option<::std::string::String>,
     pub(crate) correlation_id: ::std::option::Option<::std::string::String>,
+    pub(crate) reverses_transaction_id: ::std::option::Option<::std::string::String>,
     pub(crate) created_at: ::std::option::Option<::aws_smithy_types::DateTime>,
 }
 impl TransactionSummaryBuilder {
@@ -180,17 +187,17 @@ impl TransactionSummaryBuilder {
     pub fn get_account_kind(&self) -> &::std::option::Option<::std::string::String> {
         &self.account_kind
     }
-    /// Transaction type.
+    /// The kind of transaction the row belongs to. It doesn't say which way the money went: a `deposit` row is a deposit (`inbound`) or a deposit refund (`outbound`), a `payment` row a payment (`outbound`) or a payment refund (`inbound`). Read `direction` for that.
     /// This field is required.
     pub fn r#type(mut self, input: crate::types::TransactionType) -> Self {
         self.r#type = ::std::option::Option::Some(input);
         self
     }
-    /// Transaction type.
+    /// The kind of transaction the row belongs to. It doesn't say which way the money went: a `deposit` row is a deposit (`inbound`) or a deposit refund (`outbound`), a `payment` row a payment (`outbound`) or a payment refund (`inbound`). Read `direction` for that.
     pub fn set_type(mut self, input: ::std::option::Option<crate::types::TransactionType>) -> Self {
         self.r#type = input; self
     }
-    /// Transaction type.
+    /// The kind of transaction the row belongs to. It doesn't say which way the money went: a `deposit` row is a deposit (`inbound`) or a deposit refund (`outbound`), a `payment` row a payment (`outbound`) or a payment refund (`inbound`). Read `direction` for that.
     pub fn get_type(&self) -> &::std::option::Option<crate::types::TransactionType> {
         &self.r#type
     }
@@ -235,17 +242,17 @@ impl TransactionSummaryBuilder {
     pub fn get_pool(&self) -> &::std::option::Option<crate::types::PoolType> {
         &self.pool
     }
-    /// Transaction direction.
+    /// Whether the money came into the account (`inbound`) or left it (`outbound`).
     /// This field is required.
     pub fn direction(mut self, input: crate::types::TransactionDirection) -> Self {
         self.direction = ::std::option::Option::Some(input);
         self
     }
-    /// Transaction direction.
+    /// Whether the money came into the account (`inbound`) or left it (`outbound`).
     pub fn set_direction(mut self, input: ::std::option::Option<crate::types::TransactionDirection>) -> Self {
         self.direction = input; self
     }
-    /// Transaction direction.
+    /// Whether the money came into the account (`inbound`) or left it (`outbound`).
     pub fn get_direction(&self) -> &::std::option::Option<crate::types::TransactionDirection> {
         &self.direction
     }
@@ -353,6 +360,19 @@ impl TransactionSummaryBuilder {
     pub fn get_correlation_id(&self) -> &::std::option::Option<::std::string::String> {
         &self.correlation_id
     }
+    /// On a refund or reversal row: the row it undoes. A deposit refund names its deposit, a payment refund the payment row it refunds, and the normal account's row of a transfer reversal the transfer's row. Absent on other rows.
+    pub fn reverses_transaction_id(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
+        self.reverses_transaction_id = ::std::option::Option::Some(input.into());
+        self
+    }
+    /// On a refund or reversal row: the row it undoes. A deposit refund names its deposit, a payment refund the payment row it refunds, and the normal account's row of a transfer reversal the transfer's row. Absent on other rows.
+    pub fn set_reverses_transaction_id(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
+        self.reverses_transaction_id = input; self
+    }
+    /// On a refund or reversal row: the row it undoes. A deposit refund names its deposit, a payment refund the payment row it refunds, and the normal account's row of a transfer reversal the transfer's row. Absent on other rows.
+    pub fn get_reverses_transaction_id(&self) -> &::std::option::Option<::std::string::String> {
+        &self.reverses_transaction_id
+    }
     /// ISO 8601 date-time.
     /// This field is required.
     pub fn created_at(mut self, input: ::aws_smithy_types::DateTime) -> Self {
@@ -432,6 +452,8 @@ impl TransactionSummaryBuilder {
                 funding_type: self.funding_type
                 ,
                 correlation_id: self.correlation_id
+                ,
+                reverses_transaction_id: self.reverses_transaction_id
                 ,
                 created_at: self.created_at
                     .ok_or_else(||
