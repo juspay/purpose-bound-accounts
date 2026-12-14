@@ -82,6 +82,37 @@ Feature: Transfers from a PB account to a normal account
     And the available others should be 5000
     And the normal account balance is 0
 
+  # TigerBeetle expires a hold on its own. Until the poller records the
+  # expiry both rows say pending, and a post or void learns of it from
+  # TigerBeetle.
+  @api
+  Scenario: Posting a transfer to a normal account TigerBeetle expired before the poller is refused
+    Given a normal account exists for holder "pbt-wes-01"
+    And a "health" account exists for holder "pbt-wes-01" with origin IFSC "HDFC0081023" and account number "9081023001"
+    And the account has 0 in self-pool and 5000 in others-pool
+    When I place a hold to transfer 2000 paisa from the PB account's others pool to the normal account with timeout 1 second
+    And I wait 3 seconds for the timeout poller
+    And the poller has not yet recorded the expiry of the transfer to the normal account hold
+    And I attempt to post the transfer to the normal account
+    Then the transfer fails with "TransactionNotPending"
+    And the transfer to the normal account hold has 2 rows, all "voided"
+    And the available others should be 5000
+    And the normal account balance is 0
+
+  @api
+  Scenario: Voiding a transfer to a normal account TigerBeetle expired before the poller succeeds
+    Given a normal account exists for holder "pbt-xia-01"
+    And a "health" account exists for holder "pbt-xia-01" with origin IFSC "HDFC0081024" and account number "9081024001"
+    And the account has 0 in self-pool and 5000 in others-pool
+    When I place a hold to transfer 2000 paisa from the PB account's others pool to the normal account with timeout 1 second
+    And I wait 3 seconds for the timeout poller
+    And the poller has not yet recorded the expiry of the transfer to the normal account hold
+    And I void the transfer to the normal account
+    Then the transfer to the normal account is "voided"
+    And the transfer to the normal account hold has 2 rows, all "voided"
+    And the available others should be 5000
+    And the normal account balance is 0
+
   @api
   Scenario: The timeout poller records a transfer to a normal account TigerBeetle posted as posted
     Given a normal account exists for holder "pbt-fay-01"
