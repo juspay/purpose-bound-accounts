@@ -50,8 +50,10 @@ string FundingType
 /// Account status.
 /// - ACTIVE: every operation allowed.
 /// - SETTLING: money is being moved out. Refunds in, money out (withdrawals,
-///   reversals) and post or void of holds are allowed; deposits, transfers in,
-///   payments and transfers out are refused.
+///   reversals, deposit refunds, transfers from a PB account to a normal
+///   account) and post or void of holds are allowed; deposits, transfers in,
+///   payments and transfers from a normal account to a PB account are
+///   refused.
 /// - FROZEN: only post or void of existing holds.
 /// - CLOSED: nothing. Final.
 enum Status {

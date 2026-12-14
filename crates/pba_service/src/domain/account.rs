@@ -27,7 +27,8 @@ pub enum AccountUse {
     Spending,
     /// Payment refunds; the credit of a transfer reversal.
     RefundIn,
-    /// Withdrawals; the debit of a transfer reversal.
+    /// Withdrawals and deposit refunds; the debit of a transfer reversal and
+    /// of a transfer to a normal account.
     MoneyOut,
     /// Posting or voiding a hold that already exists.
     HoldResolution,

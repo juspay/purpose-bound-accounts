@@ -72,7 +72,7 @@ PostgreSQL (account metadata)  +  TigerBeetle (ledger / balances)
 
 **Account status.** An account is `active`, `settling`, `frozen` or `closed`. Each leg of an operation checks its own account:
 
-| Status | Money in (deposits, transfers in) | Spending (payments, transfers out) | Refunds in | Money out (withdrawals, reversals, deposit refunds, transfers to normal accounts) | Post or void holds |
+| Status | Money in (deposits, transfers in) | Spending (payments, transfers from a normal account to a PB account) | Refunds in | Money out (withdrawals, reversals, deposit refunds, transfers to normal accounts) | Post or void holds |
 |---|---|---|---|---|---|
 | `active` | yes | yes | yes | yes | yes |
 | `settling` | no | no | yes | yes | yes |
