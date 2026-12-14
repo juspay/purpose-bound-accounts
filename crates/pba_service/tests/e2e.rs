@@ -139,6 +139,9 @@ pub struct PbaWorld {
     last_normal_label: Option<String>,
     /// Normal account ids returned by creates sent concurrently
     concurrent_normal_account_ids: Option<Vec<String>>,
+    /// Holders of the normal accounts the last list returned, and its total
+    listed_normal_account_holders: Option<Vec<String>>,
+    listed_normal_accounts_total: Option<i64>,
     /// Connection to the e2e database, opened on first use by steps that
     /// read or rewrite rows directly (see `steps::hold_steps`)
     db: Option<sqlx::PgPool>,
@@ -287,6 +290,8 @@ impl Default for PbaWorld {
             previous_normal_account_id: None,
             last_normal_label: None,
             concurrent_normal_account_ids: None,
+            listed_normal_account_holders: None,
+            listed_normal_accounts_total: None,
             db: None,
         }
     }

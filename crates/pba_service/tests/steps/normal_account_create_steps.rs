@@ -3,9 +3,11 @@
 //! it in `previous_normal_account_id`) or the error.
 //!
 //! A normal-account idempotency key is unique across every normal account,
-//! so these steps add the scenario run's tag to each key they are given
-//! (`scoped`): the same key within a scenario is the same key, and a
-//! scenario run again against the same database starts afresh.
+//! and a list by holder sees every account the holder has. So these steps
+//! add the scenario run's tag to each key, and to each holder they list by,
+//! that they are given (`scoped`): the same value within a scenario is the
+//! same value, and a scenario run again against the same database starts
+//! afresh.
 
 use cucumber::{given, then, when};
 use uuid::Uuid;
@@ -170,4 +172,82 @@ async fn label_is(world: &mut PbaWorld, expected: String) {
         world.last_error
     );
     assert_eq!(world.last_normal_label.as_deref(), Some(expected.as_str()));
+}
+
+// ── Listing by holder ──
+
+/// Creates `count` normal accounts for the holder `holder`, scoped to this
+/// scenario run, so a list by that holder sees only them.
+#[given(regex = r#"^(\d+) normal accounts? exists? for holder "([^"]*)"$"#)]
+async fn accounts_exist_for_holder(world: &mut PbaWorld, count: usize, holder: String) {
+    let holder = scoped(world, &holder);
+    for _ in 0..count {
+        world
+            .client
+            .create_normal_account()
+            .holder_id(&holder)
+            .send()
+            .await
+            .unwrap_or_else(|e| panic!("Failed to create a normal account for {holder}: {e:?}"));
+    }
+}
+
+async fn list(world: &mut PbaWorld, holder: &str, offset: Option<i64>, limit: Option<i64>) {
+    let result = world
+        .client
+        .list_normal_accounts()
+        .holder_id(scoped(world, holder))
+        .set_offset(offset)
+        .set_limit(limit)
+        .send()
+        .await;
+    match result {
+        Ok(out) => {
+            world.listed_normal_account_holders = Some(
+                out.accounts()
+                    .iter()
+                    .map(|a| a.holder_id().to_string())
+                    .collect(),
+            );
+            world.listed_normal_accounts_total = Some(out.total());
+            world.last_error = None;
+        }
+        Err(e) => {
+            world.listed_normal_account_holders = None;
+            world.listed_normal_accounts_total = None;
+            world.last_error = Some(crate::pba_error(&e));
+        }
+    }
+}
+
+#[when(regex = r#"^I list the normal accounts of holder "([^"]*)"$"#)]
+async fn list_by_holder(world: &mut PbaWorld, holder: String) {
+    list(world, &holder, None, None).await;
+}
+
+#[when(
+    regex = r#"^I list the normal accounts of holder "([^"]*)" with offset (\d+) and limit (\d+)$"#
+)]
+async fn list_page_by_holder(world: &mut PbaWorld, holder: String, offset: i64, limit: i64) {
+    list(world, &holder, Some(offset), Some(limit)).await;
+}
+
+#[then(regex = r"^the list shows (\d+) accounts? of (\d+)$")]
+async fn list_shows(world: &mut PbaWorld, shown: usize, total: i64) {
+    let holders = world
+        .listed_normal_account_holders
+        .as_ref()
+        .unwrap_or_else(|| panic!("The list failed: {:?}", world.last_error));
+    assert_eq!(holders.len(), shown, "{holders:?}");
+    assert_eq!(world.listed_normal_accounts_total, Some(total));
+}
+
+#[then(regex = r#"^every listed account belongs to holder "([^"]*)"$"#)]
+async fn every_listed_account_belongs_to(world: &mut PbaWorld, holder: String) {
+    let holder = scoped(world, &holder);
+    let holders = world
+        .listed_normal_account_holders
+        .as_ref()
+        .expect("No list recorded");
+    assert!(holders.iter().all(|h| *h == holder), "{holders:?}");
 }

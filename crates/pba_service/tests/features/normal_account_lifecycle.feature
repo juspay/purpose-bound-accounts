@@ -129,3 +129,22 @@ Feature: Normal account lifecycle
     And TigerBeetle has the normal account open
     When I deposit 1000 paisa to the normal account
     Then the normal account balance is 1000
+
+  # Listing by holder. The steps scope each holder to the scenario run, so a
+  # list sees only the accounts this scenario made.
+
+  @api
+  Scenario: Listing normal accounts by holder returns only that holder's accounts
+    Given 2 normal accounts exist for holder "na-list-fay-01"
+    And 1 normal account exists for holder "na-list-fay-02"
+    When I list the normal accounts of holder "na-list-fay-01"
+    Then the list shows 2 accounts of 2
+    And every listed account belongs to holder "na-list-fay-01"
+
+  @api
+  Scenario: Normal accounts of a holder are listed a page at a time
+    Given 3 normal accounts exist for holder "na-list-gus-01"
+    When I list the normal accounts of holder "na-list-gus-01" with offset 0 and limit 2
+    Then the list shows 2 accounts of 3
+    When I list the normal accounts of holder "na-list-gus-01" with offset 2 and limit 2
+    Then the list shows 1 account of 3
