@@ -189,6 +189,8 @@ impl TransactionRecord {
             (TransactionType::Deposit, TransactionStatus::Voided) => "Deposit (Voided)",
             (TransactionType::Payment, _) if self.reverses_transaction_id.is_some() => "Refund",
             (TransactionType::Payment, _) => "Payment",
+            (TransactionType::Withdrawal, TransactionStatus::Pending) => "Withdrawal (Pending)",
+            (TransactionType::Withdrawal, TransactionStatus::Voided) => "Withdrawal (Voided)",
             (TransactionType::Withdrawal, _) => "Withdrawal",
             (TransactionType::Transfer, _) if self.reverses_transaction_id.is_some() => "Reversal",
             (TransactionType::Transfer, TransactionStatus::Pending) => "Transfer (Pending)",
@@ -434,6 +436,21 @@ mod tests {
                 !make(transaction_type, None).is_withdrawal(),
                 "{transaction_type:?}"
             );
+        }
+    }
+
+    #[test]
+    fn a_withdrawal_label_names_a_hold_and_a_voided_one() {
+        for (status, label) in [
+            (TransactionStatus::Pending, "Withdrawal (Pending)"),
+            (TransactionStatus::Settled, "Withdrawal"),
+            (TransactionStatus::Voided, "Withdrawal (Voided)"),
+        ] {
+            let row = TransactionRecord {
+                status,
+                ..make(TransactionType::Withdrawal, None)
+            };
+            assert_eq!(row.type_label(), label, "{status:?}");
         }
     }
 }

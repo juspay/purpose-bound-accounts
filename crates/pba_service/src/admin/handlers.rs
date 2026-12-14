@@ -9,14 +9,15 @@ use uuid::Uuid;
 use crate::domain::banking::{AccountNumber, Ifsc};
 use crate::domain::purpose::PurposeType;
 use crate::domain::transaction::{TransactionRecord, TransactionStatus};
-use crate::service::withdrawal_common::NewWithdrawal;
 use crate::AppState;
 
 use super::deposit_refund_handlers::{deposit_refund_panel, DepositRefundPanel};
+use super::form_key;
 use super::hold_action::ActionFailure;
 use super::hold_kind::HoldKind;
 use super::page::{prefixed, render};
 use super::refund_form::FormValues;
+use super::withdrawal_form::{destination_label, next_page, WithdrawalForm, WithdrawalFormValues};
 
 #[derive(Template)]
 #[template(path = "admin/login.html")]
@@ -714,7 +715,11 @@ struct WithdrawalTemplate {
     prefix: String,
     account_id: String,
     purpose_code: String,
+    /// Sent back with the form, so a resubmit replays the first withdrawal.
+    idempotency_key: String,
     error: Option<String>,
+    /// What the fields show: a new form's, or what was entered.
+    values: WithdrawalFormValues,
 }
 
 pub async fn withdrawal_form(
@@ -729,35 +734,37 @@ pub async fn withdrawal_form(
         prefix: state.path_prefix.clone(),
         account_id: account_id.to_string(),
         purpose_code: account.purpose_code,
+        idempotency_key: form_key::fresh(),
         error: None,
+        values: WithdrawalFormValues::default(),
     })
 }
 
-#[derive(Deserialize)]
-pub struct WithdrawalForm {
-    amount: u64,
-    gateway_ref: Option<String>,
-}
-
+/// Withdraws from the PB account's self pool, at once or behind a hold. A
+/// hold opens its own page, where Post and Void are; a withdrawal made at
+/// once returns to the account. A refused form comes back with the error and
+/// what was entered.
 pub async fn process_withdrawal(
     State(state): State<AppState>,
     Path(account_id): Path<Uuid>,
     axum::extract::Form(form): axum::extract::Form<WithdrawalForm>,
 ) -> Response {
-    let gateway_ref = form.gateway_ref.as_deref().filter(|s| !s.is_empty());
-    let request = NewWithdrawal {
-        amount: form.amount,
-        gateway_ref,
-        ..NewWithdrawal::default()
+    let result = match form.to_new_withdrawal() {
+        Ok(request) => {
+            state
+                .pb_withdrawal_service
+                .withdraw(account_id, request)
+                .await
+        }
+        Err(e) => Err(e),
     };
-    match state
-        .pb_withdrawal_service
-        .withdraw(account_id, request)
-        .await
-    {
-        Ok(_) => Redirect::to(&prefixed(&state, &format!("/admin/accounts/{account_id}")))
-            .into_response(),
+    match result {
+        Ok(withdrawal) => {
+            let account_page = format!("/admin/accounts/{account_id}");
+            Redirect::to(&prefixed(&state, &next_page(&withdrawal, &account_page))).into_response()
+        }
         Err(e) => {
+            tracing::warn!(account_id = %account_id, error = %e, "PB withdrawal refused");
             let purpose_code = state
                 .pb_account_repo
                 .get_account(account_id)
@@ -768,7 +775,9 @@ pub async fn process_withdrawal(
                 prefix: state.path_prefix.clone(),
                 account_id: account_id.to_string(),
                 purpose_code,
+                idempotency_key: form_key::fresh(),
                 error: Some(format!("{e}")),
+                values: form.values(),
             })
         }
     }
@@ -1090,6 +1099,8 @@ struct TransactionDetailTemplate {
     source_ifsc: String,
     source_account: String,
     gateway_ref: String,
+    /// Where a withdrawal pays out (`destination_label`); "—" when unknown.
+    destination: String,
     merchant_id: String,
     merchant_mcc: String,
     description: String,
@@ -1193,14 +1204,19 @@ pub(super) async fn render_transaction_detail(
     };
 
     // Post and Void here go to the service of the row's kind (`HoldKind`):
-    // solo deposits and deposit refunds. Pending transfers and reversals are
-    // posted and voided from their own page (/admin/transfers/{id}); payment
-    // refunds have their own buttons below.
+    // solo deposits, deposit refunds and withdrawals. Pending transfers and
+    // reversals are posted and voided from their own page
+    // (/admin/transfers/{id}); payment refunds have their own buttons below.
     let can_post_or_void = HoldKind::of(&txn).is_some() && txn.status == TransactionStatus::Pending;
     let deposit_refunds = deposit_refund_panel(state, &txn).await;
 
     // Collect all non-ownership-taking fields first
     let transaction_type_label = txn.type_label().to_string();
+    let destination = destination_label(
+        txn.destination_ifsc.as_deref(),
+        txn.destination_account_masked.as_deref(),
+        txn.destination_vpa.as_deref(),
+    );
     let status = txn.status.as_str().to_string();
     let direction = txn.direction.label().to_string();
     let direction_class = txn.direction.css_class().to_string();
@@ -1378,6 +1394,7 @@ pub(super) async fn render_transaction_detail(
         source_ifsc,
         source_account,
         gateway_ref,
+        destination,
         merchant_id,
         merchant_mcc,
         description,
@@ -1609,6 +1626,7 @@ mod tests {
             source_ifsc: "HDFC0001234".to_string(),
             source_account: "1234567890".to_string(),
             gateway_ref: "gw-ref-77".to_string(),
+            destination: "—".to_string(),
             merchant_id: "—".to_string(),
             merchant_mcc: "—".to_string(),
             description: "—".to_string(),
@@ -1654,6 +1672,7 @@ mod tests {
             source_ifsc: "—".to_string(),
             source_account: "—".to_string(),
             gateway_ref: "gw-pay-123".to_string(),
+            destination: "—".to_string(),
             merchant_id: "MERCH-1".to_string(),
             merchant_mcc: "8011".to_string(),
             description: "Doctor visit".to_string(),
@@ -1699,6 +1718,7 @@ mod tests {
             source_ifsc: "—".to_string(),
             source_account: "—".to_string(),
             gateway_ref: "gw-wd-456".to_string(),
+            destination: "HDFC0009999 · XXXXXX1234".to_string(),
             merchant_id: "—".to_string(),
             merchant_mcc: "—".to_string(),
             description: "—".to_string(),
@@ -1856,6 +1876,80 @@ mod tests {
             "expected `—` after Gateway Ref label, got: {}",
             snippet
         );
+    }
+
+    #[test]
+    fn renders_the_destination_of_a_withdrawal() {
+        let html = withdrawal_posted_fixture().render().expect("render");
+        let marker = "Destination:</strong>";
+        let at = html
+            .find(marker)
+            .expect("Destination label not found on withdrawal detail");
+        let after: String = html[at + marker.len()..].chars().take(80).collect();
+        assert!(after.contains("HDFC0009999 · XXXXXX1234"), "{after}");
+    }
+
+    #[test]
+    fn a_pending_withdrawal_shows_post_and_void() {
+        let mut f = withdrawal_posted_fixture();
+        f.status = "pending".to_string();
+        f.can_post_or_void = true;
+        let html = f.render().expect("render");
+        for action in ["post", "void"] {
+            let needle =
+                format!("/admin/transactions/44444444-4444-4444-4444-444444444444/{action}");
+            assert!(html.contains(&needle), "expected `{needle}` in:\n{html}");
+        }
+    }
+
+    fn pb_withdrawal_form(values: WithdrawalFormValues) -> WithdrawalTemplate {
+        WithdrawalTemplate {
+            prefix: String::new(),
+            account_id: "acc".into(),
+            purpose_code: "health".into(),
+            idempotency_key: "form-key-1".into(),
+            error: None,
+            values,
+        }
+    }
+
+    #[test]
+    fn a_new_pb_withdrawal_form_carries_its_key_and_withdraws_at_once() {
+        let html = pb_withdrawal_form(WithdrawalFormValues::default())
+            .render()
+            .expect("render");
+        assert!(
+            html.contains(r#"name="idempotency_key" value="form-key-1""#),
+            "{html}"
+        );
+        assert!(html.contains(r#"value="settle" checked"#), "{html}");
+        assert!(!html.contains(r#"value="pending" checked"#), "{html}");
+    }
+
+    #[test]
+    fn a_refused_pb_withdrawal_form_shows_what_was_entered() {
+        let values = WithdrawalFormValues {
+            amount: "1000".into(),
+            gateway_ref: "gw \"1\"".into(),
+            pending: true,
+            timeout_seconds: "90".into(),
+            destination_ifsc: "HDFC1234".into(),
+            destination_account_masked: "XXXXXX1234".into(),
+            destination_vpa: "holder@okbank".into(),
+        };
+        let html = pb_withdrawal_form(values).render().expect("render");
+        for needle in [
+            r#"value="1000""#,
+            r#"value="gw &#34;1&#34;""#,
+            r#"value="pending" checked"#,
+            r#"value="90""#,
+            r#"value="HDFC1234""#,
+            r#"value="XXXXXX1234""#,
+            r#"value="holder@okbank""#,
+        ] {
+            assert!(html.contains(needle), "expected `{needle}` in:\n{html}");
+        }
+        assert!(!html.contains(r#"value="settle" checked"#), "{html}");
     }
 
     #[test]

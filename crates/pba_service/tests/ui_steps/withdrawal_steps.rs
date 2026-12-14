@@ -201,3 +201,146 @@ async fn then_withdrawal_rejected_not_active(world: &mut UiWorld) {
         err.kind
     );
 }
+
+// ---------------------------------------------------------------------------
+// Holds and destinations on the withdrawal forms
+// ---------------------------------------------------------------------------
+
+async fn current_page(world: &mut UiWorld) -> String {
+    let page = world.ensure_page().await;
+    page.content().await.expect("Failed to read the page")
+}
+
+/// The start of a page, for assertion messages. Cut by characters, so a
+/// multi-byte character such as `₹` is never split.
+fn snippet(content: &str) -> String {
+    content.chars().take(2000).collect()
+}
+
+/// Sets the open form's input `name` to `value`.
+async fn fill(world: &mut UiWorld, name: &str, value: &str) {
+    let js = format!(
+        r#"(() => {{
+            const input = document.querySelector("input[name='{name}']");
+            if (!input) throw new Error('No {name} input on the withdrawal form');
+            input.value = {value};
+        }})()"#,
+        value = serde_json::to_string(value).expect("a string serialises"),
+    );
+    let page = world.ensure_page().await;
+    page.evaluate(js)
+        .await
+        .unwrap_or_else(|e| panic!("Failed to fill {name}: {e:?}"));
+}
+
+#[when(regex = r"^I open the withdrawal form for the (PB|normal) account$")]
+async fn open_withdrawal_form(world: &mut UiWorld, kind: String) {
+    let path = if kind == "PB" {
+        let account_id = world.account_id.clone().expect("No PB account");
+        format!("/admin/accounts/{account_id}/withdrawal")
+    } else {
+        let account_id = world
+            .last_normal_account_id
+            .clone()
+            .expect("No normal account");
+        format!("/admin/normal-accounts/{account_id}/withdrawal")
+    };
+    let url = world.url(&path);
+    let page = world.ensure_page().await;
+    page.goto(url)
+        .await
+        .expect("Failed to open the withdrawal form");
+    sleep(Duration::from_millis(400)).await;
+}
+
+#[when(regex = r"^I fill the withdrawal form with (\d+) paisa$")]
+async fn fill_withdrawal_amount(world: &mut UiWorld, amount: u64) {
+    fill(world, "amount", &amount.to_string()).await;
+}
+
+#[when(regex = r#"^I fill the withdrawal timeout with "([^"]*)"$"#)]
+async fn fill_withdrawal_timeout(world: &mut UiWorld, timeout: String) {
+    fill(world, "timeout_seconds", &timeout).await;
+}
+
+#[when(regex = r#"^I fill the withdrawal destination with IFSC "([^"]*)" and account "([^"]*)"$"#)]
+async fn fill_withdrawal_bank(world: &mut UiWorld, ifsc: String, account: String) {
+    fill(world, "destination_ifsc", &ifsc).await;
+    fill(world, "destination_account_masked", &account).await;
+}
+
+#[when(regex = r#"^I fill the withdrawal destination with VPA "([^"]*)"$"#)]
+async fn fill_withdrawal_vpa(world: &mut UiWorld, vpa: String) {
+    fill(world, "destination_vpa", &vpa).await;
+}
+
+/// Submits the open withdrawal form. A hold lands on its own transaction
+/// page, a withdrawal made at once on the account page, and a refused one
+/// stays on the form with the error.
+#[when("I submit the withdrawal form")]
+async fn submit_withdrawal_form(world: &mut UiWorld) {
+    let page = world.ensure_page().await;
+    page.find_element("button[type='submit']")
+        .await
+        .expect("No submit button on the withdrawal form")
+        .click()
+        .await
+        .expect("Failed to submit the withdrawal form");
+    sleep(Duration::from_millis(1000)).await;
+}
+
+#[then(regex = r#"^the withdrawal form shows an error containing "([^"]*)"$"#)]
+async fn withdrawal_form_shows_error(world: &mut UiWorld, needle: String) {
+    let content = current_page(world).await;
+    assert!(
+        content.contains("id=\"form-error\"") && content.contains(&needle),
+        "Expected a withdrawal form error containing {needle:?}. Page snippet: {}",
+        snippet(&content)
+    );
+}
+
+/// Reads the withdrawal form the browser shows after a refused submit.
+#[then(
+    regex = r#"^the withdrawal form keeps amount (\d+), timeout "([^"]*)", IFSC "([^"]*)", account "([^"]*)" and "Hold as pending" selected$"#
+)]
+async fn withdrawal_form_keeps(
+    world: &mut UiWorld,
+    amount: String,
+    timeout: String,
+    ifsc: String,
+    account: String,
+) {
+    use super::refund_form_steps::{input_value, mode_selected};
+    let content = current_page(world).await;
+    let page_snippet = snippet(&content);
+    for (name, expected) in [
+        ("amount", amount.as_str()),
+        ("timeout_seconds", timeout.as_str()),
+        ("destination_ifsc", ifsc.as_str()),
+        ("destination_account_masked", account.as_str()),
+    ] {
+        assert_eq!(
+            input_value(&content, name).unwrap_or_default(),
+            expected,
+            "{name}. Page snippet: {page_snippet}"
+        );
+    }
+    assert!(
+        mode_selected(&content, "pending") && !mode_selected(&content, "settle"),
+        "expected \"Hold as pending\" selected. Page snippet: {page_snippet}"
+    );
+}
+
+#[then(regex = r#"^the transaction detail should show destination "([^"]*)"$"#)]
+async fn detail_shows_destination(world: &mut UiWorld, expected: String) {
+    let content = current_page(world).await;
+    let marker = "Destination:</strong>";
+    let at = content
+        .find(marker)
+        .unwrap_or_else(|| panic!("No Destination on the page: {}", snippet(&content)));
+    let after: String = content[at + marker.len()..].chars().take(200).collect();
+    assert!(
+        after.contains(&expected),
+        "expected destination {expected:?}, after the label: {after}"
+    );
+}
