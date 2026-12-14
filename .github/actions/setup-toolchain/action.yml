@@ -32,17 +32,12 @@ runs:
       uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
     # Keep in step with the Zig tarball in the Dockerfile and zig_0_14 in flake.nix.
+    # ci.yml sets ZIG_PATH to this Zig after each use of this action:
+    # tigerbeetle-unofficial-sys builds with the Zig at ZIG_PATH.
     - name: Install Zig 0.14
       uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
       with:
         version: 0.14.1
-
-    # tigerbeetle-unofficial-sys builds with the Zig at ZIG_PATH. zizmor flags any
-    # GITHUB_ENV write in a composite action because it can't see the caller's
-    # trigger; this value is the path of the Zig installed by the step above.
-    - name: Set ZIG_PATH
-      shell: bash
-      run: echo "ZIG_PATH=$(command -v zig)" >> "$GITHUB_ENV" # zizmor: ignore[github-env]
 
     - name: Install process-compose
       if: inputs.with-tigerbeetle == 'true'

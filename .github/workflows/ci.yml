@@ -68,6 +68,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: $/.github/actions/setup-toolchain
+      - name: Set ZIG_PATH
+        run: echo "ZIG_PATH=$(command -v zig)" >> "$GITHUB_ENV"
       - run: just fmt-check
       - run: just lint
       - run: just build
@@ -97,6 +99,8 @@ jobs:
       - uses: $/.github/actions/setup-toolchain
         with:
           with-tigerbeetle: "true"
+      - name: Set ZIG_PATH
+        run: echo "ZIG_PATH=$(command -v zig)" >> "$GITHUB_ENV"
       - run: just build
       - run: just e2e-start
       - run: just api-e2e-run
@@ -129,6 +133,8 @@ jobs:
         with:
           with-tigerbeetle: "true"
           with-chromium: "true"
+      - name: Set ZIG_PATH
+        run: echo "ZIG_PATH=$(command -v zig)" >> "$GITHUB_ENV"
       - run: just build
       - run: just e2e-start
       - run: just ui-e2e-run
