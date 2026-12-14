@@ -2,10 +2,11 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{filled, NormalAccountResponse};
+use super::NormalAccountResponse;
 use crate::domain::banking::{AccountNumber, Ifsc};
 use crate::domain::normal_account::NewNormalAccount;
 use crate::error::AppError;
+use crate::input::filled;
 
 #[derive(Debug, Deserialize)]
 pub struct CreateNormalAccountRequest {

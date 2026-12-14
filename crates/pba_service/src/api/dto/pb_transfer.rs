@@ -4,9 +4,9 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::filled;
 use crate::domain::pool::PoolType;
 use crate::error::AppError;
+use crate::input::filled;
 use crate::service::pb_transfer::{NewPbTransfer, PbTransferResult};
 
 #[derive(Debug, Deserialize)]

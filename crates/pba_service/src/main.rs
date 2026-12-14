@@ -8,6 +8,7 @@ mod auth;
 mod config;
 mod domain;
 mod error;
+mod input;
 mod repository;
 pub mod secrets;
 mod secrets_kms;

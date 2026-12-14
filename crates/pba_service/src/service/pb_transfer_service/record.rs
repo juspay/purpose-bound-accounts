@@ -14,6 +14,7 @@ use crate::domain::transaction::{
 use crate::domain::transfer::TransferLegs;
 use crate::error::AppError;
 use crate::repository::ledger_repo::PB_TO_NORMAL_TRANSFER_CODE;
+use crate::service::money_out::{available, roll_back};
 use crate::service::pb_transfer::{replay, NewPbTransfer, PbTransferResult};
 
 /// What both legs of a new transfer share.
@@ -265,7 +266,7 @@ impl PbTransferService {
         match moved {
             Err(AppError::ExceedsBalance) => Err(AppError::InsufficientFunds {
                 requested: amount,
-                available: self.available(route).await?,
+                available: available(&self.ledger_repo, route.debit_tb_id).await?,
             }),
             Err(e) => {
                 tracing::error!(error = %e, "TigerBeetle refused the transfer to a normal account; rolling back its rows");
@@ -274,13 +275,4 @@ impl PbTransferService {
             moved => moved,
         }
     }
-}
-
-/// Rolls `tx` back and returns `error`. A failed rollback is logged, and
-/// dropping `tx` leaves the rollback to the pool.
-async fn roll_back(tx: PgTransaction<'_, Postgres>, error: AppError) -> AppError {
-    if let Err(e) = tx.rollback().await {
-        tracing::warn!(error = %e, "Failed to roll back refused transfer rows");
-    }
-    error
 }

@@ -13,6 +13,7 @@ use super::form_key;
 use super::page::{prefixed, render};
 use crate::domain::pool::PoolType;
 use crate::error::AppError;
+use crate::input::filled;
 use crate::service::pb_transfer::NewPbTransfer;
 use crate::AppState;
 
@@ -137,11 +138,6 @@ struct PbTransferFormValues {
     timeout_seconds: String,
     gateway_ref: String,
     description: String,
-}
-
-/// A form field the operator filled in, trimmed; `None` when left empty.
-fn filled(value: &Option<String>) -> Option<&str> {
-    value.as_deref().map(str::trim).filter(|v| !v.is_empty())
 }
 
 /// The holder's normal accounts the form suggests; none when they can't be

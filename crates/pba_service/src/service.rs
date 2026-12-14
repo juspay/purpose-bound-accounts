@@ -4,6 +4,7 @@ pub mod deposit_refund_service;
 pub mod hold;
 pub mod hold_request;
 pub mod idempotency;
+pub mod money_out;
 pub mod normal_account_service;
 pub mod normal_deposit_service;
 pub mod normal_withdrawal_service;

@@ -9,12 +9,6 @@ pub use normal_account::{
 };
 pub use pb_transfer::{PbTransferRequest, PbTransferResponse};
 
-/// A free-text field the caller filled in, trimmed; `None` when absent or
-/// blank.
-fn filled(value: &Option<String>) -> Option<&str> {
-    value.as_deref().map(str::trim).filter(|v| !v.is_empty())
-}
-
 // ── CreateAccount ──
 
 #[derive(Debug, Deserialize)]

@@ -15,6 +15,7 @@ use crate::error::AppError;
 use crate::repository::ledger_repo::{LedgerRepo, WITHDRAWAL_SETTLEMENT_TB_ID};
 use crate::repository::transaction_repo::TransactionRepo;
 use crate::service::idempotency::committed_row_or;
+use crate::service::money_out::{available, check_available, roll_back};
 
 /// The account a withdrawal debits.
 #[derive(Debug, Clone, Copy)]
@@ -27,22 +28,6 @@ pub struct Debit {
     pub tb_account_id: u128,
     /// The TigerBeetle transfer code: 300 (PB) or 310 (normal).
     pub code: u16,
-}
-
-/// Refuses a withdrawal larger than what the account can give now: its
-/// posted balance minus open holds. TigerBeetle stays the final guard.
-async fn check_available(ledger: &LedgerRepo, debit: &Debit, amount: u64) -> Result<(), AppError> {
-    let available = ledger
-        .get_single_balance(debit.tb_account_id)
-        .await?
-        .available();
-    if available < amount {
-        return Err(AppError::InsufficientFunds {
-            requested: amount,
-            available,
-        });
-    }
-    Ok(())
 }
 
 /// Checks the balance and records the withdrawal `request` asks for
@@ -64,7 +49,7 @@ pub async fn record_or_replay(
     request: &NewWithdrawal<'_>,
     timeout: Option<u32>,
 ) -> Result<WithdrawalResult, AppError> {
-    let recorded = match check_available(ledger, debit, request.amount).await {
+    let recorded = match check_available(ledger, debit.tb_account_id, request.amount).await {
         Ok(()) => record_withdrawal(ledger, transactions, debit, request, timeout).await,
         Err(error) => Err(error),
     };
@@ -147,15 +132,6 @@ async fn record_withdrawal(
         destination_vpa: destination.vpa.clone(),
         ..row
     })
-}
-
-/// Rolls `tx` back and returns `error`. A failed rollback is logged, and
-/// dropping `tx` leaves the rollback to the pool.
-async fn roll_back(tx: PgTransaction<'_, Postgres>, error: AppError) -> AppError {
-    if let Err(e) = tx.rollback().await {
-        tracing::warn!(error = %e, "Failed to roll back a refused withdrawal row");
-    }
-    error
 }
 
 /// The withdrawal's row, in `tx`: `pending` for a hold, with its own id as
@@ -250,16 +226,10 @@ async fn move_money(
         }
     };
     match moved {
-        Err(AppError::ExceedsBalance) => {
-            let available = ledger
-                .get_single_balance(debit.tb_account_id)
-                .await?
-                .available();
-            Err(AppError::InsufficientFunds {
-                requested: amount,
-                available,
-            })
-        }
+        Err(AppError::ExceedsBalance) => Err(AppError::InsufficientFunds {
+            requested: amount,
+            available: available(ledger, debit.tb_account_id).await?,
+        }),
         Err(e) => {
             tracing::error!(error = %e, "TigerBeetle refused the withdrawal; rolling back its row");
             Err(e)

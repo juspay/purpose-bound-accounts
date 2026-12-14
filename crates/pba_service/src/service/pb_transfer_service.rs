@@ -23,6 +23,7 @@ use crate::repository::normal_account_repo::NormalAccountRepo;
 use crate::repository::pb_account_repo::PbAccountRepo;
 use crate::repository::transaction_repo::TransactionRepo;
 use crate::service::hold::HoldAction;
+use crate::service::money_out::check_available;
 use crate::service::pb_transfer::{replay, NewPbTransfer, PbTransferResult};
 
 /// The accounts a transfer moves money between, checked.
@@ -85,7 +86,7 @@ impl PbTransferService {
             }
         }
         let route = self.route(pb_account_id, &request).await?;
-        self.check_available(&route, request.amount).await?;
+        check_available(&self.ledger_repo, route.debit_tb_id, request.amount).await?;
         self.record_or_replay(route, &request, timeout).await
     }
 
@@ -135,28 +136,6 @@ impl PbTransferService {
             debit_tb_id: source.tb_pool_account_id(request.pool),
             credit_tb_id: destination.tb_account_id,
         })
-    }
-
-    /// Refuses a transfer larger than what the pool can give now: its
-    /// posted balance minus open holds. TigerBeetle stays the final guard.
-    async fn check_available(&self, route: &Route, amount: u64) -> Result<(), AppError> {
-        let available = self.available(route).await?;
-        if available < amount {
-            return Err(AppError::InsufficientFunds {
-                requested: amount,
-                available,
-            });
-        }
-        Ok(())
-    }
-
-    /// What the pool can give now: its posted balance minus open holds.
-    async fn available(&self, route: &Route) -> Result<u64, AppError> {
-        Ok(self
-            .ledger_repo
-            .get_single_balance(route.debit_tb_id)
-            .await?
-            .available())
     }
 
     /// The rows sharing `row`'s correlation_id, or `row` alone when it has
