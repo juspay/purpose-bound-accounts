@@ -38,17 +38,12 @@ fn stored_fingerprint(row: &TransactionRecord) -> ReplayFingerprint {
         account_id: row.account_id,
         reference: row.reverses_transaction_id,
         amount: row.amount,
-        extra: vec![
-            ("pool", row.pool.clone().unwrap_or_default()),
-            (
-                "destination",
-                destination_key(
-                    row.destination_ifsc.as_deref(),
-                    row.destination_account_masked.as_deref(),
-                    row.destination_vpa.as_deref(),
-                ),
-            ),
-        ],
+        extra: extra_fields(
+            row.pool.as_deref(),
+            row.destination_ifsc.as_deref(),
+            row.destination_account_masked.as_deref(),
+            row.destination_vpa.as_deref(),
+        ),
     }
 }
 
@@ -66,28 +61,34 @@ fn requested_fingerprint(
         account_id,
         reference: None,
         amount: request.amount,
-        extra: vec![
-            ("pool", pool.unwrap_or_default().to_string()),
-            (
-                "destination",
-                destination_key(
-                    destination.ifsc_str(),
-                    destination.account_masked.as_deref(),
-                    destination.vpa.as_deref(),
-                ),
-            ),
-        ],
+        extra: extra_fields(
+            pool,
+            destination.ifsc_str(),
+            destination.account_masked.as_deref(),
+            destination.vpa.as_deref(),
+        ),
     }
 }
 
-/// One string for a destination, so the replay check compares it as a whole.
-fn destination_key(ifsc: Option<&str>, account_masked: Option<&str>, vpa: Option<&str>) -> String {
-    format!(
-        "{}|{}|{}",
-        ifsc.unwrap_or_default(),
-        account_masked.unwrap_or_default(),
-        vpa.unwrap_or_default()
-    )
+/// The pool and each part of the destination, one field each, so two
+/// destinations match only when every part does, whatever characters the
+/// parts hold. A part not given is empty; a given part never is
+/// (`Destination::parse`).
+fn extra_fields(
+    pool: Option<&str>,
+    ifsc: Option<&str>,
+    account_masked: Option<&str>,
+    vpa: Option<&str>,
+) -> Vec<(&'static str, String)> {
+    [
+        ("pool", pool),
+        ("destination_ifsc", ifsc),
+        ("destination_account_masked", account_masked),
+        ("destination_vpa", vpa),
+    ]
+    .into_iter()
+    .map(|(field, value)| (field, value.unwrap_or_default().to_string()))
+    .collect()
 }
 
 #[cfg(test)]
@@ -153,7 +154,26 @@ mod tests {
             ..same_request()
         };
         let message = conflict(replay_pb(&withdrawal_row(), &request));
-        assert!(message.contains("destination differs"), "{message}");
+        assert!(message.contains("destination_ifsc differs"), "{message}");
+    }
+
+    /// Joined into one string with `|`, both would read
+    /// `HDFC0001234|X|a@b|`.
+    #[test]
+    fn destinations_that_would_join_into_the_same_string_conflict() {
+        let row = TransactionRecord {
+            destination_account_masked: Some("X|a@b".into()),
+            ..withdrawal_row()
+        };
+        let request = NewWithdrawal {
+            destination: Destination::parse(Some("HDFC0001234"), Some("X"), Some("a@b|")).unwrap(),
+            ..same_request()
+        };
+        let message = conflict(replay_pb(&row, &request));
+        assert!(
+            message.contains("destination_account_masked differs"),
+            "{message}"
+        );
     }
 
     #[test]

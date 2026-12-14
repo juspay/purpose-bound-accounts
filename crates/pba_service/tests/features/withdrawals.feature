@@ -211,7 +211,7 @@ Feature: Withdrawals
     When I withdraw 1000 paisa from the PB account to IFSC "HDFC0009999" account "XXXXXX1234" with idempotency key "wd-key-ned-1"
     And I withdraw 1000 paisa from the PB account to IFSC "ICIC0009999" account "XXXXXX9876" with idempotency key "wd-key-ned-1"
     Then the withdrawal fails with "IdempotencyKeyConflict"
-    And the error message contains "destination differs"
+    And the error message contains "destination_ifsc differs"
     And the self contribution should be 4000
 
   @api
