@@ -5909,7 +5909,7 @@
             },
             "Status": {
                 "type": "string",
-                "description": "Account status.\n- ACTIVE: every operation allowed.\n- SETTLING: money is being moved out. Refunds in, money out (withdrawals,\n  reversals) and post or void of holds are allowed; deposits, transfers in,\n  payments and transfers out are refused.\n- FROZEN: only post or void of existing holds.\n- CLOSED: nothing. Final.",
+                "description": "Account status.\n- ACTIVE: every operation allowed.\n- SETTLING: money is being moved out. Refunds in, money out (withdrawals,\n  reversals, deposit refunds, transfers from a PB account to a normal\n  account) and post or void of holds are allowed; deposits, transfers in,\n  payments and transfers from a normal account to a PB account are\n  refused.\n- FROZEN: only post or void of existing holds.\n- CLOSED: nothing. Final.",
                 "enum": [
                     "ACTIVE",
                     "SETTLING",
