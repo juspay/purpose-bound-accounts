@@ -24,12 +24,11 @@ use crate::error::AppError;
 use crate::repository::ledger_repo::{LedgerRepo, DEPOSIT_REFUND_CODE};
 use crate::repository::pb_account_repo::PbAccountRepo;
 use crate::repository::transaction_repo::TransactionRepo;
-use crate::service::deposit_refund::{
-    check_description, hold_timeout, refund_route, remaining_after, RefundRoute,
-};
+use crate::service::deposit_refund::{refund_route, remaining_after, RefundRoute};
 use crate::service::hold::{
     check_row, plan_hold_update, resolve_hold, HoldAction, HoldUpdate, RowCheck,
 };
+use crate::service::hold_request::{check_description, hold_timeout};
 use crate::service::idempotency::{check_replay, ensure_refund_row, ReplayFingerprint};
 use crate::service::reversal::remaining_reversible;
 
