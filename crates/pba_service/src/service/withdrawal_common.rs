@@ -11,25 +11,26 @@
 //! `correlation_id` (its own id), so the timeout poller expires it like any
 //! other hold. Posting it makes it `settled`, voiding it `voided`.
 //!
-//! This file holds the request, the result and the replay check; `record`
-//! records a withdrawal (or replays the one a concurrent request with the
-//! same key committed first), `resolve` posts or voids a hold.
+//! This file holds the request and the result; `replay` checks a request
+//! against the withdrawal its key already made, `record` records a
+//! withdrawal (or replays the one a concurrent request with the same key
+//! committed first), `resolve` posts or voids a hold.
 
 mod record;
+mod replay;
 mod resolve;
 
 pub use record::{check_available, record_or_replay, Debit};
+pub use replay::replay;
 pub use resolve::{resolve_withdrawal, WithdrawalAccounts};
 
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
-use crate::domain::account_kind::AccountKind;
 use crate::domain::destination::Destination;
-use crate::domain::transaction::{TransactionRecord, TransactionStatus, TransactionType};
+use crate::domain::transaction::{TransactionRecord, TransactionStatus};
 use crate::error::AppError;
 use crate::service::hold_request::hold_timeout;
-use crate::service::idempotency::{check_replay, ReplayFingerprint};
 
 /// One withdrawal a caller asks for, from a PB account's self pool or a
 /// normal account.
@@ -88,96 +89,17 @@ impl WithdrawalResult {
     }
 }
 
-/// Returns the withdrawal an idempotency key already made, if `request`
-/// matches it: the same account, amount and destination (and pool, `self`
-/// for a PB account). `pending`, the timeout and `gateway_ref` are not
-/// compared. A key another operation used (a deposit, a payment …) differs
-/// by its type. Anything else is `IdempotencyKeyConflict`, naming the field.
-pub fn replay(
-    existing: &TransactionRecord,
-    account_kind: AccountKind,
-    account_id: Uuid,
-    pool: Option<&str>,
-    request: &NewWithdrawal<'_>,
-    key: &str,
-) -> Result<WithdrawalResult, AppError> {
-    check_replay(
-        &stored_fingerprint(existing),
-        &requested_fingerprint(account_kind, account_id, pool, request),
-        key,
-    )?;
-    Ok(WithdrawalResult::from_row(existing))
-}
-
-/// What the row an idempotency key already made was, for the replay check.
-fn stored_fingerprint(row: &TransactionRecord) -> ReplayFingerprint {
-    ReplayFingerprint {
-        transaction_type: row.transaction_type,
-        account_kind: row.account_kind,
-        account_id: row.account_id,
-        reference: row.reverses_transaction_id,
-        amount: row.amount,
-        extra: vec![
-            ("pool", row.pool.clone().unwrap_or_default()),
-            (
-                "destination",
-                destination_key(
-                    row.destination_ifsc.as_deref(),
-                    row.destination_account_masked.as_deref(),
-                    row.destination_vpa.as_deref(),
-                ),
-            ),
-        ],
-    }
-}
-
-/// What a withdrawal request is, for the replay check.
-fn requested_fingerprint(
-    account_kind: AccountKind,
-    account_id: Uuid,
-    pool: Option<&str>,
-    request: &NewWithdrawal<'_>,
-) -> ReplayFingerprint {
-    let destination = &request.destination;
-    ReplayFingerprint {
-        transaction_type: TransactionType::Withdrawal,
-        account_kind,
-        account_id,
-        reference: None,
-        amount: request.amount,
-        extra: vec![
-            ("pool", pool.unwrap_or_default().to_string()),
-            (
-                "destination",
-                destination_key(
-                    destination.ifsc_str(),
-                    destination.account_masked.as_deref(),
-                    destination.vpa.as_deref(),
-                ),
-            ),
-        ],
-    }
-}
-
-/// One string for a destination, so the replay check compares it as a whole.
-fn destination_key(ifsc: Option<&str>, account_masked: Option<&str>, vpa: Option<&str>) -> String {
-    format!(
-        "{}|{}|{}",
-        ifsc.unwrap_or_default(),
-        account_masked.unwrap_or_default(),
-        vpa.unwrap_or_default()
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::account_kind::AccountKind;
+    use crate::domain::transaction::TransactionType;
 
-    const ACCOUNT: Uuid = Uuid::from_u128(1);
-    const WITHDRAWAL: Uuid = Uuid::from_u128(7);
+    pub(super) const ACCOUNT: Uuid = Uuid::from_u128(1);
+    pub(super) const WITHDRAWAL: Uuid = Uuid::from_u128(7);
 
     /// A settled PB withdrawal of 2000 to a bank account, made with key "k-1".
-    fn withdrawal_row() -> TransactionRecord {
+    pub(super) fn withdrawal_row() -> TransactionRecord {
         TransactionRecord {
             id: WITHDRAWAL,
             account_id: ACCOUNT,
@@ -208,7 +130,7 @@ mod tests {
     }
 
     /// The request that made `withdrawal_row`.
-    fn same_request() -> NewWithdrawal<'static> {
+    pub(super) fn same_request() -> NewWithdrawal<'static> {
         NewWithdrawal {
             amount: 2000,
             destination: Destination::parse(Some("HDFC0001234"), Some("XXXXXX1234"), None).unwrap(),
@@ -217,119 +139,11 @@ mod tests {
         }
     }
 
-    fn replay_pb(
-        existing: &TransactionRecord,
-        request: &NewWithdrawal<'_>,
-    ) -> Result<WithdrawalResult, AppError> {
-        replay(
-            existing,
-            AccountKind::Pb,
-            ACCOUNT,
-            Some("self"),
-            request,
-            "k-1",
-        )
-    }
-
-    fn conflict(result: Result<WithdrawalResult, AppError>) -> String {
-        match result {
-            Err(AppError::IdempotencyKeyConflict(message)) => message,
-            other => panic!("expected IdempotencyKeyConflict, got {other:?}"),
-        }
-    }
-
     fn validation(result: Result<Option<u32>, AppError>) -> String {
         match result {
             Err(AppError::Validation(message)) => message,
             other => panic!("expected Validation, got {other:?}"),
         }
-    }
-
-    #[test]
-    fn the_same_request_replays_the_first_withdrawal() {
-        let replayed = replay_pb(&withdrawal_row(), &same_request()).unwrap();
-        assert_eq!(replayed.withdrawal_id, WITHDRAWAL);
-        assert_eq!(replayed.status, TransactionStatus::Settled);
-    }
-
-    #[test]
-    fn pending_the_timeout_and_the_payout_reference_are_not_compared() {
-        let request = NewWithdrawal {
-            pending: true,
-            timeout_seconds: Some(60),
-            gateway_ref: Some("payout-2"),
-            ..same_request()
-        };
-        assert!(replay_pb(&withdrawal_row(), &request).is_ok());
-    }
-
-    #[test]
-    fn a_different_amount_conflicts() {
-        let request = NewWithdrawal {
-            amount: 2500,
-            ..same_request()
-        };
-        let message = conflict(replay_pb(&withdrawal_row(), &request));
-        assert!(message.contains("amount differs"), "{message}");
-    }
-
-    #[test]
-    fn a_different_destination_conflicts() {
-        let request = NewWithdrawal {
-            destination: Destination::parse(None, None, Some("holder@okbank")).unwrap(),
-            ..same_request()
-        };
-        let message = conflict(replay_pb(&withdrawal_row(), &request));
-        assert!(message.contains("destination differs"), "{message}");
-    }
-
-    #[test]
-    fn a_key_another_operation_used_conflicts() {
-        let deposit = TransactionRecord {
-            transaction_type: TransactionType::Deposit,
-            direction: crate::domain::transaction::TransactionDirection::Inbound,
-            destination_ifsc: None,
-            destination_account_masked: None,
-            ..withdrawal_row()
-        };
-        let request = NewWithdrawal {
-            destination: Destination::default(),
-            ..same_request()
-        };
-        let message = conflict(replay_pb(&deposit, &request));
-        assert!(message.contains("operation differs"), "{message}");
-    }
-
-    #[test]
-    fn a_withdrawal_made_before_destinations_replays_a_request_without_one() {
-        let older = TransactionRecord {
-            destination_ifsc: None,
-            destination_account_masked: None,
-            ..withdrawal_row()
-        };
-        let request = NewWithdrawal {
-            destination: Destination::default(),
-            ..same_request()
-        };
-        assert!(replay_pb(&older, &request).is_ok());
-    }
-
-    #[test]
-    fn a_normal_account_withdrawal_has_no_pool() {
-        let row = TransactionRecord {
-            account_kind: AccountKind::Normal,
-            pool: None,
-            ..withdrawal_row()
-        };
-        assert!(replay(
-            &row,
-            AccountKind::Normal,
-            ACCOUNT,
-            None,
-            &same_request(),
-            "k-1"
-        )
-        .is_ok());
     }
 
     #[test]
