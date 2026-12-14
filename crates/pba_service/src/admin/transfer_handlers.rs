@@ -217,11 +217,11 @@ struct TransferDetailTemplate {
     status: String,
     status_class: String,
     amount: String,
-    source_account_id: String,
-    source_holder_id: String,
-    dest_account_id: String,
-    dest_holder_id: String,
-    dest_purpose: String,
+    normal_account_id: String,
+    normal_holder_id: String,
+    pb_account_id: String,
+    pb_holder_id: String,
+    pb_purpose: String,
     /// Which way the money went (`TransferKind::label`).
     direction_label: String,
     /// "Source" or "Destination", for the normal and the PB account.
@@ -255,16 +255,17 @@ async fn render_transfer_detail(
     transfer_id: Uuid,
     action_error: Option<ActionFailure>,
 ) -> Response {
-    // Look up the source-side transaction (any account — get_transaction doesn't scope by account)
-    let source_row = match state.transaction_repo.get_transaction(transfer_id).await {
+    // The row the page is opened by, on either account (get_transaction
+    // doesn't scope by account).
+    let page_row = match state.transaction_repo.get_transaction(transfer_id).await {
         Ok(row) => row,
         Err(e) => {
-            tracing::error!("Transfer source row not found: {e}");
+            tracing::error!("Transfer row not found: {e}");
             return (StatusCode::NOT_FOUND, "Transfer not found").into_response();
         }
     };
 
-    let correlation_id = match source_row.correlation_id {
+    let correlation_id = match page_row.correlation_id {
         Some(cid) => cid,
         None => {
             return (
@@ -288,13 +289,13 @@ async fn render_transfer_detail(
         }
     };
 
-    // The normal-side leg (source_leg) and the PB-side leg (dest_leg). Which
-    // one sends depends on the transfer's kind (`roles`).
-    let source_leg = legs.iter().find(|l| l.account_kind == AccountKind::Normal);
-    let dest_leg = legs.iter().find(|l| l.account_kind == AccountKind::Pb);
+    // The normal-side leg and the PB-side leg. Which one sends depends on the
+    // transfer's kind (`roles`).
+    let normal_leg = legs.iter().find(|l| l.account_kind == AccountKind::Normal);
+    let pb_leg = legs.iter().find(|l| l.account_kind == AccountKind::Pb);
 
-    let (source_leg, dest_leg) = match (source_leg, dest_leg) {
-        (Some(s), Some(d)) => (s, d),
+    let (normal_leg, pb_leg) = match (normal_leg, pb_leg) {
+        (Some(normal), Some(pb)) => (normal, pb),
         _ => {
             return (
                 StatusCode::INTERNAL_SERVER_ERROR,
@@ -306,42 +307,42 @@ async fn render_transfer_detail(
     let kind = TransferKind::of(&legs);
     let (normal_role, pb_role) = roles(kind);
     let direction_label = kind.map_or("Transfer", TransferKind::label).to_string();
-    let pool = dest_leg.pool.clone().unwrap_or_else(|| "—".to_string());
-    let category = dest_leg.category.clone().unwrap_or_else(|| "—".to_string());
+    let pool = pb_leg.pool.clone().unwrap_or_else(|| "—".to_string());
+    let category = pb_leg.category.clone().unwrap_or_else(|| "—".to_string());
 
-    // Look up source normal account holder
-    let source_holder_id = match state
+    // The normal account's holder.
+    let normal_holder_id = match state
         .normal_account_repo
-        .get_account(source_leg.account_id)
+        .get_account(normal_leg.account_id)
         .await
     {
         Ok(a) => a.holder_id,
-        Err(_) => source_leg.account_id.to_string(),
+        Err(_) => normal_leg.account_id.to_string(),
     };
 
-    // Look up destination PB account holder + purpose
-    let (dest_holder_id, dest_purpose) =
-        match state.pb_account_repo.get_account(dest_leg.account_id).await {
+    // The PB account's holder and purpose.
+    let (pb_holder_id, pb_purpose) =
+        match state.pb_account_repo.get_account(pb_leg.account_id).await {
             Ok(a) => (a.holder_id, a.purpose_code),
-            Err(_) => (dest_leg.account_id.to_string(), "—".to_string()),
+            Err(_) => (pb_leg.account_id.to_string(), "—".to_string()),
         };
 
     let fmt_amount = |amt: u64| format!("{}.{:02}", amt / 100, amt % 100);
-    let status_str = source_leg.status.as_str().to_string();
-    let status_class = status_css_class(source_leg.status).to_string();
+    let status_str = normal_leg.status.as_str().to_string();
+    let status_class = status_css_class(normal_leg.status).to_string();
 
-    let can_post_or_void = source_leg.status == TransactionStatus::Pending;
+    let can_post_or_void = normal_leg.status == TransactionStatus::Pending;
 
-    let is_reversal = source_leg.reverses_transaction_id.is_some();
+    let is_reversal = normal_leg.reverses_transaction_id.is_some();
     // The normal-side leg of an original transfer, not of a reversal.
-    let is_original = source_leg.direction == TransactionDirection::Outbound && !is_reversal;
+    let is_original = normal_leg.direction == TransactionDirection::Outbound && !is_reversal;
 
     // Every reversal of an original transfer, oldest first. If they can't be
     // read, what is left to reverse is unknown, so Reverse is hidden.
     let (reversal_rows, reversals_unavailable) = if is_original {
         match state
             .transaction_repo
-            .find_reversals_of(source_leg.id)
+            .find_reversals_of(normal_leg.id)
             .await
         {
             Ok(rows) => (rows, false),
@@ -357,10 +358,10 @@ async fn render_transfer_detail(
     } else {
         (Vec::new(), false)
     };
-    let remaining = remaining_reversible(source_leg.amount, &reversal_rows);
+    let remaining = remaining_reversible(normal_leg.amount, &reversal_rows);
 
     // Reversible while the transfer is posted and some of it is left.
-    let can_reverse = source_leg.status == TransactionStatus::Posted
+    let can_reverse = normal_leg.status == TransactionStatus::Posted
         && is_original
         && !reversals_unavailable
         && remaining > 0;
@@ -383,26 +384,26 @@ async fn render_transfer_detail(
         correlation_id: correlation_id.to_string(),
         status: status_str,
         status_class,
-        amount: fmt_amount(source_leg.amount),
-        source_account_id: source_leg.account_id.to_string(),
-        source_holder_id,
-        dest_account_id: dest_leg.account_id.to_string(),
-        dest_holder_id,
-        dest_purpose,
+        amount: fmt_amount(normal_leg.amount),
+        normal_account_id: normal_leg.account_id.to_string(),
+        normal_holder_id,
+        pb_account_id: pb_leg.account_id.to_string(),
+        pb_holder_id,
+        pb_purpose,
         direction_label,
         normal_role: normal_role.to_string(),
         pb_role: pb_role.to_string(),
         pool,
         category,
-        gateway_ref: source_leg
+        gateway_ref: normal_leg
             .gateway_ref
             .clone()
             .unwrap_or_else(|| "—".to_string()),
-        description: source_leg
+        description: normal_leg
             .description
             .clone()
             .unwrap_or_else(|| "—".to_string()),
-        created_at: source_leg
+        created_at: normal_leg
             .created_at
             .format("%Y-%m-%d %H:%M:%S")
             .to_string(),

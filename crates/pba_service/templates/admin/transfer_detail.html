@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 
 {% block title %}Transfer {{ transfer_id }} — PBA Admin{% endblock %}
-{% block breadcrumb %}<a href="{{ prefix }}/admin">PBA Admin</a> <span class="sep">/</span> <a href="{{ prefix }}/admin/normal-accounts">Normal Accounts</a> <span class="sep">/</span> <a href="{{ prefix }}/admin/normal-accounts/{{ source_account_id }}" class="mono">{{ source_account_id }}</a> <span class="sep">/</span> <span class="current">Transfer</span>{% endblock %}
+{% block breadcrumb %}<a href="{{ prefix }}/admin">PBA Admin</a> <span class="sep">/</span> <a href="{{ prefix }}/admin/normal-accounts">Normal Accounts</a> <span class="sep">/</span> <a href="{{ prefix }}/admin/normal-accounts/{{ normal_account_id }}" class="mono">{{ normal_account_id }}</a> <span class="sep">/</span> <span class="current">Transfer</span>{% endblock %}
 
 {% block content %}
 <div class="page-header" data-transfer-id="{{ transfer_id }}">
@@ -21,7 +21,7 @@
         {% if can_reverse %}
         <a href="{{ prefix }}/admin/transfers/{{ transfer_id }}/reverse" role="button" class="btn-sm outline" style="color: var(--danger); border-color: var(--danger);">Reverse (₹{{ remaining }} left)</a>
         {% endif %}
-        <a href="{{ prefix }}/admin/normal-accounts/{{ source_account_id }}" role="button" class="outline">← Back to account</a>
+        <a href="{{ prefix }}/admin/normal-accounts/{{ normal_account_id }}" role="button" class="outline">← Back to account</a>
     </div>
 </div>
 
@@ -68,14 +68,14 @@
     <div class="grid" style="grid-template-columns: 1fr 1fr;">
         <div class="kv">
             <div>{{ normal_role }} (Normal)</div>
-            <div class="mono"><a href="{{ prefix }}/admin/normal-accounts/{{ source_account_id }}">{{ source_account_id }}</a></div>
-            <div>{{ normal_role }} Holder</div><div class="mono">{{ source_holder_id }}</div>
+            <div class="mono"><a href="{{ prefix }}/admin/normal-accounts/{{ normal_account_id }}">{{ normal_account_id }}</a></div>
+            <div>{{ normal_role }} Holder</div><div class="mono">{{ normal_holder_id }}</div>
         </div>
         <div class="kv">
             <div>{{ pb_role }} (PB)</div>
-            <div class="mono"><a href="{{ prefix }}/admin/accounts/{{ dest_account_id }}">{{ dest_account_id }}</a></div>
-            <div>{{ pb_role }} Holder</div><div class="mono">{{ dest_holder_id }}</div>
-            <div>Purpose</div><div><span class="badge">{{ dest_purpose }}</span></div>
+            <div class="mono"><a href="{{ prefix }}/admin/accounts/{{ pb_account_id }}">{{ pb_account_id }}</a></div>
+            <div>{{ pb_role }} Holder</div><div class="mono">{{ pb_holder_id }}</div>
+            <div>Purpose</div><div><span class="badge">{{ pb_purpose }}</span></div>
         </div>
     </div>
 </article>
