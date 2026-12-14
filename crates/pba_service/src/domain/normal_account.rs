@@ -6,7 +6,6 @@ use crate::domain::account::AccountStatus;
 use crate::domain::banking::{AccountNumber, Ifsc};
 
 #[derive(Debug, Clone, Serialize)]
-#[allow(dead_code)]
 pub struct NormalAccount {
     pub id: Uuid,
     pub holder_id: String,
@@ -27,7 +26,6 @@ pub struct NormalAccount {
 /// Deterministic u128 ID derivation from UUID for the single TigerBeetle
 /// account behind a normal account. Same byte layout as `tb_self_id`; collisions
 /// across UUIDs are bounded by UUID v4 collision probability (~ 2^-122).
-#[allow(dead_code)]
 pub fn tb_normal_id(account_id: Uuid) -> u128 {
     u128::from_be_bytes(*account_id.as_bytes())
 }

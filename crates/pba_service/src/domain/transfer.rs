@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 use uuid::Uuid;
 
 use crate::domain::account_kind::AccountKind;
