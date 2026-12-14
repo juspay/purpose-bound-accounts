@@ -720,6 +720,32 @@ impl From<crate::operation::post_normal_account_transfer::PostNormalAccountTrans
         }
     }
 }
+impl<R> From<::aws_smithy_runtime_api::client::result::SdkError<crate::operation::post_normal_account_withdrawal::PostNormalAccountWithdrawalError, R>> for Error where R: Send + Sync + std::fmt::Debug + 'static {
+    fn from(err: ::aws_smithy_runtime_api::client::result::SdkError<crate::operation::post_normal_account_withdrawal::PostNormalAccountWithdrawalError, R>) -> Self {
+        match err {
+            ::aws_smithy_runtime_api::client::result::SdkError::ServiceError(context) => Self::from(context.into_err()),
+            _ => Error::Unhandled(
+                                        crate::error::sealed_unhandled::Unhandled {
+                                            meta: ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(&err).clone(),
+                                            source: err.into(),
+                                        }
+                                    ),
+        }
+    }
+}
+impl From<crate::operation::post_normal_account_withdrawal::PostNormalAccountWithdrawalError> for Error {
+    fn from(err: crate::operation::post_normal_account_withdrawal::PostNormalAccountWithdrawalError) -> Self {
+        match err {
+            crate::operation::post_normal_account_withdrawal::PostNormalAccountWithdrawalError::UnauthorizedError(inner) => Error::UnauthorizedError(inner),
+            crate::operation::post_normal_account_withdrawal::PostNormalAccountWithdrawalError::AccountNotFoundError(inner) => Error::AccountNotFoundError(inner),
+            crate::operation::post_normal_account_withdrawal::PostNormalAccountWithdrawalError::AccountNotActiveError(inner) => Error::AccountNotActiveError(inner),
+            crate::operation::post_normal_account_withdrawal::PostNormalAccountWithdrawalError::TransactionNotFoundError(inner) => Error::TransactionNotFoundError(inner),
+            crate::operation::post_normal_account_withdrawal::PostNormalAccountWithdrawalError::TransactionNotPendingError(inner) => Error::TransactionNotPendingError(inner),
+            crate::operation::post_normal_account_withdrawal::PostNormalAccountWithdrawalError::InternalServerError(inner) => Error::InternalServerError(inner),
+            crate::operation::post_normal_account_withdrawal::PostNormalAccountWithdrawalError::Unhandled(inner) => Error::Unhandled(inner),
+        }
+    }
+}
 impl<R> From<::aws_smithy_runtime_api::client::result::SdkError<crate::operation::post_pb_account_deposit::PostPBAccountDepositError, R>> for Error where R: Send + Sync + std::fmt::Debug + 'static {
     fn from(err: ::aws_smithy_runtime_api::client::result::SdkError<crate::operation::post_pb_account_deposit::PostPBAccountDepositError, R>) -> Self {
         match err {
@@ -1104,6 +1130,32 @@ impl From<crate::operation::void_normal_account_transfer::VoidNormalAccountTrans
             crate::operation::void_normal_account_transfer::VoidNormalAccountTransferError::TransactionNotPendingError(inner) => Error::TransactionNotPendingError(inner),
             crate::operation::void_normal_account_transfer::VoidNormalAccountTransferError::InternalServerError(inner) => Error::InternalServerError(inner),
             crate::operation::void_normal_account_transfer::VoidNormalAccountTransferError::Unhandled(inner) => Error::Unhandled(inner),
+        }
+    }
+}
+impl<R> From<::aws_smithy_runtime_api::client::result::SdkError<crate::operation::void_normal_account_withdrawal::VoidNormalAccountWithdrawalError, R>> for Error where R: Send + Sync + std::fmt::Debug + 'static {
+    fn from(err: ::aws_smithy_runtime_api::client::result::SdkError<crate::operation::void_normal_account_withdrawal::VoidNormalAccountWithdrawalError, R>) -> Self {
+        match err {
+            ::aws_smithy_runtime_api::client::result::SdkError::ServiceError(context) => Self::from(context.into_err()),
+            _ => Error::Unhandled(
+                                        crate::error::sealed_unhandled::Unhandled {
+                                            meta: ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(&err).clone(),
+                                            source: err.into(),
+                                        }
+                                    ),
+        }
+    }
+}
+impl From<crate::operation::void_normal_account_withdrawal::VoidNormalAccountWithdrawalError> for Error {
+    fn from(err: crate::operation::void_normal_account_withdrawal::VoidNormalAccountWithdrawalError) -> Self {
+        match err {
+            crate::operation::void_normal_account_withdrawal::VoidNormalAccountWithdrawalError::UnauthorizedError(inner) => Error::UnauthorizedError(inner),
+            crate::operation::void_normal_account_withdrawal::VoidNormalAccountWithdrawalError::AccountNotFoundError(inner) => Error::AccountNotFoundError(inner),
+            crate::operation::void_normal_account_withdrawal::VoidNormalAccountWithdrawalError::AccountNotActiveError(inner) => Error::AccountNotActiveError(inner),
+            crate::operation::void_normal_account_withdrawal::VoidNormalAccountWithdrawalError::TransactionNotFoundError(inner) => Error::TransactionNotFoundError(inner),
+            crate::operation::void_normal_account_withdrawal::VoidNormalAccountWithdrawalError::TransactionNotPendingError(inner) => Error::TransactionNotPendingError(inner),
+            crate::operation::void_normal_account_withdrawal::VoidNormalAccountWithdrawalError::InternalServerError(inner) => Error::InternalServerError(inner),
+            crate::operation::void_normal_account_withdrawal::VoidNormalAccountWithdrawalError::Unhandled(inner) => Error::Unhandled(inner),
         }
     }
 }

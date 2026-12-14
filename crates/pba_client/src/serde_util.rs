@@ -321,6 +321,15 @@ if builder.created_at.is_none() { builder.created_at = Some(::aws_smithy_types::
                 builder
             }
 
+pub(crate) fn post_normal_account_withdrawal_output_output_correct_errors(mut builder: crate::operation::post_normal_account_withdrawal::builders::PostNormalAccountWithdrawalOutputBuilder) -> crate::operation::post_normal_account_withdrawal::builders::PostNormalAccountWithdrawalOutputBuilder {
+                if builder.withdrawal_id.is_none() { builder.withdrawal_id = Some(Default::default()) }
+if builder.account_id.is_none() { builder.account_id = Some(Default::default()) }
+if builder.amount.is_none() { builder.amount = Some(Default::default()) }
+if builder.status.is_none() { builder.status = Some(Default::default()) }
+if builder.created_at.is_none() { builder.created_at = Some(::aws_smithy_types::DateTime::from_fractional_secs(0, 0_f64)) }
+                builder
+            }
+
 pub(crate) fn post_pb_account_deposit_output_output_correct_errors(mut builder: crate::operation::post_pb_account_deposit::builders::PostPbAccountDepositOutputBuilder) -> crate::operation::post_pb_account_deposit::builders::PostPbAccountDepositOutputBuilder {
                 if builder.deposit_id.is_none() { builder.deposit_id = Some(Default::default()) }
 if builder.account_id.is_none() { builder.account_id = Some(Default::default()) }
@@ -548,6 +557,15 @@ if builder.created_at.is_none() { builder.created_at = Some(::aws_smithy_types::
                 builder
             }
 
+pub(crate) fn void_normal_account_withdrawal_output_output_correct_errors(mut builder: crate::operation::void_normal_account_withdrawal::builders::VoidNormalAccountWithdrawalOutputBuilder) -> crate::operation::void_normal_account_withdrawal::builders::VoidNormalAccountWithdrawalOutputBuilder {
+                if builder.withdrawal_id.is_none() { builder.withdrawal_id = Some(Default::default()) }
+if builder.account_id.is_none() { builder.account_id = Some(Default::default()) }
+if builder.amount.is_none() { builder.amount = Some(Default::default()) }
+if builder.status.is_none() { builder.status = Some(Default::default()) }
+if builder.created_at.is_none() { builder.created_at = Some(::aws_smithy_types::DateTime::from_fractional_secs(0, 0_f64)) }
+                builder
+            }
+
 pub(crate) fn void_pb_account_deposit_output_output_correct_errors(mut builder: crate::operation::void_pb_account_deposit::builders::VoidPbAccountDepositOutputBuilder) -> crate::operation::void_pb_account_deposit::builders::VoidPbAccountDepositOutputBuilder {
                 if builder.deposit_id.is_none() { builder.deposit_id = Some(Default::default()) }
 if builder.account_id.is_none() { builder.account_id = Some(Default::default()) }
@@ -602,8 +620,11 @@ if builder.amount.is_none() { builder.amount = Some(Default::default()) }
             }
 
 pub(crate) fn withdraw_from_normal_account_output_output_correct_errors(mut builder: crate::operation::withdraw_from_normal_account::builders::WithdrawFromNormalAccountOutputBuilder) -> crate::operation::withdraw_from_normal_account::builders::WithdrawFromNormalAccountOutputBuilder {
-                if builder.account_id.is_none() { builder.account_id = Some(Default::default()) }
+                if builder.withdrawal_id.is_none() { builder.withdrawal_id = Some(Default::default()) }
+if builder.account_id.is_none() { builder.account_id = Some(Default::default()) }
 if builder.amount.is_none() { builder.amount = Some(Default::default()) }
+if builder.status.is_none() { builder.status = Some(Default::default()) }
+if builder.created_at.is_none() { builder.created_at = Some(::aws_smithy_types::DateTime::from_fractional_secs(0, 0_f64)) }
                 builder
             }
 

@@ -61,6 +61,8 @@ pub(crate) mod shape_post_normal_account_deposit;
 
 pub(crate) mod shape_post_normal_account_transfer;
 
+pub(crate) mod shape_post_normal_account_withdrawal;
+
 pub(crate) mod shape_post_pb_account_deposit;
 
 pub(crate) mod shape_post_pb_account_deposit_refund;
@@ -88,6 +90,8 @@ pub(crate) mod shape_void_deposit;
 pub(crate) mod shape_void_normal_account_deposit;
 
 pub(crate) mod shape_void_normal_account_transfer;
+
+pub(crate) mod shape_void_normal_account_withdrawal;
 
 pub(crate) mod shape_void_pb_account_deposit;
 
