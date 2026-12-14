@@ -36,6 +36,8 @@ fn prefixed(state: &AppState, path: &str) -> String {
 struct NormalAccountRow {
     id: String,
     holder_id: String,
+    /// The account's label, or "—".
+    label: String,
     status: String,
     status_class: String,
     kyc_tier: String,
@@ -76,6 +78,7 @@ async fn render_normal_accounts_list(
             NormalAccountRow {
                 id: a.id.to_string(),
                 holder_id: a.holder_id,
+                label: a.label.unwrap_or_else(|| "—".to_string()),
                 status: status_str,
                 status_class,
                 kyc_tier: a.kyc_tier,
@@ -101,6 +104,9 @@ pub struct CreateNormalAccountForm {
     holder_id: String,
     origin_ifsc: Option<String>,
     origin_account_number: Option<String>,
+    /// Free text stored with the account; blank is none.
+    #[serde(default)]
+    label: Option<String>,
 }
 
 pub async fn create_normal_account(
@@ -161,7 +167,12 @@ pub async fn create_normal_account(
             holder_id,
             origin_ifsc,
             origin_account_number,
-            ..NewNormalAccount::default()
+            label: form
+                .label
+                .as_deref()
+                .map(str::trim)
+                .filter(|l| !l.is_empty()),
+            idempotency_key: None,
         })
         .await
     {
@@ -184,6 +195,7 @@ struct NormalAccountDetailTemplate {
     prefix: String,
     id: String,
     holder_id: String,
+    label: Option<String>,
     kyc_tier: String,
     status: String,
     status_class: String,
@@ -238,6 +250,7 @@ async fn render_normal_account_detail(
         prefix: state.path_prefix.clone(),
         id: account.id.to_string(),
         holder_id: account.holder_id,
+        label: account.label,
         kyc_tier: account.kyc_tier,
         status: status_str,
         status_class,

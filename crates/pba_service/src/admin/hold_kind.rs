@@ -125,6 +125,9 @@ mod tests {
             row(Normal, Transfer, Outbound, correlation, None),
             // a reversal's normal-side row
             row(Normal, Transfer, Inbound, correlation, link),
+            // the PB-side and the normal-side legs of a transfer to a normal account
+            row(Pb, Transfer, Outbound, correlation, None),
+            row(Normal, Transfer, Inbound, correlation, None),
             // a payment refund leg
             row(Pb, Payment, Inbound, correlation, link),
         ] {

@@ -89,6 +89,15 @@ impl TransferKind {
             Some(Self::NormalToPb | Self::Reversal)
         )
     }
+
+    /// How the admin pages name the way the money went.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::NormalToPb => "Normal → PB transfer",
+            Self::Reversal => "Reversal: PB → normal",
+            Self::PbToNormal => "PB → normal transfer",
+        }
+    }
 }
 
 #[cfg(test)]
@@ -259,5 +268,12 @@ mod tests {
         ] {
             assert!(!TransferKind::uses_normal_account_routes(row), "{row:?}");
         }
+    }
+
+    #[test]
+    fn each_kind_names_the_way_the_money_went() {
+        assert_eq!(TransferKind::NormalToPb.label(), "Normal → PB transfer");
+        assert_eq!(TransferKind::Reversal.label(), "Reversal: PB → normal");
+        assert_eq!(TransferKind::PbToNormal.label(), "PB → normal transfer");
     }
 }

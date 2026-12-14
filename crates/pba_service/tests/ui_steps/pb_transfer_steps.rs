@@ -1,0 +1,138 @@
+//! Admin UI steps for transfers from a PB account to a normal account.
+
+use cucumber::{then, when};
+use std::time::Duration;
+use tokio::time::sleep;
+
+use crate::UiWorld;
+
+async fn current_page(world: &mut UiWorld) -> String {
+    let page = world.ensure_page().await;
+    page.content().await.expect("Failed to read the page")
+}
+
+/// The start of a page, for assertion messages.
+fn snippet(content: &str) -> String {
+    content.chars().take(2000).collect()
+}
+
+/// The text inside the element with `id="<id>"`.
+fn text_of(content: &str, id: &str) -> Option<String> {
+    let marker = format!("id=\"{id}\"");
+    let after = &content[content.find(&marker)? + marker.len()..];
+    let inner = &after[after.find('>')? + 1..];
+    Some(inner[..inner.find('<')?].trim().to_string())
+}
+
+/// Runs `js` on the open page.
+async fn run(world: &mut UiWorld, js: String, what: &str) {
+    let page = world.ensure_page().await;
+    page.evaluate(js)
+        .await
+        .unwrap_or_else(|e| panic!("Failed to {what}: {e:?}"));
+}
+
+/// Sets the open form's input `name` to `value`.
+async fn fill(world: &mut UiWorld, name: &str, value: &str) {
+    let js = format!(
+        r#"(() => {{
+            const input = document.querySelector("input[name='{name}']");
+            if (!input) throw new Error('No {name} input on the form');
+            input.value = {value:?};
+        }})()"#
+    );
+    run(world, js, &format!("fill {name}")).await;
+}
+
+/// The value of the open form's input `name`.
+async fn value_of(world: &mut UiWorld, name: &str) -> String {
+    let js = format!(r#"document.querySelector("input[name='{name}']")?.value ?? null"#);
+    let page = world.ensure_page().await;
+    page.evaluate(js)
+        .await
+        .unwrap_or_else(|e| panic!("Failed to read {name}: {e:?}"))
+        .into_value::<Option<String>>()
+        .unwrap_or_else(|e| panic!("{name} is not text: {e:?}"))
+        .unwrap_or_else(|| panic!("No {name} input on the form"))
+}
+
+#[when("I open the transfer to a normal account form for the PB account")]
+async fn open_form(world: &mut UiWorld) {
+    let account_id = world.account_id.clone().expect("No PB account");
+    let url = world.url(&format!("/admin/accounts/{account_id}/transfer"));
+    let page = world.ensure_page().await;
+    page.goto(url)
+        .await
+        .expect("Failed to open the transfer form");
+    sleep(Duration::from_millis(400)).await;
+}
+
+#[when(
+    regex = r"^I fill the transfer to a normal account form with (\d+) paisa from the (self|others) pool$"
+)]
+async fn fill_form(world: &mut UiWorld, amount: u64, pool: String) {
+    let destination = world
+        .last_normal_account_id
+        .clone()
+        .expect("No normal account");
+    fill(world, "destination_normal_account_id", &destination).await;
+    fill(world, "amount", &amount.to_string()).await;
+    let js = format!(
+        r#"(() => {{
+            const radio = document.querySelector("input[name='pool'][value='{pool}']");
+            if (!radio) throw new Error('No {pool} pool on the form');
+            radio.click();
+        }})()"#
+    );
+    run(world, js, "pick the pool").await;
+}
+
+#[when(regex = r#"^I fill the transfer category with "([^"]*)"$"#)]
+async fn fill_category(world: &mut UiWorld, category: String) {
+    fill(world, "category", &category).await;
+}
+
+/// Submits the open form. A transfer lands on its page
+/// (`I land on the transfer detail page`); a refused one stays on the form
+/// with the error.
+#[when("I submit the transfer to a normal account form")]
+async fn submit_form(world: &mut UiWorld) {
+    let page = world.ensure_page().await;
+    page.find_element("form[action$='/transfer'] button[type='submit']")
+        .await
+        .expect("No submit button on the transfer form")
+        .click()
+        .await
+        .expect("Failed to submit the transfer form");
+    sleep(Duration::from_millis(1000)).await;
+}
+
+#[then(regex = r#"^the transfer to a normal account form shows an error containing "([^"]*)"$"#)]
+async fn form_shows_error(world: &mut UiWorld, needle: String) {
+    let content = current_page(world).await;
+    assert!(
+        content.contains("id=\"form-error\"") && content.contains(&needle),
+        "Expected a form error containing {needle:?}. Page snippet: {}",
+        snippet(&content)
+    );
+}
+
+/// A refused form keeps what was entered: the amount and the category.
+#[then(
+    regex = r#"^the transfer to a normal account form still shows (\d+) paisa and category "([^"]*)"$"#
+)]
+async fn form_keeps_entered(world: &mut UiWorld, amount: u64, category: String) {
+    assert_eq!(value_of(world, "amount").await, amount.to_string());
+    assert_eq!(value_of(world, "category").await, category);
+}
+
+#[then(regex = r#"^the transfer detail page shows category "([^"]*)"$"#)]
+async fn transfer_page_shows_category(world: &mut UiWorld, expected: String) {
+    let content = current_page(world).await;
+    assert_eq!(
+        text_of(&content, "transfer-category").as_deref(),
+        Some(expected.as_str()),
+        "Page snippet: {}",
+        snippet(&content)
+    );
+}

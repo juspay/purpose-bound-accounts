@@ -7,7 +7,9 @@ use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::domain::account_kind::AccountKind;
-use crate::domain::transaction::{TransactionDirection, TransactionStatus};
+use crate::domain::transaction::{TransactionDirection, TransactionRecord, TransactionStatus};
+use crate::domain::transfer::TransferKind;
+use crate::error::AppError;
 use crate::service::hold::HoldAction;
 use crate::service::reversal::remaining_reversible;
 use crate::AppState;
@@ -35,6 +37,16 @@ fn status_css_class(status: TransactionStatus) -> &'static str {
         TransactionStatus::Pending => "status-frozen",
         TransactionStatus::Posted | TransactionStatus::Settled => "status-active",
         TransactionStatus::Voided => "status-closed",
+    }
+}
+
+/// Which side each account is on, as (the normal account, the PB account).
+/// A normal → PB transfer sends from the normal account; a reversal and a
+/// transfer to a normal account send from the PB account.
+fn roles(kind: Option<TransferKind>) -> (&'static str, &'static str) {
+    match kind {
+        Some(TransferKind::Reversal | TransferKind::PbToNormal) => ("Destination", "Source"),
+        Some(TransferKind::NormalToPb) | None => ("Source", "Destination"),
     }
 }
 
@@ -210,6 +222,14 @@ struct TransferDetailTemplate {
     dest_account_id: String,
     dest_holder_id: String,
     dest_purpose: String,
+    /// Which way the money went (`TransferKind::label`).
+    direction_label: String,
+    /// "Source" or "Destination", for the normal and the PB account.
+    normal_role: String,
+    pb_role: String,
+    /// The PB leg's pool, and the transfer's category ("—" when none).
+    pool: String,
+    category: String,
     gateway_ref: String,
     description: String,
     created_at: String,
@@ -268,7 +288,8 @@ async fn render_transfer_detail(
         }
     };
 
-    // Identify source (normal) and destination (pb) legs
+    // The normal-side leg (source_leg) and the PB-side leg (dest_leg). Which
+    // one sends depends on the transfer's kind (`roles`).
     let source_leg = legs.iter().find(|l| l.account_kind == AccountKind::Normal);
     let dest_leg = legs.iter().find(|l| l.account_kind == AccountKind::Pb);
 
@@ -282,6 +303,11 @@ async fn render_transfer_detail(
                 .into_response()
         }
     };
+    let kind = TransferKind::of(&legs);
+    let (normal_role, pb_role) = roles(kind);
+    let direction_label = kind.map_or("Transfer", TransferKind::label).to_string();
+    let pool = dest_leg.pool.clone().unwrap_or_else(|| "—".to_string());
+    let category = dest_leg.category.clone().unwrap_or_else(|| "—".to_string());
 
     // Look up source normal account holder
     let source_holder_id = match state
@@ -363,6 +389,11 @@ async fn render_transfer_detail(
         dest_account_id: dest_leg.account_id.to_string(),
         dest_holder_id,
         dest_purpose,
+        direction_label,
+        normal_role: normal_role.to_string(),
+        pb_role: pb_role.to_string(),
+        pool,
+        category,
         gateway_ref: source_leg
             .gateway_ref
             .clone()
@@ -424,21 +455,7 @@ async fn resolve_from_page(
             return (StatusCode::NOT_FOUND, "Transfer not found").into_response();
         }
     };
-    let result = match action {
-        HoldAction::Post => {
-            state
-                .transfer_service
-                .post_transfer(source_row.account_id, transfer_id)
-                .await
-        }
-        HoldAction::Void => {
-            state
-                .transfer_service
-                .void_transfer(source_row.account_id, transfer_id)
-                .await
-        }
-    };
-    match result {
+    match resolve_by_kind(state, &source_row, action).await {
         Ok(_) => {
             let own_page = format!("/admin/transfers/{transfer_id}");
             Redirect::to(&prefixed(state, return_to.unwrap_or(&own_page))).into_response()
@@ -451,6 +468,44 @@ async fn resolve_from_page(
             render_transfer_detail(state, page, Some(failure)).await
         }
     }
+}
+
+/// Posts or voids the transfer whose row is `row` through the service of
+/// its kind: a transfer to a normal account through the PB transfer
+/// service, by its PB-side row; a normal → PB transfer or a reversal through
+/// the transfer service, by the row on the page, as before.
+async fn resolve_by_kind(
+    state: &AppState,
+    row: &TransactionRecord,
+    action: HoldAction,
+) -> Result<(), AppError> {
+    let legs = match row.correlation_id {
+        Some(correlation_id) => {
+            state
+                .transaction_repo
+                .find_by_correlation_id(correlation_id)
+                .await?
+        }
+        None => vec![row.clone()],
+    };
+    if TransferKind::of(&legs) == Some(TransferKind::PbToNormal) {
+        let pb_leg = legs
+            .iter()
+            .find(|leg| leg.account_kind == AccountKind::Pb)
+            .ok_or_else(|| AppError::TransactionNotFound(row.id.to_string()))?;
+        let service = &state.pb_transfer_service;
+        let resolved = match action {
+            HoldAction::Post => service.post_transfer(pb_leg.account_id, pb_leg.id).await,
+            HoldAction::Void => service.void_transfer(pb_leg.account_id, pb_leg.id).await,
+        };
+        return resolved.map(drop);
+    }
+    let service = &state.transfer_service;
+    let resolved = match action {
+        HoldAction::Post => service.post_transfer(row.account_id, row.id).await,
+        HoldAction::Void => service.void_transfer(row.account_id, row.id).await,
+    };
+    resolved.map(drop)
 }
 
 // ---------------------------------------------------------------------------
@@ -609,5 +664,27 @@ pub async fn process_reverse_transfer(
                 Err(resp) => resp,
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_pb_account_sends_in_reversals_and_transfers_to_a_normal_account() {
+        assert_eq!(
+            roles(Some(TransferKind::NormalToPb)),
+            ("Source", "Destination")
+        );
+        assert_eq!(
+            roles(Some(TransferKind::Reversal)),
+            ("Destination", "Source")
+        );
+        assert_eq!(
+            roles(Some(TransferKind::PbToNormal)),
+            ("Destination", "Source")
+        );
+        assert_eq!(roles(None), ("Source", "Destination"));
     }
 }

@@ -3,6 +3,7 @@ pub mod deposit_refund_steps;
 pub mod deposit_steps;
 pub mod normal_account_steps;
 pub mod payment_steps;
+pub mod pb_transfer_steps;
 pub mod purpose_steps;
 pub mod refund_form_steps;
 pub mod resubmit_steps;

@@ -38,7 +38,7 @@
     <article class="stat-card stat-primary">
         <p class="stat-label">Amount</p>
         <p class="stat-value">₹{{ amount }}</p>
-        <p class="stat-hint">Normal → PB transfer</p>
+        <p class="stat-hint" id="transfer-direction">{{ direction_label }}</p>
     </article>
 </div>
 
@@ -57,6 +57,8 @@
             <div class="mono">{% if gateway_ref.is_empty() %}<span class="muted">—</span>{% else %}{{ gateway_ref }}{% endif %}</div>
             <div>Description</div>
             <div>{% if description.is_empty() %}<span class="muted">—</span>{% else %}{{ description }}{% endif %}</div>
+            <div>Pool</div><div style="text-transform: capitalize;">{{ pool }}</div>
+            <div>Category</div><div id="transfer-category">{{ category }}</div>
         </div>
     </div>
 </article>
@@ -65,14 +67,14 @@
     <header>Accounts</header>
     <div class="grid" style="grid-template-columns: 1fr 1fr;">
         <div class="kv">
-            <div>Source (Normal)</div>
+            <div>{{ normal_role }} (Normal)</div>
             <div class="mono"><a href="{{ prefix }}/admin/normal-accounts/{{ source_account_id }}">{{ source_account_id }}</a></div>
-            <div>Source Holder</div><div class="mono">{{ source_holder_id }}</div>
+            <div>{{ normal_role }} Holder</div><div class="mono">{{ source_holder_id }}</div>
         </div>
         <div class="kv">
-            <div>Destination (PB)</div>
+            <div>{{ pb_role }} (PB)</div>
             <div class="mono"><a href="{{ prefix }}/admin/accounts/{{ dest_account_id }}">{{ dest_account_id }}</a></div>
-            <div>Destination Holder</div><div class="mono">{{ dest_holder_id }}</div>
+            <div>{{ pb_role }} Holder</div><div class="mono">{{ dest_holder_id }}</div>
             <div>Purpose</div><div><span class="badge">{{ dest_purpose }}</span></div>
         </div>
     </div>
