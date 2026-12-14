@@ -321,7 +321,7 @@ async fn deposit_fails_with(world: &mut PbaWorld, expected_kind: String) {
 
 // ── Withdrawal ────────────────────────────────────────────────────────────────
 //
-// The withdraw step is in `withdrawal_steps`; these read the error it records.
+// The withdraw step is in `withdrawal_hold_steps`; these read the error it records.
 
 #[then("the withdrawal is successful")]
 async fn withdrawal_is_successful(world: &mut PbaWorld) {
