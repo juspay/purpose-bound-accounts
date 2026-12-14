@@ -126,6 +126,30 @@ async fn form_keeps_entered(world: &mut UiWorld, amount: u64, category: String) 
     assert_eq!(value_of(world, "category").await, category);
 }
 
+/// The open transfer page's "Back to account" button and its breadcrumb
+/// lead to the PB account's page.
+#[then("the transfer detail page leads back to the PB account")]
+async fn transfer_page_leads_back_to_pb_account(world: &mut UiWorld) {
+    let account_id = world.account_id.clone().expect("No PB account");
+    let page = world.ensure_page().await;
+    let hrefs = page
+        .evaluate(
+            r#"[document.getElementById('back-to-account')?.getAttribute('href') ?? '',
+                document.querySelector('.breadcrumb a.mono')?.getAttribute('href') ?? '']"#,
+        )
+        .await
+        .expect("Failed to read the page's links")
+        .into_value::<Vec<String>>()
+        .expect("Links are not text");
+    let account_page = format!("/admin/accounts/{account_id}");
+    for (link, href) in ["Back to account", "The breadcrumb"].iter().zip(&hrefs) {
+        assert!(
+            href.ends_with(&account_page),
+            "{link} leads to {href:?}, not {account_page}"
+        );
+    }
+}
+
 #[then(regex = r#"^the transfer detail page shows category "([^"]*)"$"#)]
 async fn transfer_page_shows_category(world: &mut UiWorld, expected: String) {
     let content = current_page(world).await;

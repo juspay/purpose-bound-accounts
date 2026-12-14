@@ -50,6 +50,39 @@ fn roles(kind: Option<TransferKind>) -> (&'static str, &'static str) {
     }
 }
 
+/// The account the transfer page leads back to, in its breadcrumb and its
+/// "Back to account" button.
+#[derive(Debug, PartialEq, Eq)]
+struct BackLink {
+    /// The account list the breadcrumb names, and its name.
+    list_path: &'static str,
+    list_label: &'static str,
+    /// The account's page, and its id.
+    account_path: String,
+    account_id: String,
+}
+
+/// Where the transfer page leads back to: the PB account for a transfer
+/// to a normal account, which the PB account's page made; the normal
+/// account for a normal → PB transfer and a reversal, which the normal
+/// account's routes post, void and reverse.
+fn back_link(kind: Option<TransferKind>, normal_account_id: Uuid, pb_account_id: Uuid) -> BackLink {
+    match kind {
+        Some(TransferKind::PbToNormal) => BackLink {
+            list_path: "/admin/accounts",
+            list_label: "Accounts",
+            account_path: format!("/admin/accounts/{pb_account_id}"),
+            account_id: pb_account_id.to_string(),
+        },
+        Some(TransferKind::NormalToPb | TransferKind::Reversal) | None => BackLink {
+            list_path: "/admin/normal-accounts",
+            list_label: "Normal Accounts",
+            account_path: format!("/admin/normal-accounts/{normal_account_id}"),
+            account_id: normal_account_id.to_string(),
+        },
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Transfer form
 // ---------------------------------------------------------------------------
@@ -222,6 +255,8 @@ struct TransferDetailTemplate {
     pb_account_id: String,
     pb_holder_id: String,
     pb_purpose: String,
+    /// Where the breadcrumb and "Back to account" lead.
+    back: BackLink,
     /// Which way the money went (`TransferKind::label`).
     direction_label: String,
     /// "Source" or "Destination", for the normal and the PB account.
@@ -390,6 +425,7 @@ async fn render_transfer_detail(
         pb_account_id: pb_leg.account_id.to_string(),
         pb_holder_id,
         pb_purpose,
+        back: back_link(kind, normal_leg.account_id, pb_leg.account_id),
         direction_label,
         normal_role: normal_role.to_string(),
         pb_role: pb_role.to_string(),
@@ -687,5 +723,40 @@ mod tests {
             ("Destination", "Source")
         );
         assert_eq!(roles(None), ("Source", "Destination"));
+    }
+
+    #[test]
+    fn a_transfer_to_a_normal_account_leads_back_to_its_pb_account() {
+        let (normal, pb) = (Uuid::from_u128(1), Uuid::from_u128(2));
+        assert_eq!(
+            back_link(Some(TransferKind::PbToNormal), normal, pb),
+            BackLink {
+                list_path: "/admin/accounts",
+                list_label: "Accounts",
+                account_path: format!("/admin/accounts/{pb}"),
+                account_id: pb.to_string(),
+            }
+        );
+    }
+
+    #[test]
+    fn the_other_transfers_lead_back_to_their_normal_account() {
+        let (normal, pb) = (Uuid::from_u128(1), Uuid::from_u128(2));
+        for kind in [
+            Some(TransferKind::NormalToPb),
+            Some(TransferKind::Reversal),
+            None,
+        ] {
+            assert_eq!(
+                back_link(kind, normal, pb),
+                BackLink {
+                    list_path: "/admin/normal-accounts",
+                    list_label: "Normal Accounts",
+                    account_path: format!("/admin/normal-accounts/{normal}"),
+                    account_id: normal.to_string(),
+                },
+                "{kind:?}"
+            );
+        }
     }
 }

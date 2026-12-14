@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 
 {% block title %}Transfer {{ transfer_id }} — PBA Admin{% endblock %}
-{% block breadcrumb %}<a href="{{ prefix }}/admin">PBA Admin</a> <span class="sep">/</span> <a href="{{ prefix }}/admin/normal-accounts">Normal Accounts</a> <span class="sep">/</span> <a href="{{ prefix }}/admin/normal-accounts/{{ normal_account_id }}" class="mono">{{ normal_account_id }}</a> <span class="sep">/</span> <span class="current">Transfer</span>{% endblock %}
+{% block breadcrumb %}<a href="{{ prefix }}/admin">PBA Admin</a> <span class="sep">/</span> <a href="{{ prefix }}{{ back.list_path }}">{{ back.list_label }}</a> <span class="sep">/</span> <a href="{{ prefix }}{{ back.account_path }}" class="mono">{{ back.account_id }}</a> <span class="sep">/</span> <span class="current">Transfer</span>{% endblock %}
 
 {% block content %}
 <div class="page-header" data-transfer-id="{{ transfer_id }}">
@@ -21,7 +21,7 @@
         {% if can_reverse %}
         <a href="{{ prefix }}/admin/transfers/{{ transfer_id }}/reverse" role="button" class="btn-sm outline" style="color: var(--danger); border-color: var(--danger);">Reverse (₹{{ remaining }} left)</a>
         {% endif %}
-        <a href="{{ prefix }}/admin/normal-accounts/{{ normal_account_id }}" role="button" class="outline">← Back to account</a>
+        <a href="{{ prefix }}{{ back.account_path }}" role="button" class="outline" id="back-to-account">← Back to account</a>
     </div>
 </div>
 

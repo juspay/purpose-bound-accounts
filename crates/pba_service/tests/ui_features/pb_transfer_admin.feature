@@ -16,6 +16,7 @@ Feature: Transfers to a normal account in the admin UI
     And the transfer detail page shows status "pending"
     And I should see "PB → normal transfer" on the page
     And the transfer detail page shows category "reimbursement"
+    And the transfer detail page leads back to the PB account
     And the Reverse button is not visible on the transfer detail page
     When I click the post button on the transfer detail page
     Then the transfer detail page shows status "posted"
