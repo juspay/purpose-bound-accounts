@@ -118,3 +118,6 @@ never changed.
   the same key to get the first one back.
 - Admins refund from the deposit's transaction page, which lists its refunds
   with Post and Void for pending ones.
+- In transaction lists a refund is a `deposit` row with `direction:
+  outbound`, so a total of money in must look at `direction`, not at `type`
+  alone.

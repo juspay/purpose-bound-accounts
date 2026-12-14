@@ -325,6 +325,9 @@ structure TrustDepositRequiresTransferError {
 /// PostPBAccountDepositRefund or VoidPBAccountDepositRefund. Repeating a
 /// request with the same `idempotency_key` returns the first refund; a retry
 /// without a key makes a second refund.
+///
+/// In transaction lists the refund is a `deposit` row with `direction:
+/// outbound` that names the deposit in `reverses_transaction_id`.
 @http(method: "POST", uri: "/pb-accounts/{account_id}/deposits/{deposit_id}/refund", code: 201)
 operation RefundPBAccountDeposit with [MoneyMovementOperation] {
     input := {

@@ -7,7 +7,9 @@ Purpose-Bound Account Service — dual-pool accounts with purpose-based MCC vali
 A Rust service that manages purpose-restricted financial accounts (e.g., health, education, food, transport). Each account has two internal pools:
 
 - **Self-contribution** — funds deposited from the account holder's own bank account. Can be used for payments and withdrawals.
-- **Others-contribution** — funds deposited from third parties (employer, family, etc.). Can only be used for purpose-restricted payments, never withdrawn.
+- **Others-contribution** — funds deposited from third parties (employer, family, etc.). Can only be used for purpose-restricted payments; the holder never withdraws it. It leaves the account only:
+  - as a payment to a merchant the account's purpose allows;
+  - back to where it came from: a deposit refund returns it to its funding source, a transfer reversal to the normal account that sent it.
 
 Payments are validated against allowed Merchant Category Codes (MCCs) for the account's purpose, and funds are drawn from the others-pool first before falling back to the self-pool.
 
@@ -52,6 +54,8 @@ PostgreSQL (account metadata)  +  TigerBeetle (ledger / balances)
 - When a hold times out, the service voids it through TigerBeetle and records what TigerBeetle reports. While TigerBeetle can't be reached the hold stays `pending`.
 
 **Idempotency keys.** Repeating a refund or reversal with the same key and the same request returns the first result. The same key with a different request returns `409 IdempotencyKeyConflict`. Requests sent at the same moment with the same key make one transaction, and each gets the answer a retry sent afterwards would get.
+
+**Transaction lists.** A row's `type` names its kind of transaction, not which way the money went. A deposit refund is listed as `type: deposit` with `direction: outbound`, so a total of money in must count `direction: inbound` rows, not every `deposit` row. Refund and reversal rows name the row they undo in `reverses_transaction_id`.
 
 **Account status.** An account is `active`, `settling`, `frozen` or `closed`. Each leg of an operation checks its own account:
 
