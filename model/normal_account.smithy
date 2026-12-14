@@ -45,7 +45,9 @@ operation GetNormalAccount with [AccountOperation] {
 }
 
 /// List normal accounts, newest first, a page at a time. With `holder_id`,
-/// only that holder's accounts; a holder may have several.
+/// only that holder's accounts; a holder may have several. A page holds at
+/// most 100 accounts: to read them all, page with `offset` until `total`.
+/// A negative `offset` or `limit` returns ValidationError.
 @readonly
 @http(method: "GET", uri: "/normal-accounts")
 operation ListNormalAccounts with [AuthenticatedOperation] {
@@ -58,7 +60,9 @@ operation ListNormalAccounts with [AuthenticatedOperation] {
         @httpQuery("offset")
         offset: Long
 
-        /// Accounts to return at most; default 50.
+        /// Accounts to return at most: default 50, read as 1 to 100 as the
+        /// transaction lists read theirs (0 as 1, more than 100 as 100). The
+        /// output's `limit` is the one applied.
         @httpQuery("limit")
         limit: Long
     }

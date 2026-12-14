@@ -40,6 +40,8 @@ impl CreateNormalAccountRequest {
 
 /// How many normal accounts a list returns when the caller names no limit.
 const DEFAULT_NORMAL_ACCOUNTS_LIMIT: i64 = 50;
+/// The most normal accounts one page returns, as for the transaction lists.
+const MAX_NORMAL_ACCOUNTS_LIMIT: i64 = 100;
 
 /// `GET /normal-accounts` query: an optional holder and a page.
 #[derive(Debug, Deserialize)]
@@ -55,8 +57,9 @@ impl ListNormalAccountsQuery {
         self.holder_id.as_deref().filter(|h| !h.is_empty())
     }
 
-    /// The page: offset 0 and limit 50 unless given. A negative value is a
-    /// `ValidationError`.
+    /// The page: offset 0 and limit 50 unless given. The limit is read as 1
+    /// to 100, as the transaction lists read theirs: 0 as 1, more than 100
+    /// as 100. A negative offset or limit is a `ValidationError`.
     pub fn page(&self) -> Result<(i64, i64), AppError> {
         let offset = self.offset.unwrap_or(0);
         let limit = self.limit.unwrap_or(DEFAULT_NORMAL_ACCOUNTS_LIMIT);
@@ -65,7 +68,7 @@ impl ListNormalAccountsQuery {
                 "offset and limit must not be negative".to_string(),
             ));
         }
-        Ok((offset, limit))
+        Ok((offset, limit.clamp(1, MAX_NORMAL_ACCOUNTS_LIMIT)))
     }
 }
 
@@ -118,6 +121,18 @@ mod tests {
         let q: ListNormalAccountsQuery = serde_json::from_str("{}").unwrap();
         assert_eq!(q.page().unwrap(), (0, 50));
         assert_eq!(q.holder(), None);
+    }
+
+    #[test]
+    fn a_normal_account_list_returns_1_to_100_accounts_a_page() {
+        for (limit, read_as) in [(0, 1), (1, 1), (100, 100), (101, 100), (i64::MAX, 100)] {
+            let q = ListNormalAccountsQuery {
+                holder_id: None,
+                offset: Some(5),
+                limit: Some(limit),
+            };
+            assert_eq!(q.page().unwrap(), (5, read_as), "limit {limit}");
+        }
     }
 
     #[test]
