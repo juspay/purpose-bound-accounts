@@ -1,9 +1,9 @@
 name: Setup Toolchain
 description: Install Rust, Zig, just, and configure cargo cache
 
-# Actions are pinned to commit SHAs: see .github/pinned_actions.md.
-# Tools are installed into fixed paths, so this action never writes to
-# GITHUB_ENV or GITHUB_PATH.
+# Actions are pinned to commit SHAs, with the release tag as a comment.
+# Release binaries go into ~/.local/bin, which is on PATH on GitHub-hosted
+# runners, so this action doesn't write to GITHUB_PATH.
 
 inputs:
   with-tigerbeetle:
@@ -31,18 +31,18 @@ runs:
     - name: Cache Rust builds
       uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
+    # Keep in step with the Zig tarball in the Dockerfile and zig_0_14 in flake.nix.
     - name: Install Zig 0.14
       uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
       with:
         version: 0.14.1
 
-    # tigerbeetle-unofficial-sys builds with the Zig at ZIG_PATH. ci.yml sets it
-    # to /opt/zig/zig, the path the Dockerfile uses, so link the install there.
-    - name: Link Zig to /opt/zig
+    # tigerbeetle-unofficial-sys builds with the Zig at ZIG_PATH. zizmor flags any
+    # GITHUB_ENV write in a composite action because it can't see the caller's
+    # trigger; this value is the path of the Zig installed by the step above.
+    - name: Set ZIG_PATH
       shell: bash
-      run: |
-        sudo ln -sfn "$(dirname "$(readlink -f "$(command -v zig)")")" /opt/zig
-        /opt/zig/zig version
+      run: echo "ZIG_PATH=$(command -v zig)" >> "$GITHUB_ENV" # zizmor: ignore[github-env]
 
     - name: Install process-compose
       if: inputs.with-tigerbeetle == 'true'
@@ -55,7 +55,7 @@ runs:
         curl -fsSL -o process-compose.tar.gz "https://github.com/F1bonacc1/process-compose/releases/download/${PC_VERSION}/process-compose_linux_amd64.tar.gz"
         echo "${PC_SHA256}  process-compose.tar.gz" | sha256sum -c -
         tar -xzf process-compose.tar.gz process-compose
-        sudo install -m 0755 process-compose /usr/local/bin/process-compose
+        install -D -m 0755 process-compose "$HOME/.local/bin/process-compose"
         rm process-compose process-compose.tar.gz
         process-compose version
 
@@ -71,7 +71,7 @@ runs:
         curl -fsSL -o tigerbeetle.zip "https://github.com/tigerbeetle/tigerbeetle/releases/download/${TB_VERSION}/tigerbeetle-x86_64-linux.zip"
         echo "${TB_SHA256}  tigerbeetle.zip" | sha256sum -c -
         unzip -q tigerbeetle.zip tigerbeetle
-        sudo install -m 0755 tigerbeetle /usr/local/bin/tigerbeetle
+        install -D -m 0755 tigerbeetle "$HOME/.local/bin/tigerbeetle"
         rm tigerbeetle tigerbeetle.zip
         tigerbeetle version
 
