@@ -797,8 +797,37 @@
         },
         "/normal-accounts": {
             "get": {
-                "description": "List all normal accounts.",
+                "description": "List normal accounts, newest first, a page at a time. With `holder_id`,\nonly that holder's accounts; a holder may have several.",
                 "operationId": "ListNormalAccounts",
+                "parameters": [
+                    {
+                        "name": "holder_id",
+                        "in": "query",
+                        "description": "Only this holder's accounts (exact match).",
+                        "schema": {
+                            "type": "string",
+                            "description": "Only this holder's accounts (exact match)."
+                        }
+                    },
+                    {
+                        "name": "offset",
+                        "in": "query",
+                        "description": "Accounts to skip; default 0.",
+                        "schema": {
+                            "type": "number",
+                            "description": "Accounts to skip; default 0."
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "description": "Accounts to return at most; default 50.",
+                        "schema": {
+                            "type": "number",
+                            "description": "Accounts to return at most; default 50."
+                        }
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "ListNormalAccounts 200 response",
@@ -806,6 +835,16 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/ListNormalAccountsResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "ValidationError 400 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponseContent"
                                 }
                             }
                         }
@@ -4599,7 +4638,8 @@
                         }
                     },
                     "total": {
-                        "type": "number"
+                        "type": "number",
+                        "description": "All the accounts that match, over every page."
                     },
                     "offset": {
                         "type": "number"

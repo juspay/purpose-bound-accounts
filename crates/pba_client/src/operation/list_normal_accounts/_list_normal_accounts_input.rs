@@ -3,6 +3,26 @@
 #[non_exhaustive]
 #[derive(::std::clone::Clone, ::std::cmp::PartialEq, ::std::fmt::Debug)]
 pub struct ListNormalAccountsInput  {
+    /// Only this holder's accounts (exact match).
+    pub holder_id: ::std::option::Option<::std::string::String>,
+    /// Accounts to skip; default 0.
+    pub offset: ::std::option::Option<i64>,
+    /// Accounts to return at most; default 50.
+    pub limit: ::std::option::Option<i64>,
+}
+impl  ListNormalAccountsInput  {
+    /// Only this holder's accounts (exact match).
+    pub fn holder_id(&self) -> ::std::option::Option<&str> {
+        self.holder_id.as_deref()
+    }
+    /// Accounts to skip; default 0.
+    pub fn offset(&self) -> ::std::option::Option<i64> {
+        self.offset
+    }
+    /// Accounts to return at most; default 50.
+    pub fn limit(&self) -> ::std::option::Option<i64> {
+        self.limit
+    }
 }
 impl ListNormalAccountsInput {
     /// Creates a new builder-style object to manufacture [`ListNormalAccountsInput`](crate::operation::list_normal_accounts::ListNormalAccountsInput).
@@ -15,12 +35,60 @@ impl ListNormalAccountsInput {
 #[derive(::std::clone::Clone, ::std::cmp::PartialEq, ::std::default::Default, ::std::fmt::Debug)]
 #[non_exhaustive]
 pub struct ListNormalAccountsInputBuilder {
+    pub(crate) holder_id: ::std::option::Option<::std::string::String>,
+    pub(crate) offset: ::std::option::Option<i64>,
+    pub(crate) limit: ::std::option::Option<i64>,
 }
 impl ListNormalAccountsInputBuilder {
+    /// Only this holder's accounts (exact match).
+    pub fn holder_id(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
+        self.holder_id = ::std::option::Option::Some(input.into());
+        self
+    }
+    /// Only this holder's accounts (exact match).
+    pub fn set_holder_id(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
+        self.holder_id = input; self
+    }
+    /// Only this holder's accounts (exact match).
+    pub fn get_holder_id(&self) -> &::std::option::Option<::std::string::String> {
+        &self.holder_id
+    }
+    /// Accounts to skip; default 0.
+    pub fn offset(mut self, input: i64) -> Self {
+        self.offset = ::std::option::Option::Some(input);
+        self
+    }
+    /// Accounts to skip; default 0.
+    pub fn set_offset(mut self, input: ::std::option::Option<i64>) -> Self {
+        self.offset = input; self
+    }
+    /// Accounts to skip; default 0.
+    pub fn get_offset(&self) -> &::std::option::Option<i64> {
+        &self.offset
+    }
+    /// Accounts to return at most; default 50.
+    pub fn limit(mut self, input: i64) -> Self {
+        self.limit = ::std::option::Option::Some(input);
+        self
+    }
+    /// Accounts to return at most; default 50.
+    pub fn set_limit(mut self, input: ::std::option::Option<i64>) -> Self {
+        self.limit = input; self
+    }
+    /// Accounts to return at most; default 50.
+    pub fn get_limit(&self) -> &::std::option::Option<i64> {
+        &self.limit
+    }
     /// Consumes the builder and constructs a [`ListNormalAccountsInput`](crate::operation::list_normal_accounts::ListNormalAccountsInput).
     pub fn build(self) -> ::std::result::Result<crate::operation::list_normal_accounts::ListNormalAccountsInput, ::aws_smithy_types::error::operation::BuildError> {
         ::std::result::Result::Ok(
             crate::operation::list_normal_accounts::ListNormalAccountsInput {
+                holder_id: self.holder_id
+                ,
+                offset: self.offset
+                ,
+                limit: self.limit
+                ,
             }
         )
     }

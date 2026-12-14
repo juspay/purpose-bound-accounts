@@ -19,7 +19,7 @@ impl crate::operation::list_normal_accounts::builders::ListNormalAccountsInputBu
                 }
 /// Fluent builder constructing a request to `ListNormalAccounts`.
 /// 
-/// List all normal accounts.
+/// List normal accounts, newest first, a page at a time. With `holder_id`, only that holder's accounts; a holder may have several.
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct ListNormalAccountsFluentBuilder {
                 handle: ::std::sync::Arc<crate::client::Handle>,
@@ -96,5 +96,47 @@ impl ListNormalAccountsFluentBuilder {
                             self.config_override = config_override;
                             self
                         }
+    /// Only this holder's accounts (exact match).
+    pub fn holder_id(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
+                    self.inner = self.inner.holder_id(input.into());
+                    self
+                }
+    /// Only this holder's accounts (exact match).
+    pub fn set_holder_id(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
+                    self.inner = self.inner.set_holder_id(input);
+                    self
+                }
+    /// Only this holder's accounts (exact match).
+    pub fn get_holder_id(&self) -> &::std::option::Option<::std::string::String> {
+                    self.inner.get_holder_id()
+                }
+    /// Accounts to skip; default 0.
+    pub fn offset(mut self, input: i64) -> Self {
+                    self.inner = self.inner.offset(input);
+                    self
+                }
+    /// Accounts to skip; default 0.
+    pub fn set_offset(mut self, input: ::std::option::Option<i64>) -> Self {
+                    self.inner = self.inner.set_offset(input);
+                    self
+                }
+    /// Accounts to skip; default 0.
+    pub fn get_offset(&self) -> &::std::option::Option<i64> {
+                    self.inner.get_offset()
+                }
+    /// Accounts to return at most; default 50.
+    pub fn limit(mut self, input: i64) -> Self {
+                    self.inner = self.inner.limit(input);
+                    self
+                }
+    /// Accounts to return at most; default 50.
+    pub fn set_limit(mut self, input: ::std::option::Option<i64>) -> Self {
+                    self.inner = self.inner.set_limit(input);
+                    self
+                }
+    /// Accounts to return at most; default 50.
+    pub fn get_limit(&self) -> &::std::option::Option<i64> {
+                    self.inner.get_limit()
+                }
 }
 

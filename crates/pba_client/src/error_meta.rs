@@ -490,6 +490,7 @@ impl From<crate::operation::list_normal_accounts::ListNormalAccountsError> for E
     fn from(err: crate::operation::list_normal_accounts::ListNormalAccountsError) -> Self {
         match err {
             crate::operation::list_normal_accounts::ListNormalAccountsError::UnauthorizedError(inner) => Error::UnauthorizedError(inner),
+            crate::operation::list_normal_accounts::ListNormalAccountsError::ValidationError(inner) => Error::ValidationError(inner),
             crate::operation::list_normal_accounts::ListNormalAccountsError::InternalServerError(inner) => Error::InternalServerError(inner),
             crate::operation::list_normal_accounts::ListNormalAccountsError::Unhandled(inner) => Error::Unhandled(inner),
         }
