@@ -280,6 +280,7 @@ async fn main() {
         Arc::clone(&normal_account_repo),
         Arc::clone(&ledger_repo),
         Arc::clone(&transaction_repo),
+        config.default_pending_timeout_seconds,
     ));
     let transfer_service = Arc::new(TransferService::new(
         Arc::clone(&normal_account_repo),

@@ -142,6 +142,14 @@ pub fn protected_router() -> Router<AppState> {
             post(handlers::normal::withdraw_from_normal_account),
         )
         .route(
+            "/normal-accounts/{account_id}/withdrawals/{withdrawal_id}/post",
+            post(handlers::normal::post_normal_account_withdrawal),
+        )
+        .route(
+            "/normal-accounts/{account_id}/withdrawals/{withdrawal_id}/void",
+            post(handlers::normal::void_normal_account_withdrawal),
+        )
+        .route(
             "/normal-accounts/{account_id}/transactions",
             get(handlers::normal::list_normal_account_transactions),
         );

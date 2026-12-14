@@ -125,3 +125,24 @@ the deposit via `reverses_transaction_id`; the deposit row is never changed.
 - In transaction lists a refund is a `deposit` row with `direction:
   outbound`, so a total of money in must look at `direction`, not at `type`
   alone.
+
+## Withdrawing behind a hold
+
+A withdrawal moves money out of PBA: from a PB account's self pool, or from
+a normal account, to the withdrawal settlement account. PBA records it; the
+caller moves the real money.
+
+- Without `pending`, the withdrawal is made at once and recorded `settled`.
+- With `pending`, it is a hold: the money is reserved, so payments and
+  transfers can't spend it. The caller posts it when the bank payout
+  succeeds (`settled`) and voids it when the payout fails (`voided`). A hold
+  neither posted nor voided in time expires and is voided by the timeout
+  poller. `timeout_seconds` is taken only with `pending`, from 1 to
+  2147483647 seconds; anything else is `ValidationError`.
+- The account must allow money out: active or settling. A hold can still be
+  posted or voided on a frozen account, not on a closed one.
+- Where the money goes (an IFSC with a masked account number, and/or a VPA)
+  is stored with the withdrawal for reconciliation and never interpreted.
+  The payout reference goes in `gateway_ref`.
+- The same idempotency key with the same account, amount and destination
+  returns the first withdrawal; anything else with that key is refused.

@@ -9,6 +9,7 @@ use crate::domain::account::AccountStatus;
 use crate::domain::account_kind::AccountKind;
 use crate::domain::banking::{AccountNumber, Ifsc};
 use crate::domain::transaction::{TransactionRecord, TransactionStatus};
+use crate::service::withdrawal_common::NewWithdrawal;
 use crate::AppState;
 
 fn render<T: Template>(tmpl: T) -> Response {
@@ -409,9 +410,14 @@ pub async fn process_normal_withdrawal(
     axum::extract::Form(form): axum::extract::Form<NormalWithdrawalForm>,
 ) -> Response {
     let gateway_ref = form.gateway_ref.as_deref().filter(|s| !s.is_empty());
+    let request = NewWithdrawal {
+        amount: form.amount,
+        gateway_ref,
+        ..NewWithdrawal::default()
+    };
     match state
         .normal_withdrawal_service
-        .withdraw(account_id, form.amount, None, gateway_ref)
+        .withdraw(account_id, request)
         .await
     {
         Ok(_) => Redirect::to(&prefixed(

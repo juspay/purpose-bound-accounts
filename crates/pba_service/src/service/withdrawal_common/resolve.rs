@@ -9,6 +9,7 @@ use crate::domain::account_kind::AccountKind;
 use crate::domain::transaction::{TransactionRecord, TransactionType};
 use crate::error::AppError;
 use crate::repository::ledger_repo::LedgerRepo;
+use crate::repository::normal_account_repo::NormalAccountRepo;
 use crate::repository::pb_account_repo::PbAccountRepo;
 use crate::repository::transaction_repo::TransactionRepo;
 use crate::service::hold::{
@@ -20,12 +21,14 @@ use crate::service::hold::{
 #[derive(Clone, Copy)]
 pub enum WithdrawalAccounts<'a> {
     Pb(&'a PbAccountRepo),
+    Normal(&'a NormalAccountRepo),
 }
 
 impl WithdrawalAccounts<'_> {
     fn kind(self) -> AccountKind {
         match self {
             Self::Pb(_) => AccountKind::Pb,
+            Self::Normal(_) => AccountKind::Normal,
         }
     }
 
@@ -44,6 +47,12 @@ impl WithdrawalAccounts<'_> {
                 .status
                 .check(account_id, account_use)
                 .map_err(AppError::PbAccountNotActive),
+            Self::Normal(repo) => repo
+                .get_account_in_tx(tx, account_id)
+                .await?
+                .status
+                .check(account_id, account_use)
+                .map_err(AppError::NormalAccountNotActive),
         }
     }
 }

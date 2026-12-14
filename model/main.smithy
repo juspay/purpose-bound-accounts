@@ -52,6 +52,8 @@ service PurposeBoundAccountService {
         PostNormalAccountDeposit
         VoidNormalAccountDeposit
         WithdrawFromNormalAccount
+        PostNormalAccountWithdrawal
+        VoidNormalAccountWithdrawal
         ListNormalAccountTransactions
         TransferToPBAccount
         PostNormalAccountTransfer

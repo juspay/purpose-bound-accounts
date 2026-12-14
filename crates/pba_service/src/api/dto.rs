@@ -401,21 +401,6 @@ pub struct NormalDepositResponse {
     pub timeout_seconds: Option<u32>,
 }
 
-#[derive(Debug, Deserialize)]
-pub struct WithdrawFromNormalAccountRequest {
-    pub amount: u64,
-    pub idempotency_key: Option<String>,
-    pub gateway_ref: Option<String>,
-}
-
-#[derive(Debug, Serialize)]
-pub struct NormalWithdrawalResponse {
-    pub account_id: Uuid,
-    pub amount: u64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub gateway_ref: Option<String>,
-}
-
 // ── Transfer ──
 
 #[allow(dead_code)]
