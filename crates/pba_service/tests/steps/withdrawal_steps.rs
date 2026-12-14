@@ -433,3 +433,121 @@ async fn transactions_include_withdrawal(world: &mut PbaWorld, kind: String, sta
     assert_eq!(row.direction().as_str(), "outbound");
     assert_eq!(row.status().as_str(), status);
 }
+
+async fn withdraw_normal(world: &mut PbaWorld, ask: Ask) {
+    let result = world
+        .client
+        .withdraw_from_normal_account()
+        .account_id(normal_id(world))
+        .amount(ask.amount)
+        .pending(ask.pending)
+        .set_timeout_seconds(ask.timeout_seconds)
+        .set_idempotency_key(ask.idempotency_key)
+        .set_destination_ifsc(ask.ifsc)
+        .set_destination_account_masked(ask.account)
+        .set_destination_vpa(ask.vpa)
+        .send()
+        .await
+        .map(|out| seen!(out))
+        .map_err(|e| crate::pba_error(&e));
+    record(world, result);
+}
+
+/// Posts or voids the last withdrawal through the normal-account routes.
+async fn resolve_normal(world: &mut PbaWorld, action: &str) {
+    let client = world.client.clone();
+    let (account, withdrawal) = (normal_id(world), withdrawal_id(world));
+    let result = if action == "post" {
+        client
+            .post_normal_account_withdrawal()
+            .account_id(account)
+            .withdrawal_id(withdrawal)
+            .send()
+            .await
+            .map(|out| seen!(out))
+            .map_err(|e| crate::pba_error(&e))
+    } else {
+        client
+            .void_normal_account_withdrawal()
+            .account_id(account)
+            .withdrawal_id(withdrawal)
+            .send()
+            .await
+            .map(|out| seen!(out))
+            .map_err(|e| crate::pba_error(&e))
+    };
+    record(world, result);
+}
+
+#[when(regex = r"^I (?:attempt to )?withdraw (\d+) paisa from the normal account$")]
+async fn withdraw_from_normal(world: &mut PbaWorld, amount: i64) {
+    withdraw_normal(world, Ask::now(amount)).await;
+}
+
+#[when(
+    regex = r#"^I withdraw (\d+) paisa from the normal account with idempotency key "([^"]*)"$"#
+)]
+async fn withdraw_from_normal_with_key(world: &mut PbaWorld, amount: i64, key: String) {
+    let ask = Ask {
+        idempotency_key: Some(key),
+        ..Ask::now(amount)
+    };
+    withdraw_normal(world, ask).await;
+}
+
+#[when(
+    regex = r#"^I (?:attempt to )?withdraw (\d+) paisa from the normal account to IFSC "([^"]*)" account "([^"]*)"$"#
+)]
+async fn withdraw_from_normal_to_bank(
+    world: &mut PbaWorld,
+    amount: i64,
+    ifsc: String,
+    account: String,
+) {
+    let ask = Ask {
+        ifsc: Some(ifsc),
+        account: Some(account),
+        ..Ask::now(amount)
+    };
+    withdraw_normal(world, ask).await;
+}
+
+#[when(regex = r"^I (?:attempt to )?place a hold to withdraw (\d+) paisa from the normal account$")]
+async fn hold_from_normal(world: &mut PbaWorld, amount: i64) {
+    withdraw_normal(world, Ask::hold(amount)).await;
+}
+
+#[when(
+    regex = r"^I place a hold to withdraw (\d+) paisa from the normal account with timeout (\d+) seconds?$"
+)]
+async fn hold_from_normal_with_timeout(world: &mut PbaWorld, amount: i64, timeout_seconds: i32) {
+    let ask = Ask {
+        timeout_seconds: Some(timeout_seconds),
+        ..Ask::hold(amount)
+    };
+    withdraw_normal(world, ask).await;
+}
+
+#[when(
+    regex = r#"^I (?:attempt to )?place a hold to withdraw (\d+) paisa from the normal account to VPA "([^"]*)"$"#
+)]
+async fn hold_from_normal_to_vpa(world: &mut PbaWorld, amount: i64, vpa: String) {
+    let ask = Ask {
+        vpa: Some(vpa),
+        ..Ask::hold(amount)
+    };
+    withdraw_normal(world, ask).await;
+}
+
+#[when(regex = r"^I (?:attempt to )?(post|void) the normal withdrawal$")]
+async fn resolve_normal_withdrawal(world: &mut PbaWorld, action: String) {
+    resolve_normal(world, &action).await;
+}
+
+/// The PB route with the normal account's id: the row is found on that
+/// account, but it isn't a PB withdrawal.
+#[when("I attempt to post the normal withdrawal through the PB withdrawal endpoint")]
+async fn post_normal_withdrawal_through_pb_route(world: &mut PbaWorld) {
+    let account = normal_id(world);
+    resolve_pb(world, "post", account).await;
+}
