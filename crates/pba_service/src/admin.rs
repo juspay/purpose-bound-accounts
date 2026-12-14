@@ -11,6 +11,7 @@ mod status_error;
 mod tb;
 mod transaction_actions;
 mod transfer_handlers;
+mod transfer_page;
 mod withdrawal_form;
 
 use axum::routing::{get, post};

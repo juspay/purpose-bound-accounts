@@ -17,7 +17,7 @@ use super::hold_action::ActionFailure;
 use super::hold_kind::HoldKind;
 use super::page::{prefixed, render};
 use super::refund_form::FormValues;
-use super::transfer_handlers::transfer_page_of;
+use super::transfer_page::transfer_page_of;
 use super::withdrawal_form::{destination_label, next_page, WithdrawalForm, WithdrawalFormValues};
 
 #[derive(Template)]
