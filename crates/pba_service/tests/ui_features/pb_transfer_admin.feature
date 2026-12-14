@@ -23,6 +23,24 @@ Feature: Transfers to a normal account in the admin UI
     And the PB account page shows available others as "30.00"
     And the normal account page shows available balance as "20.00"
 
+  # A hold made through the API has no admin form to come back to. Its
+  # PB-side row's transaction page links to the transfer page, where it is
+  # posted.
+  Scenario: A pending transfer to a normal account made through the API is posted from its transaction page
+    Given a normal account exists for holder "pbt-ui-dee-01"
+    And a "health" account exists for holder "pbt-ui-dee-01" with origin IFSC "HDFC0082004" and account number "9082004001"
+    And the account has 0 in self-pool and 5000 in others-pool
+    And a pending transfer of 2000 paisa from the PB account's others pool to the normal account was made through the API
+    When I open the transaction page of that transfer's PB-side row
+    And I follow the Open transfer link
+    Then I land on the transfer detail page
+    And the transfer detail page shows status "pending"
+    And I should see "PB → normal transfer" on the page
+    When I click the post button on the transfer detail page
+    Then the transfer detail page shows status "posted"
+    And the PB account page shows available others as "30.00"
+    And the normal account page shows available balance as "20.00"
+
   Scenario: A transfer to a normal account larger than the pool shows the error on the form and keeps what was entered
     Given a normal account exists for holder "pbt-ui-ben-01"
     And a "health" account exists for holder "pbt-ui-ben-01" with origin IFSC "HDFC0082002" and account number "9082002001"

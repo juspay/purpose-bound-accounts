@@ -1,6 +1,7 @@
 //! Admin UI steps for transfers from a PB account to a normal account.
 
-use cucumber::{then, when};
+use cucumber::{given, then, when};
+use pba_client::types::PoolType;
 use std::time::Duration;
 use tokio::time::sleep;
 
@@ -54,6 +55,74 @@ async fn value_of(world: &mut UiWorld, name: &str) -> String {
         .into_value::<Option<String>>()
         .unwrap_or_else(|e| panic!("{name} is not text: {e:?}"))
         .unwrap_or_else(|| panic!("No {name} input on the form"))
+}
+
+/// A client of the service's API, with the key the API end-to-end tests
+/// use.
+fn api_client(world: &UiWorld) -> pba_client::Client {
+    let config = pba_client::Config::builder()
+        .endpoint_url(&world.base_url)
+        .behavior_version_latest()
+        .api_key(pba_client::config::Token::new("dGVzdDp0ZXN0", None))
+        .build();
+    pba_client::Client::from_conf(config)
+}
+
+/// Places a hold to transfer `amount` from the others pool of the PB account
+/// to the normal account through the API, not the admin, and keeps the
+/// transfer's id (its PB-side row).
+#[given(
+    regex = r"^a pending transfer of (\d+) paisa from the PB account's others pool to the normal account was made through the API$"
+)]
+async fn pending_transfer_through_api(world: &mut UiWorld, amount: i64) {
+    let pb = world.account_id.clone().expect("No PB account");
+    let normal = world
+        .last_normal_account_id
+        .clone()
+        .expect("No normal account");
+    let out = api_client(world)
+        .transfer_from_pb_account()
+        .account_id(pb)
+        .destination_normal_account_id(normal)
+        .pool(PoolType::OthersPool)
+        .amount(amount)
+        .pending(true)
+        .send()
+        .await
+        .unwrap_or_else(|e| panic!("Failed to transfer through the API: {e:?}"));
+    assert_eq!(out.status(), "pending", "{out:?}");
+    world.api_pb_transfer_id = Some(out.transfer_id().to_string());
+}
+
+/// Opens the transaction page of the PB-side row of the transfer made
+/// through the API, as an operator would from the PB account's history.
+#[when("I open the transaction page of that transfer's PB-side row")]
+async fn open_pb_side_row(world: &mut UiWorld) {
+    let row = world
+        .api_pb_transfer_id
+        .clone()
+        .expect("No transfer made through the API");
+    let url = world.url(&format!("/admin/transactions/{row}"));
+    let page = world.ensure_page().await;
+    page.goto(url)
+        .await
+        .expect("Failed to open the transaction page");
+    sleep(Duration::from_millis(400)).await;
+}
+
+/// Follows the transaction page's "Open transfer" link. `I land on the
+/// transfer detail page` then reads the transfer from the address.
+#[when("I follow the Open transfer link")]
+async fn follow_open_transfer(world: &mut UiWorld) {
+    world.last_transfer_id = None;
+    let page = world.ensure_page().await;
+    page.find_element("a#open-transfer")
+        .await
+        .expect("No Open transfer link on the transaction page")
+        .click()
+        .await
+        .expect("Failed to follow the Open transfer link");
+    sleep(Duration::from_millis(1000)).await;
 }
 
 #[when("I open the transfer to a normal account form for the PB account")]

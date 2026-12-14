@@ -17,6 +17,7 @@ use super::hold_action::ActionFailure;
 use super::hold_kind::HoldKind;
 use super::page::{prefixed, render};
 use super::refund_form::FormValues;
+use super::transfer_handlers::transfer_page_of;
 use super::withdrawal_form::{destination_label, next_page, WithdrawalForm, WithdrawalFormValues};
 
 #[derive(Template)]
@@ -1127,6 +1128,9 @@ struct TransactionDetailTemplate {
     deposit_refunds: Option<DepositRefundPanel>,
     /// Why the last post or void from this page failed.
     action_error: Option<ActionFailure>,
+    /// The row id that opens, on the transfer page, the transfer this row
+    /// is a leg of; `None` for any other row.
+    transfer_page: Option<String>,
 }
 
 pub async fn transaction_detail(
@@ -1204,11 +1208,14 @@ pub(super) async fn render_transaction_detail(
     };
 
     // Post and Void here go to the service of the row's kind (`HoldKind`):
-    // solo deposits, deposit refunds and withdrawals. Pending transfers and
-    // reversals are posted and voided from their own page
-    // (/admin/transfers/{id}); payment refunds have their own buttons below.
+    // solo deposits, deposit refunds and withdrawals. Transfers of every
+    // kind, reversals included, are posted, voided and reversed from the
+    // transfer page (/admin/transfers/{id}), which a leg's "Open transfer"
+    // link opens by the row the transfer goes by (`transfer_page`); payment
+    // refunds have their own buttons below.
     let can_post_or_void = HoldKind::of(&txn).is_some() && txn.status == TransactionStatus::Pending;
     let deposit_refunds = deposit_refund_panel(state, &txn).await;
+    let transfer_page = transfer_page_of(state, &txn).await.map(|id| id.to_string());
 
     // Collect all non-ownership-taking fields first
     let transaction_type_label = txn.type_label().to_string();
@@ -1414,6 +1421,7 @@ pub(super) async fn render_transaction_detail(
         refund_load_failed,
         deposit_refunds,
         action_error,
+        transfer_page,
     })
 }
 
@@ -1646,6 +1654,7 @@ mod tests {
             refund_load_failed: false,
             deposit_refunds: None,
             action_error: None,
+            transfer_page: None,
         }
     }
 
@@ -1692,6 +1701,7 @@ mod tests {
             refund_load_failed: false,
             deposit_refunds: None,
             action_error: None,
+            transfer_page: None,
         }
     }
 
@@ -1738,6 +1748,7 @@ mod tests {
             refund_load_failed: false,
             deposit_refunds: None,
             action_error: None,
+            transfer_page: None,
         }
     }
 
@@ -1789,6 +1800,27 @@ mod tests {
             "expected Void form action in HTML:\n{}",
             html
         );
+    }
+
+    #[test]
+    fn a_transfer_leg_links_to_its_transfer_page() {
+        let mut page = payment_posted_fixture();
+        page.prefix = "/pba".to_string();
+        page.transfer_page = Some("44444444-4444-4444-4444-444444444444".to_string());
+        let html = page.render().expect("render");
+        assert!(
+            html.contains(
+                r#"href="/pba/admin/transfers/44444444-4444-4444-4444-444444444444" role="button" id="open-transfer""#
+            ),
+            "expected the Open transfer link:\n{html}"
+        );
+    }
+
+    #[test]
+    fn a_row_that_is_no_transfer_leg_has_no_transfer_link() {
+        let html = deposit_pending_fixture().render().expect("render");
+        assert!(!html.contains("open-transfer"), "{html}");
+        assert!(!html.contains("/admin/transfers/"), "{html}");
     }
 
     #[test]

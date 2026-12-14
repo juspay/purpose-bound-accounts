@@ -77,6 +77,18 @@ impl TransferKind {
         ((pb.transaction_type, pb.direction) == pb_side).then_some(kind)
     }
 
+    /// The leg whose id is the id of the transfer `legs` record, the one its
+    /// routes and the admin transfer page take: the PB-side row of a
+    /// transfer to a normal account, the normal-side row of a normal → PB
+    /// transfer or a reversal. `None` unless `legs` are a transfer's.
+    pub fn id_leg(legs: &[TransactionRecord]) -> Option<&TransactionRecord> {
+        let side = match Self::of(legs)? {
+            Self::PbToNormal => AccountKind::Pb,
+            Self::NormalToPb | Self::Reversal => AccountKind::Normal,
+        };
+        legs.iter().find(|leg| leg.account_kind == side)
+    }
+
     /// Whether `/normal-accounts/{id}/transfers/{row}/post|void` handles
     /// `row`: a normal → PB transfer's normal-side row or a reversal's.
     /// A transfer to a normal account has its own routes on the PB account,
@@ -242,6 +254,36 @@ mod tests {
         assert_eq!(TransferKind::of(&pb_side_deposit), None);
         let both_normal = vec![pb_to_normal()[1].clone(), normal_to_pb()[0].clone()];
         assert_eq!(TransferKind::of(&both_normal), None);
+    }
+
+    #[test]
+    fn a_transfer_to_a_normal_account_goes_by_its_pb_side_row() {
+        let mut legs = pb_to_normal();
+        let pb_row = legs[0].id;
+        assert_eq!(TransferKind::id_leg(&legs).map(|l| l.id), Some(pb_row));
+        legs.reverse();
+        assert_eq!(TransferKind::id_leg(&legs).map(|l| l.id), Some(pb_row));
+    }
+
+    #[test]
+    fn a_normal_to_pb_transfer_and_a_reversal_go_by_their_normal_side_row() {
+        let normal_to_pb = normal_to_pb();
+        assert_eq!(
+            TransferKind::id_leg(&normal_to_pb).map(|l| l.id),
+            Some(normal_to_pb[0].id)
+        );
+        let reversal = reversal();
+        assert_eq!(
+            TransferKind::id_leg(&reversal).map(|l| l.id),
+            Some(reversal[1].id)
+        );
+    }
+
+    #[test]
+    fn rows_that_are_no_transfer_have_no_id_leg() {
+        assert!(TransferKind::id_leg(&pb_to_normal()[..1]).is_none());
+        let both_normal = vec![pb_to_normal()[1].clone(), normal_to_pb()[0].clone()];
+        assert!(TransferKind::id_leg(&both_normal).is_none());
     }
 
     #[test]

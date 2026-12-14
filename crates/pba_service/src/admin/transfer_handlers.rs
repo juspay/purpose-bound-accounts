@@ -7,7 +7,9 @@ use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::domain::account_kind::AccountKind;
-use crate::domain::transaction::{TransactionDirection, TransactionRecord, TransactionStatus};
+use crate::domain::transaction::{
+    TransactionDirection, TransactionRecord, TransactionStatus, TransactionType,
+};
 use crate::domain::transfer::TransferKind;
 use crate::error::AppError;
 use crate::service::hold::HoldAction;
@@ -283,6 +285,33 @@ pub async fn transfer_detail(
     Path(transfer_id): Path<Uuid>,
 ) -> Response {
     render_transfer_detail(&state, transfer_id, None).await
+}
+
+/// The row that opens, on the transfer page, the transfer `txn` is a leg
+/// of: the transfer's id (`TransferKind::id_leg`), which is what the page's
+/// Post, Void and Reverse act by. `None` when `txn` is no leg of a
+/// transfer, or its legs can't be read.
+pub(super) async fn transfer_page_of(state: &AppState, txn: &TransactionRecord) -> Option<Uuid> {
+    // Transfer legs are `transfer` rows, and the PB-side `deposit` of a
+    // normal → PB transfer.
+    if !matches!(
+        txn.transaction_type,
+        TransactionType::Transfer | TransactionType::Deposit
+    ) {
+        return None;
+    }
+    let correlation_id = txn.correlation_id?;
+    match state
+        .transaction_repo
+        .find_by_correlation_id(correlation_id)
+        .await
+    {
+        Ok(legs) => TransferKind::id_leg(&legs).map(|leg| leg.id),
+        Err(e) => {
+            tracing::warn!(transaction_id = %txn.id, error = %e, "Failed to read a transfer's legs");
+            None
+        }
+    }
 }
 
 async fn render_transfer_detail(
