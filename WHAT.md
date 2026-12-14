@@ -97,16 +97,18 @@ is touched.
 A posted deposit can be refunded to where it came from. The refund debits
 the deposit's pool and credits the deposit's funding source: a self-funded
 deposit goes back to the self funding source, a third-party deposit to the
-third-party funding source. The refund is a new outbound deposit row that
-links back to the deposit via `reverses_transaction_id`; the deposit row is
-never changed.
+third-party funding source, and a trust-funded deposit made directly (before
+trust money had to come through a normal-account transfer) to the trust
+funding source. The refund is a new outbound deposit row that links back to
+the deposit via `reverses_transaction_id`; the deposit row is never changed.
 
 - A deposit can be refunded in parts, more than once, until its whole amount
   is refunded. Pending and posted refunds count toward that amount; a voided
   refund frees its share.
 - Only posted deposits can be refunded. The PB-side leg of a normal-account
-  transfer (funding type trust) is undone by reversing the transfer instead
-  (`DepositNotRefundable`, reason `use_transfer_reversal`).
+  transfer (funding type trust, with a `correlation_id`) is undone by
+  reversing the transfer instead (`DepositNotRefundable`, reason
+  `use_transfer_reversal`).
 - The PB account must allow money out: active or settling.
 - If the pool holds less than the amount, because payments or withdrawals
   spent it, the refund is rejected with `InsufficientFunds` and the amount

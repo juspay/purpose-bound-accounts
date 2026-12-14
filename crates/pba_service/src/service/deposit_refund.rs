@@ -13,7 +13,9 @@ use crate::domain::transaction::{
     TransactionDirection, TransactionRecord, TransactionStatus, TransactionType,
 };
 use crate::error::AppError;
-use crate::repository::ledger_repo::{SELF_FUNDING_SOURCE_TB_ID, THIRD_PARTY_FUNDING_SOURCE_TB_ID};
+use crate::repository::ledger_repo::{
+    SELF_FUNDING_SOURCE_TB_ID, THIRD_PARTY_FUNDING_SOURCE_TB_ID, TRUST_FUNDING_SOURCE_TB_ID,
+};
 
 /// Where a refund of one deposit takes money from and returns it to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,13 +37,14 @@ impl RefundRoute {
     }
 }
 
-/// Where a refund of `deposit` goes, if `deposit` can be refunded: a posted,
-/// self- or third-party-funded deposit on a PB account. Anything else is
-/// `DepositNotRefundable`, naming the reason: `wrong_type`,
-/// `is_itself_a_refund`, `not_posted`, `use_transfer_reversal` (the PB-side
-/// leg of a normal-account transfer, funded by trust) or
-/// `unknown_funding_type`. The route comes from the deposit's stored
-/// `funding_type` and `pool`, never from the request.
+/// Where a refund of `deposit` goes, if `deposit` can be refunded: a posted
+/// deposit on a PB account, funded by self, a third party, or trust when it
+/// was made directly (before trust money had to come through a normal-account
+/// transfer). Anything else is `DepositNotRefundable`, naming the reason:
+/// `wrong_type`, `is_itself_a_refund`, `not_posted`, `use_transfer_reversal`
+/// (the PB-side leg of a normal-account transfer, which has a
+/// `correlation_id`) or `unknown_funding_type`. The route comes from the
+/// deposit's stored `funding_type` and `pool`, never from the request.
 pub fn refund_route(deposit: &TransactionRecord) -> Result<RefundRoute, AppError> {
     let refused = |reason: &str| -> Result<RefundRoute, AppError> {
         Err(AppError::DepositNotRefundable(
@@ -72,7 +75,15 @@ pub fn refund_route(deposit: &TransactionRecord) -> Result<RefundRoute, AppError
             pool: "others",
             sentinel: THIRD_PARTY_FUNDING_SOURCE_TB_ID,
         }),
-        (Some("trust"), _) => refused("use_transfer_reversal"),
+        // The PB-side leg of a normal-account transfer: its money came from
+        // the normal account, and goes back by reversing the transfer.
+        (Some("trust"), _) if deposit.correlation_id.is_some() => refused("use_transfer_reversal"),
+        // A trust-funded deposit made directly debited the trust funding
+        // source.
+        (Some("trust"), Some("others")) => Ok(RefundRoute {
+            pool: "others",
+            sentinel: TRUST_FUNDING_SOURCE_TB_ID,
+        }),
         _ => refused("unknown_funding_type"),
     }
 }
@@ -249,6 +260,22 @@ mod tests {
     }
 
     #[test]
+    fn a_trust_funded_deposit_made_directly_goes_back_to_the_trust_funding_source() {
+        let row = TransactionRecord {
+            pool: Some("others".into()),
+            funding_type: Some("trust".into()),
+            ..deposit()
+        };
+        assert_eq!(
+            refund_route(&row).unwrap(),
+            RefundRoute {
+                pool: "others",
+                sentinel: TRUST_FUNDING_SOURCE_TB_ID
+            }
+        );
+    }
+
+    #[test]
     fn the_pb_side_leg_of_a_transfer_is_undone_by_reversing_the_transfer() {
         let leg = TransactionRecord {
             pool: Some("others".into()),
@@ -267,6 +294,8 @@ mod tests {
             (Some("self"), Some("others")),
             (Some("third_party"), Some("self")),
             (Some("third_party"), None),
+            (Some("trust"), Some("self")),
+            (Some("trust"), None),
         ] {
             let row = TransactionRecord {
                 funding_type: funding_type.map(str::to_string),

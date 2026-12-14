@@ -310,16 +310,18 @@ structure TrustDepositRequiresTransferError {
 ///
 /// Debits the deposit's pool and credits the deposit's funding source: a
 /// self-funded deposit goes back to the self funding source, a third-party
-/// deposit to the third-party funding source. Records one new outbound
-/// deposit row that links to the deposit; the deposit itself is not changed.
+/// deposit to the third-party funding source, and a trust-funded deposit made
+/// directly (before trust money had to come through a normal-account
+/// transfer) to the trust funding source. Records one new outbound deposit
+/// row that links to the deposit; the deposit itself is not changed.
 ///
 /// A deposit can be refunded in parts, more than once, until its whole amount
 /// is refunded: pending and posted refunds count toward it, a voided one frees
-/// its amount. Only posted self- and third-party-funded deposits can be
-/// refunded; the PB-side leg of a normal-account transfer (funding type
-/// `trust`) is undone with ReverseNormalAccountTransfer. The account must
-/// allow money out (active or settling). If the pool holds less than the
-/// amount, returns InsufficientFunds with the available amount.
+/// its amount. Only posted deposits can be refunded; the PB-side leg of a
+/// normal-account transfer (funding type `trust`, with a `correlation_id`) is
+/// undone with ReverseNormalAccountTransfer. The account must allow money out
+/// (active or settling). If the pool holds less than the amount, returns
+/// InsufficientFunds with the available amount.
 ///
 /// Set `pending` to place a hold, then post or void it with
 /// PostPBAccountDepositRefund or VoidPBAccountDepositRefund. Repeating a
@@ -416,8 +418,9 @@ structure DepositRefundResponseMixin {
     @required
     pool: String
 
-    /// The deposit's funding type (`self` or `third_party`): the refund
-    /// credits that funding source.
+    /// The deposit's funding type (`self`, `third_party`, or `trust` for a
+    /// trust-funded deposit made directly): the refund credits that funding
+    /// source.
     @required
     funding_type: String
 

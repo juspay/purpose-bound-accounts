@@ -62,8 +62,8 @@ pub struct DepositRefundPanel {
     pub refunds: Vec<DepositRefundRow>,
     /// What is left to refund of the deposit, for display.
     pub remaining: String,
-    /// Show the Refund deposit button: a posted self- or third-party-funded
-    /// deposit with some of it left to refund.
+    /// Show the Refund deposit button: a posted deposit that can go back to
+    /// its funding source, with some of it left to refund.
     pub can_refund: bool,
     /// The refunds couldn't be read: what is left is unknown, so the button
     /// is hidden.

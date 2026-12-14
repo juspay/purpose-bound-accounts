@@ -236,9 +236,9 @@ impl DepositRefundService {
             }
         }
 
-        // Step 5: a posted self- or third-party-funded deposit, on an account
-        // that allows money out now: read on this connection under the lock,
-        // so a status change made while this request waited counts.
+        // Step 5: a posted deposit that can go back to its funding source, on
+        // an account that allows money out now: read on this connection under
+        // the lock, so a status change made while this request waited counts.
         let route = refund_route(&deposit)?;
         let account = self
             .account_repo
