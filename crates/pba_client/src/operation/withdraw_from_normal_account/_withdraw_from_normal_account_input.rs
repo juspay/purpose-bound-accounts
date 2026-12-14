@@ -5,7 +5,7 @@
 pub struct WithdrawFromNormalAccountInput  {
     #[allow(missing_docs)] // documentation missing in model
     pub account_id: ::std::option::Option<::std::string::String>,
-    /// Monetary amount in the smallest currency unit (e.g., paise for INR).
+    /// Monetary amount in the smallest currency unit (e.g., paise for INR); more than 0.
     pub amount: ::std::option::Option<i64>,
     #[allow(missing_docs)] // documentation missing in model
     pub gateway_ref: ::std::option::Option<::std::string::String>,
@@ -27,7 +27,7 @@ impl  WithdrawFromNormalAccountInput  {
     pub fn account_id(&self) -> ::std::option::Option<&str> {
         self.account_id.as_deref()
     }
-    /// Monetary amount in the smallest currency unit (e.g., paise for INR).
+    /// Monetary amount in the smallest currency unit (e.g., paise for INR); more than 0.
     pub fn amount(&self) -> ::std::option::Option<i64> {
         self.amount
     }
@@ -96,17 +96,17 @@ impl WithdrawFromNormalAccountInputBuilder {
     pub fn get_account_id(&self) -> &::std::option::Option<::std::string::String> {
         &self.account_id
     }
-    /// Monetary amount in the smallest currency unit (e.g., paise for INR).
+    /// Monetary amount in the smallest currency unit (e.g., paise for INR); more than 0.
     /// This field is required.
     pub fn amount(mut self, input: i64) -> Self {
         self.amount = ::std::option::Option::Some(input);
         self
     }
-    /// Monetary amount in the smallest currency unit (e.g., paise for INR).
+    /// Monetary amount in the smallest currency unit (e.g., paise for INR); more than 0.
     pub fn set_amount(mut self, input: ::std::option::Option<i64>) -> Self {
         self.amount = input; self
     }
-    /// Monetary amount in the smallest currency unit (e.g., paise for INR).
+    /// Monetary amount in the smallest currency unit (e.g., paise for INR); more than 0.
     pub fn get_amount(&self) -> &::std::option::Option<i64> {
         &self.amount
     }

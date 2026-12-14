@@ -19,7 +19,7 @@ impl crate::operation::withdraw_from_normal_account::builders::WithdrawFromNorma
                 }
 /// Fluent builder constructing a request to `WithdrawFromNormalAccount`.
 /// 
-/// Withdraw money from a normal account to a bank account outside PBA. Debits the normal account and credits the withdrawal settlement account. The account must allow money out (active or settling). If it can give less than the amount now (its balance minus open holds), returns InsufficientFunds with the available amount. Without `pending`, the withdrawal is made at once and is `settled`. With `pending`, it is a hold that reserves the money: post it with PostNormalAccountWithdrawal when the payout succeeds, void it with VoidNormalAccountWithdrawal when it fails. A hold neither posted nor voided within `timeout_seconds` (default: the service's hold timeout) expires and is voided. The destination fields record where the money goes; PBA stores and returns them and moves no real money. Put the payout reference in `gateway_ref`. Repeating a request with the same `idempotency_key` returns the first withdrawal; the same key with a different amount or destination returns IdempotencyKeyConflict.
+/// Withdraw money from a normal account to a bank account outside PBA. Debits the normal account and credits the withdrawal settlement account. The account must allow money out (active or settling). If it can give less than the amount now (its balance minus open holds), returns InsufficientFunds with the available amount. Without `pending`, the withdrawal is made at once and is `settled`. With `pending`, it is a hold that reserves the money: post it with PostNormalAccountWithdrawal when the payout succeeds, void it with VoidNormalAccountWithdrawal when it fails. A hold neither posted nor voided within `timeout_seconds` (default: the service's hold timeout) expires and is voided. The destination fields record where the money goes; PBA stores and returns them and moves no real money. Put the payout reference in `gateway_ref`. Repeating a request with the same `idempotency_key` returns the first withdrawal as it is now, whatever `pending`, `timeout_seconds` and `gateway_ref` the repeat sends. A hold may since have been posted, voided or expired, so read `status`. The same key with a different amount or destination returns IdempotencyKeyConflict.
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct WithdrawFromNormalAccountFluentBuilder {
                 handle: ::std::sync::Arc<crate::client::Handle>,
@@ -110,17 +110,17 @@ impl WithdrawFromNormalAccountFluentBuilder {
     pub fn get_account_id(&self) -> &::std::option::Option<::std::string::String> {
                     self.inner.get_account_id()
                 }
-    /// Monetary amount in the smallest currency unit (e.g., paise for INR).
+    /// Monetary amount in the smallest currency unit (e.g., paise for INR); more than 0.
     pub fn amount(mut self, input: i64) -> Self {
                     self.inner = self.inner.amount(input);
                     self
                 }
-    /// Monetary amount in the smallest currency unit (e.g., paise for INR).
+    /// Monetary amount in the smallest currency unit (e.g., paise for INR); more than 0.
     pub fn set_amount(mut self, input: ::std::option::Option<i64>) -> Self {
                     self.inner = self.inner.set_amount(input);
                     self
                 }
-    /// Monetary amount in the smallest currency unit (e.g., paise for INR).
+    /// Monetary amount in the smallest currency unit (e.g., paise for INR); more than 0.
     pub fn get_amount(&self) -> &::std::option::Option<i64> {
                     self.inner.get_amount()
                 }

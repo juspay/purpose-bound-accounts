@@ -1783,7 +1783,7 @@
         },
         "/normal-accounts/{account_id}/withdrawals": {
             "post": {
-                "description": "Withdraw money from a normal account to a bank account outside PBA.\n\nDebits the normal account and credits the withdrawal settlement account.\nThe account must allow money out (active or settling). If it can give\nless than the amount now (its balance minus open holds), returns\nInsufficientFunds with the available amount.\n\nWithout `pending`, the withdrawal is made at once and is `settled`. With\n`pending`, it is a hold that reserves the money: post it with\nPostNormalAccountWithdrawal when the payout succeeds, void it with\nVoidNormalAccountWithdrawal when it fails. A hold neither posted nor\nvoided within `timeout_seconds` (default: the service's hold timeout)\nexpires and is voided.\n\nThe destination fields record where the money goes; PBA stores and\nreturns them and moves no real money. Put the payout reference in\n`gateway_ref`. Repeating a request with the same `idempotency_key`\nreturns the first withdrawal; the same key with a different amount or\ndestination returns IdempotencyKeyConflict.",
+                "description": "Withdraw money from a normal account to a bank account outside PBA.\n\nDebits the normal account and credits the withdrawal settlement account.\nThe account must allow money out (active or settling). If it can give\nless than the amount now (its balance minus open holds), returns\nInsufficientFunds with the available amount.\n\nWithout `pending`, the withdrawal is made at once and is `settled`. With\n`pending`, it is a hold that reserves the money: post it with\nPostNormalAccountWithdrawal when the payout succeeds, void it with\nVoidNormalAccountWithdrawal when it fails. A hold neither posted nor\nvoided within `timeout_seconds` (default: the service's hold timeout)\nexpires and is voided.\n\nThe destination fields record where the money goes; PBA stores and\nreturns them and moves no real money. Put the payout reference in\n`gateway_ref`.\n\nRepeating a request with the same `idempotency_key` returns the first\nwithdrawal as it is now, whatever `pending`, `timeout_seconds` and\n`gateway_ref` the repeat sends. A hold may since have been posted,\nvoided or expired, so read `status`. The same key with a different\namount or destination returns IdempotencyKeyConflict.",
                 "operationId": "WithdrawFromNormalAccount",
                 "requestBody": {
                     "content": {
@@ -3238,7 +3238,7 @@
         },
         "/pb-accounts/{account_id}/withdrawals": {
             "post": {
-                "description": "Withdraw money from the self pool to a bank account outside PBA.\n\nOnly the self pool can be withdrawn. Debits the self pool and credits the\nwithdrawal settlement account. The account must allow money out (active\nor settling). If the self pool can give less than the amount now (its\nbalance minus open holds), returns InsufficientFunds with the available\namount.\n\nWithout `pending`, the withdrawal is made at once and is `settled`. With\n`pending`, it is a hold that reserves the money: post it with\nPostPBAccountWithdrawal when the payout succeeds, void it with\nVoidPBAccountWithdrawal when it fails. A hold neither posted nor voided\nwithin `timeout_seconds` (default: the service's hold timeout) expires\nand is voided.\n\nThe destination fields record where the money goes; PBA stores and\nreturns them and moves no real money. Put the payout reference in\n`gateway_ref`. Repeating a request with the same `idempotency_key`\nreturns the first withdrawal; the same key with a different amount or\ndestination returns IdempotencyKeyConflict.",
+                "description": "Withdraw money from the self pool to a bank account outside PBA.\n\nOnly the self pool can be withdrawn. Debits the self pool and credits the\nwithdrawal settlement account. The account must allow money out (active\nor settling). If the self pool can give less than the amount now (its\nbalance minus open holds), returns InsufficientFunds with the available\namount.\n\nWithout `pending`, the withdrawal is made at once and is `settled`. With\n`pending`, it is a hold that reserves the money: post it with\nPostPBAccountWithdrawal when the payout succeeds, void it with\nVoidPBAccountWithdrawal when it fails. A hold neither posted nor voided\nwithin `timeout_seconds` (default: the service's hold timeout) expires\nand is voided.\n\nThe destination fields record where the money goes; PBA stores and\nreturns them and moves no real money. Put the payout reference in\n`gateway_ref`.\n\nRepeating a request with the same `idempotency_key` returns the first\nwithdrawal as it is now, whatever `pending`, `timeout_seconds` and\n`gateway_ref` the repeat sends. A hold may since have been posted,\nvoided or expired, so read `status`. The same key with a different\namount or destination returns IdempotencyKeyConflict.",
                 "operationId": "WithdrawFromPBAccount",
                 "requestBody": {
                     "content": {
@@ -6357,7 +6357,7 @@
                 "properties": {
                     "amount": {
                         "type": "number",
-                        "description": "Monetary amount in the smallest currency unit (e.g., paise for INR)."
+                        "description": "Monetary amount in the smallest currency unit (e.g., paise for\nINR); more than 0."
                     },
                     "gateway_ref": {
                         "type": "string"
@@ -6450,7 +6450,7 @@
                     },
                     "pending": {
                         "type": "boolean",
-                        "description": "Place a hold instead of withdrawing at once."
+                        "description": "Place a hold instead of withdrawing at once. A hold's `amount`\nmust be more than 0."
                     },
                     "timeout_seconds": {
                         "type": "number",

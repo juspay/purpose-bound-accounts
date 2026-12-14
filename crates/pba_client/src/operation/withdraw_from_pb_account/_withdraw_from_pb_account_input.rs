@@ -11,7 +11,7 @@ pub struct WithdrawFromPbAccountInput  {
     pub idempotency_key: ::std::option::Option<::std::string::String>,
     #[allow(missing_docs)] // documentation missing in model
     pub gateway_ref: ::std::option::Option<::std::string::String>,
-    /// Place a hold instead of withdrawing at once.
+    /// Place a hold instead of withdrawing at once. A hold's `amount` must be more than 0.
     pub pending: ::std::option::Option<bool>,
     /// Seconds until the hold expires, from 1 to 2147483647; only with `pending: true`. Defaults to the service's hold timeout.
     pub timeout_seconds: ::std::option::Option<i32>,
@@ -39,7 +39,7 @@ impl  WithdrawFromPbAccountInput  {
     pub fn gateway_ref(&self) -> ::std::option::Option<&str> {
         self.gateway_ref.as_deref()
     }
-    /// Place a hold instead of withdrawing at once.
+    /// Place a hold instead of withdrawing at once. A hold's `amount` must be more than 0.
     pub fn pending(&self) -> ::std::option::Option<bool> {
         self.pending
     }
@@ -136,16 +136,16 @@ impl WithdrawFromPbAccountInputBuilder {
     pub fn get_gateway_ref(&self) -> &::std::option::Option<::std::string::String> {
         &self.gateway_ref
     }
-    /// Place a hold instead of withdrawing at once.
+    /// Place a hold instead of withdrawing at once. A hold's `amount` must be more than 0.
     pub fn pending(mut self, input: bool) -> Self {
         self.pending = ::std::option::Option::Some(input);
         self
     }
-    /// Place a hold instead of withdrawing at once.
+    /// Place a hold instead of withdrawing at once. A hold's `amount` must be more than 0.
     pub fn set_pending(mut self, input: ::std::option::Option<bool>) -> Self {
         self.pending = input; self
     }
-    /// Place a hold instead of withdrawing at once.
+    /// Place a hold instead of withdrawing at once. A hold's `amount` must be more than 0.
     pub fn get_pending(&self) -> &::std::option::Option<bool> {
         &self.pending
     }
