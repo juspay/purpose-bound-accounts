@@ -179,6 +179,10 @@ impl TransactionRepo {
     /// Locked variant of `find_by_correlation_id` — issues `SELECT … FOR UPDATE`
     /// inside the supplied transaction. Concurrent callers block until this
     /// transaction commits or rolls back, serialising refund/reversal flows.
+    /// Rows are locked in `(created_at, id)` order, as the timeout poller
+    /// locks a group (`lock_pending_group_in_tx`): the legs of a transfer
+    /// share their `created_at`, so the id keeps the order the same for
+    /// every caller.
     pub async fn find_by_correlation_id_for_update(
         &self,
         tx: &mut PgTransaction<'_, Postgres>,
@@ -194,7 +198,7 @@ impl TransactionRepo {
                    category, created_at, updated_at
             FROM transactions
             WHERE correlation_id = $1
-            ORDER BY created_at ASC
+            ORDER BY created_at ASC, id ASC
             FOR UPDATE
             "#,
         )
