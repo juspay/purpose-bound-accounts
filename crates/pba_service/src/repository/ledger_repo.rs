@@ -44,6 +44,9 @@ pub const PAYMENT_REFUND_CODE: u16 = 210;
 /// Transfer code of deposit refunds, pending and posted: from a deposit's pool
 /// back to its funding source.
 pub const DEPOSIT_REFUND_CODE: u16 = 150;
+/// Transfer code of transfers from a PB account's pool to a normal account,
+/// pending and posted alike.
+pub const PB_TO_NORMAL_TRANSFER_CODE: u16 = 420;
 /// Counterparty of the zero-amount pending transfers that close accounts.
 pub const ACCOUNT_CLOSING_TB_ID: u128 = u128::MAX - 15;
 /// Transfer code of those closing transfers.

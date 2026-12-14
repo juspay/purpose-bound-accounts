@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::domain::banking::{AccountNumber, Ifsc};
+use crate::domain::pool::PoolType;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -169,6 +170,14 @@ impl PurposeBoundAccount {
             _ => false,
         }
     }
+
+    /// The TigerBeetle account behind `pool`.
+    pub fn tb_pool_account_id(&self, pool: PoolType) -> u128 {
+        match pool {
+            PoolType::SelfContribution => self.tb_self_account_id,
+            PoolType::OthersContribution => self.tb_others_account_id,
+        }
+    }
 }
 
 /// Deterministic u128 ID derivation from UUID for TigerBeetle accounts.
@@ -186,6 +195,28 @@ pub fn tb_others_id(account_id: Uuid) -> u128 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tb_pool_account_id_picks_the_pools_account() {
+        let account = PurposeBoundAccount {
+            id: Uuid::now_v7(),
+            holder_id: "test-holder".to_string(),
+            purpose_code: "health".to_string(),
+            origin_ifsc: None,
+            origin_account_number: None,
+            vpa: None,
+            virtual_ifsc: None,
+            virtual_account_number: None,
+            tb_self_account_id: 1,
+            tb_others_account_id: 2,
+            kyc_tier: "minimum".to_string(),
+            status: AccountStatus::Active,
+            created_at: Utc::now(),
+            updated_at: Utc::now(),
+        };
+        assert_eq!(account.tb_pool_account_id(PoolType::SelfContribution), 1);
+        assert_eq!(account.tb_pool_account_id(PoolType::OthersContribution), 2);
+    }
 
     #[test]
     fn tb_ids_are_distinct() {

@@ -86,6 +86,7 @@ struct TransactionRow {
     destination_ifsc: Option<String>,
     destination_account_masked: Option<String>,
     destination_vpa: Option<String>,
+    category: Option<String>,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
 }
@@ -119,6 +120,7 @@ impl TransactionRow {
             destination_ifsc: self.destination_ifsc,
             destination_account_masked: self.destination_account_masked,
             destination_vpa: self.destination_vpa,
+            category: self.category,
             created_at: self.created_at,
             updated_at: self.updated_at,
         }

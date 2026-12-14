@@ -14,7 +14,7 @@ const FIND_BY_IDEMPOTENCY_KEY_SQL: &str = r#"
            merchant_id, merchant_mcc, description, funding_type,
            tb_transfer_id::text as tb_transfer_id, idempotency_key, correlation_id,
            reverses_transaction_id, destination_ifsc, destination_account_masked, destination_vpa,
-           created_at, updated_at
+           category, created_at, updated_at
     FROM transactions
     WHERE account_kind = $1 AND account_id = $2 AND idempotency_key = $3
 "#;
@@ -32,7 +32,7 @@ impl TransactionRepo {
                    merchant_id, merchant_mcc, description, funding_type,
                    tb_transfer_id::text as tb_transfer_id, idempotency_key, correlation_id,
                    reverses_transaction_id, destination_ifsc, destination_account_masked, destination_vpa,
-                   created_at, updated_at
+                   category, created_at, updated_at
             FROM transactions
             WHERE id = $1 AND account_id = $2
             "#,
@@ -63,7 +63,7 @@ impl TransactionRepo {
                    merchant_id, merchant_mcc, description, funding_type,
                    tb_transfer_id::text as tb_transfer_id, idempotency_key, correlation_id,
                    reverses_transaction_id, destination_ifsc, destination_account_masked, destination_vpa,
-                   created_at, updated_at
+                   category, created_at, updated_at
             FROM transactions
             WHERE id = $1 AND account_id = $2
             FOR UPDATE
@@ -103,7 +103,7 @@ impl TransactionRepo {
                    merchant_id, merchant_mcc, description, funding_type,
                    tb_transfer_id::text as tb_transfer_id, idempotency_key, correlation_id,
                    reverses_transaction_id, destination_ifsc, destination_account_masked, destination_vpa,
-                   created_at, updated_at
+                   category, created_at, updated_at
             FROM transactions
             WHERE id = $1
             "#,
@@ -163,7 +163,7 @@ impl TransactionRepo {
                    merchant_id, merchant_mcc, description, funding_type,
                    tb_transfer_id::text as tb_transfer_id, idempotency_key, correlation_id,
                    reverses_transaction_id, destination_ifsc, destination_account_masked, destination_vpa,
-                   created_at, updated_at
+                   category, created_at, updated_at
             FROM transactions
             WHERE correlation_id = $1
             ORDER BY created_at ASC
@@ -191,7 +191,7 @@ impl TransactionRepo {
                    merchant_id, merchant_mcc, description, funding_type,
                    tb_transfer_id::text as tb_transfer_id, idempotency_key, correlation_id,
                    reverses_transaction_id, destination_ifsc, destination_account_masked, destination_vpa,
-                   created_at, updated_at
+                   category, created_at, updated_at
             FROM transactions
             WHERE correlation_id = $1
             ORDER BY created_at ASC

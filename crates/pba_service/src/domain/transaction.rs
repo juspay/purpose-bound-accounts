@@ -142,6 +142,9 @@ pub struct TransactionRecord {
     pub destination_ifsc: Option<String>,
     pub destination_account_masked: Option<String>,
     pub destination_vpa: Option<String>,
+    /// Free text a transfer to a normal account carries on both legs;
+    /// `None` on every other row. Never interpreted.
+    pub category: Option<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -233,6 +236,7 @@ mod tests {
             destination_ifsc: None,
             destination_account_masked: None,
             destination_vpa: None,
+            category: None,
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
         }

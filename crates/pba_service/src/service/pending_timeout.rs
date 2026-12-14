@@ -258,6 +258,7 @@ mod tests {
             destination_ifsc: None,
             destination_account_masked: None,
             destination_vpa: None,
+            category: None,
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
         }

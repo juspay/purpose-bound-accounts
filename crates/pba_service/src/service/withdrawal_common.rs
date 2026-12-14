@@ -136,6 +136,7 @@ mod tests {
             destination_ifsc: Some("HDFC0001234".into()),
             destination_account_masked: Some("XXXXXX1234".into()),
             destination_vpa: None,
+            category: None,
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
         }

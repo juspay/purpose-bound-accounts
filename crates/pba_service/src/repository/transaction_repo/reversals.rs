@@ -24,7 +24,7 @@ impl TransactionRepo {
                    merchant_id, merchant_mcc, description, funding_type,
                    tb_transfer_id::text as tb_transfer_id, idempotency_key, correlation_id,
                    reverses_transaction_id, destination_ifsc, destination_account_masked, destination_vpa,
-                   created_at, updated_at
+                   category, created_at, updated_at
             FROM transactions
             WHERE reverses_transaction_id = $1
             ORDER BY created_at ASC, id ASC
