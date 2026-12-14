@@ -142,6 +142,13 @@ pub struct PbaWorld {
     /// Holders of the normal accounts the last list returned, and its total
     listed_normal_account_holders: Option<Vec<String>>,
     listed_normal_accounts_total: Option<i64>,
+    /// Last transfer to a normal account a step got back, and the id of the
+    /// one before it (to compare a replay)
+    last_pb_transfer: Option<PbTransferSeen>,
+    previous_pb_transfer_id: Option<String>,
+    /// Transfer ids returned by transfers to a normal account sent
+    /// concurrently
+    concurrent_pb_transfer_ids: Option<Vec<String>>,
     /// Connection to the e2e database, opened on first use by steps that
     /// read or rewrite rows directly (see `steps::hold_steps`)
     db: Option<sqlx::PgPool>,
@@ -177,6 +184,17 @@ pub struct WithdrawalSeen {
     pub ifsc: Option<String>,
     pub account: Option<String>,
     pub vpa: Option<String>,
+}
+
+/// A transfer to a normal account as a PB transfer operation returned it.
+#[derive(Debug, Clone)]
+pub struct PbTransferSeen {
+    pub id: String,
+    pub status: String,
+    pub amount: i64,
+    pub pool: String,
+    pub category: Option<String>,
+    pub correlation_id: String,
 }
 
 /// The Smithy error shape the server named in `x-amzn-errortype`, without the
@@ -292,6 +310,9 @@ impl Default for PbaWorld {
             concurrent_normal_account_ids: None,
             listed_normal_account_holders: None,
             listed_normal_accounts_total: None,
+            last_pb_transfer: None,
+            previous_pb_transfer_id: None,
+            concurrent_pb_transfer_ids: None,
             db: None,
         }
     }
