@@ -1,8 +1,9 @@
 //! The `transactions` table. The methods are split by concern across `impl
-//! TransactionRepo` blocks: `writes` (inserts and status updates), `lookups`
-//! (single rows, correlation ids and idempotency keys), `listing` (pages and
-//! counts), `holds` (pending rows and their locks), `reversals` (refunds and
-//! reversals of a row, and their sums) and `pool_summary` (pool totals).
+//! TransactionRepo` blocks: `writes` (inserts, status updates and withdrawal
+//! destinations), `lookups` (single rows, correlation ids and idempotency
+//! keys), `listing` (pages and counts), `holds` (pending rows and their
+//! locks), `reversals` (refunds and reversals of a row, and their sums) and
+//! `pool_summary` (pool totals).
 
 mod holds;
 mod listing;
@@ -82,6 +83,9 @@ struct TransactionRow {
     idempotency_key: Option<String>,
     correlation_id: Option<Uuid>,
     reverses_transaction_id: Option<Uuid>,
+    destination_ifsc: Option<String>,
+    destination_account_masked: Option<String>,
+    destination_vpa: Option<String>,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
 }
@@ -112,6 +116,9 @@ impl TransactionRow {
             idempotency_key: self.idempotency_key,
             correlation_id: self.correlation_id,
             reverses_transaction_id: self.reverses_transaction_id,
+            destination_ifsc: self.destination_ifsc,
+            destination_account_masked: self.destination_account_masked,
+            destination_vpa: self.destination_vpa,
             created_at: self.created_at,
             updated_at: self.updated_at,
         }

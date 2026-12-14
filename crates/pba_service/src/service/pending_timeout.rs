@@ -255,6 +255,9 @@ mod tests {
             idempotency_key: None,
             correlation_id: None,
             reverses_transaction_id: None,
+            destination_ifsc: None,
+            destination_account_masked: None,
+            destination_vpa: None,
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
         }

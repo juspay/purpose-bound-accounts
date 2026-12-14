@@ -14,3 +14,4 @@ pub mod pb_withdrawal_service;
 pub mod pending_timeout;
 pub mod reversal;
 pub mod transfer_service;
+pub mod withdrawal_common;

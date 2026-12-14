@@ -137,6 +137,11 @@ pub struct TransactionRecord {
     pub idempotency_key: Option<String>,
     pub correlation_id: Option<Uuid>,
     pub reverses_transaction_id: Option<Uuid>,
+    /// Where a withdrawal pays out, as its caller gave it: an IFSC with a
+    /// masked account number, and/or a VPA. `None` on every other row.
+    pub destination_ifsc: Option<String>,
+    pub destination_account_masked: Option<String>,
+    pub destination_vpa: Option<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -215,6 +220,9 @@ mod tests {
             idempotency_key: None,
             correlation_id: None,
             reverses_transaction_id: reverses,
+            destination_ifsc: None,
+            destination_account_masked: None,
+            destination_vpa: None,
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
         }

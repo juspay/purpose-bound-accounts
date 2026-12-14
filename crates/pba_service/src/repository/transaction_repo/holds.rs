@@ -19,7 +19,8 @@ impl TransactionRepo {
                    source_ifsc, source_account, gateway_ref, timeout_seconds,
                    merchant_id, merchant_mcc, description, funding_type,
                    tb_transfer_id::text as tb_transfer_id, idempotency_key, correlation_id,
-                   reverses_transaction_id, created_at, updated_at
+                   reverses_transaction_id, destination_ifsc, destination_account_masked, destination_vpa,
+                   created_at, updated_at
             FROM transactions
             WHERE account_id = $1 AND status = 'pending'
             ORDER BY created_at DESC
@@ -39,7 +40,8 @@ impl TransactionRepo {
                    source_ifsc, source_account, gateway_ref, timeout_seconds,
                    merchant_id, merchant_mcc, description, funding_type,
                    tb_transfer_id::text as tb_transfer_id, idempotency_key, correlation_id,
-                   reverses_transaction_id, created_at, updated_at
+                   reverses_transaction_id, destination_ifsc, destination_account_masked, destination_vpa,
+                   created_at, updated_at
             FROM transactions
             WHERE status = 'pending'
               AND timeout_seconds IS NOT NULL
@@ -80,7 +82,8 @@ impl TransactionRepo {
                    source_ifsc, source_account, gateway_ref, timeout_seconds,
                    merchant_id, merchant_mcc, description, funding_type,
                    tb_transfer_id::text as tb_transfer_id, idempotency_key, correlation_id,
-                   reverses_transaction_id, created_at, updated_at
+                   reverses_transaction_id, destination_ifsc, destination_account_masked, destination_vpa,
+                   created_at, updated_at
             FROM transactions
             WHERE {filter}
             ORDER BY created_at ASC, id ASC
