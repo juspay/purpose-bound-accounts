@@ -185,6 +185,8 @@ mod post_pb_account_deposit_refund;
 
 mod post_pb_account_refund;
 
+mod post_pb_account_withdrawal;
+
 mod refund_pb_account_deposit;
 
 mod refund_pb_account_payment;
@@ -210,6 +212,8 @@ mod void_pb_account_deposit;
 mod void_pb_account_deposit_refund;
 
 mod void_pb_account_refund;
+
+mod void_pb_account_withdrawal;
 
 mod withdraw;
 

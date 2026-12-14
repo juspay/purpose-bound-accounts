@@ -800,6 +800,32 @@ impl From<crate::operation::post_pb_account_refund::PostPBAccountRefundError> fo
         }
     }
 }
+impl<R> From<::aws_smithy_runtime_api::client::result::SdkError<crate::operation::post_pb_account_withdrawal::PostPBAccountWithdrawalError, R>> for Error where R: Send + Sync + std::fmt::Debug + 'static {
+    fn from(err: ::aws_smithy_runtime_api::client::result::SdkError<crate::operation::post_pb_account_withdrawal::PostPBAccountWithdrawalError, R>) -> Self {
+        match err {
+            ::aws_smithy_runtime_api::client::result::SdkError::ServiceError(context) => Self::from(context.into_err()),
+            _ => Error::Unhandled(
+                                        crate::error::sealed_unhandled::Unhandled {
+                                            meta: ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(&err).clone(),
+                                            source: err.into(),
+                                        }
+                                    ),
+        }
+    }
+}
+impl From<crate::operation::post_pb_account_withdrawal::PostPBAccountWithdrawalError> for Error {
+    fn from(err: crate::operation::post_pb_account_withdrawal::PostPBAccountWithdrawalError) -> Self {
+        match err {
+            crate::operation::post_pb_account_withdrawal::PostPBAccountWithdrawalError::UnauthorizedError(inner) => Error::UnauthorizedError(inner),
+            crate::operation::post_pb_account_withdrawal::PostPBAccountWithdrawalError::AccountNotFoundError(inner) => Error::AccountNotFoundError(inner),
+            crate::operation::post_pb_account_withdrawal::PostPBAccountWithdrawalError::AccountNotActiveError(inner) => Error::AccountNotActiveError(inner),
+            crate::operation::post_pb_account_withdrawal::PostPBAccountWithdrawalError::TransactionNotFoundError(inner) => Error::TransactionNotFoundError(inner),
+            crate::operation::post_pb_account_withdrawal::PostPBAccountWithdrawalError::TransactionNotPendingError(inner) => Error::TransactionNotPendingError(inner),
+            crate::operation::post_pb_account_withdrawal::PostPBAccountWithdrawalError::InternalServerError(inner) => Error::InternalServerError(inner),
+            crate::operation::post_pb_account_withdrawal::PostPBAccountWithdrawalError::Unhandled(inner) => Error::Unhandled(inner),
+        }
+    }
+}
 impl<R> From<::aws_smithy_runtime_api::client::result::SdkError<crate::operation::refund_pb_account_deposit::RefundPBAccountDepositError, R>> for Error where R: Send + Sync + std::fmt::Debug + 'static {
     fn from(err: ::aws_smithy_runtime_api::client::result::SdkError<crate::operation::refund_pb_account_deposit::RefundPBAccountDepositError, R>) -> Self {
         match err {
@@ -1161,6 +1187,32 @@ impl From<crate::operation::void_pb_account_refund::VoidPBAccountRefundError> fo
         }
     }
 }
+impl<R> From<::aws_smithy_runtime_api::client::result::SdkError<crate::operation::void_pb_account_withdrawal::VoidPBAccountWithdrawalError, R>> for Error where R: Send + Sync + std::fmt::Debug + 'static {
+    fn from(err: ::aws_smithy_runtime_api::client::result::SdkError<crate::operation::void_pb_account_withdrawal::VoidPBAccountWithdrawalError, R>) -> Self {
+        match err {
+            ::aws_smithy_runtime_api::client::result::SdkError::ServiceError(context) => Self::from(context.into_err()),
+            _ => Error::Unhandled(
+                                        crate::error::sealed_unhandled::Unhandled {
+                                            meta: ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(&err).clone(),
+                                            source: err.into(),
+                                        }
+                                    ),
+        }
+    }
+}
+impl From<crate::operation::void_pb_account_withdrawal::VoidPBAccountWithdrawalError> for Error {
+    fn from(err: crate::operation::void_pb_account_withdrawal::VoidPBAccountWithdrawalError) -> Self {
+        match err {
+            crate::operation::void_pb_account_withdrawal::VoidPBAccountWithdrawalError::UnauthorizedError(inner) => Error::UnauthorizedError(inner),
+            crate::operation::void_pb_account_withdrawal::VoidPBAccountWithdrawalError::AccountNotFoundError(inner) => Error::AccountNotFoundError(inner),
+            crate::operation::void_pb_account_withdrawal::VoidPBAccountWithdrawalError::AccountNotActiveError(inner) => Error::AccountNotActiveError(inner),
+            crate::operation::void_pb_account_withdrawal::VoidPBAccountWithdrawalError::TransactionNotFoundError(inner) => Error::TransactionNotFoundError(inner),
+            crate::operation::void_pb_account_withdrawal::VoidPBAccountWithdrawalError::TransactionNotPendingError(inner) => Error::TransactionNotPendingError(inner),
+            crate::operation::void_pb_account_withdrawal::VoidPBAccountWithdrawalError::InternalServerError(inner) => Error::InternalServerError(inner),
+            crate::operation::void_pb_account_withdrawal::VoidPBAccountWithdrawalError::Unhandled(inner) => Error::Unhandled(inner),
+        }
+    }
+}
 impl<R> From<::aws_smithy_runtime_api::client::result::SdkError<crate::operation::withdraw::WithdrawError, R>> for Error where R: Send + Sync + std::fmt::Debug + 'static {
     fn from(err: ::aws_smithy_runtime_api::client::result::SdkError<crate::operation::withdraw::WithdrawError, R>) -> Self {
         match err {
@@ -1235,6 +1287,7 @@ impl From<crate::operation::withdraw_from_pb_account::WithdrawFromPBAccountError
             crate::operation::withdraw_from_pb_account::WithdrawFromPBAccountError::IdempotencyKeyConflictError(inner) => Error::IdempotencyKeyConflictError(inner),
             crate::operation::withdraw_from_pb_account::WithdrawFromPBAccountError::AccountNotActiveError(inner) => Error::AccountNotActiveError(inner),
             crate::operation::withdraw_from_pb_account::WithdrawFromPBAccountError::InsufficientFundsError(inner) => Error::InsufficientFundsError(inner),
+            crate::operation::withdraw_from_pb_account::WithdrawFromPBAccountError::ValidationError(inner) => Error::ValidationError(inner),
             crate::operation::withdraw_from_pb_account::WithdrawFromPBAccountError::InternalServerError(inner) => Error::InternalServerError(inner),
             crate::operation::withdraw_from_pb_account::WithdrawFromPBAccountError::Unhandled(inner) => Error::Unhandled(inner),
         }
