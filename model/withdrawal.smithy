@@ -18,9 +18,13 @@ namespace com.ppi.pba
 ///
 /// The destination fields record where the money goes; PBA stores and
 /// returns them and moves no real money. Put the payout reference in
-/// `gateway_ref`. Repeating a request with the same `idempotency_key`
-/// returns the first withdrawal; the same key with a different amount or
-/// destination returns IdempotencyKeyConflict.
+/// `gateway_ref`.
+///
+/// Repeating a request with the same `idempotency_key` returns the first
+/// withdrawal as it is now, whatever `pending`, `timeout_seconds` and
+/// `gateway_ref` the repeat sends. A hold may since have been posted,
+/// voided or expired, so read `status`. The same key with a different
+/// amount or destination returns IdempotencyKeyConflict.
 @http(method: "POST", uri: "/pb-accounts/{account_id}/withdrawals", code: 201)
 operation WithdrawFromPBAccount with [MoneyMovementOperation] {
     input := {

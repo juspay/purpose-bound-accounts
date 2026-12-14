@@ -145,4 +145,6 @@ caller moves the real money.
   is stored with the withdrawal for reconciliation and never interpreted.
   The payout reference goes in `gateway_ref`.
 - The same idempotency key with the same account, amount and destination
-  returns the first withdrawal; anything else with that key is refused.
+  returns the first withdrawal as it is now, even if the repeat differs in
+  `pending`: a hold may since have been posted, voided or expired, so the
+  caller reads its `status`. Anything else with that key is refused.
