@@ -119,6 +119,8 @@ pub struct PbaWorld {
     last_deposit_refund_remaining: Option<i64>,
     /// The deposit refund recorded before the last one, to compare a replay
     previous_deposit_refund_id: Option<String>,
+    /// Deposit refund ids returned by refunds sent concurrently
+    concurrent_deposit_refund_ids: Option<Vec<String>>,
     /// Posted credits of a funding source, noted before a refund
     noted_funding_source_credits: Option<u128>,
     /// Connection to the e2e database, opened on first use by steps that
@@ -249,6 +251,7 @@ impl Default for PbaWorld {
             last_deposit_refund_status: None,
             last_deposit_refund_remaining: None,
             previous_deposit_refund_id: None,
+            concurrent_deposit_refund_ids: None,
             noted_funding_source_credits: None,
             db: None,
         }

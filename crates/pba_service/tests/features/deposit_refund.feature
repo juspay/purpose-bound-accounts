@@ -14,6 +14,7 @@ Feature: Deposit refunds
     And the deposit refund leaves 0 to refund
     And the self contribution should be 0
     And the self funding source got 5000 paisa back
+    And the deposit refund's row names its TigerBeetle transfer of 5000 paisa to the self funding source
 
   @api
   Scenario: A third-party deposit refund returns the money from the others pool to the third-party funding source
@@ -120,7 +121,9 @@ Feature: Deposit refunds
     When I deposit 2000 from IFSC "HDFC0037010" account "9037010001"
     And I place a hold to refund 1500 paisa of the last deposit with timeout 1 second
     And I wait 3 seconds for the timeout poller
-    And I attempt to post the deposit refund
+    Then the deposit refund is listed as "voided"
+    And the available self should be 2000
+    When I attempt to post the deposit refund
     Then the refund fails with "TransactionNotPending"
     When I void the deposit refund
     Then the deposit refund is "voided"
@@ -227,3 +230,56 @@ Feature: Deposit refunds
     When I deposit 5000 from IFSC "HDFC0037020" account "9037020001"
     And I refund 1000 paisa of the last deposit
     Then the account's transactions include the deposit refund
+
+  # The service has 10 database connections; 20 requests queue for them and
+  # for the deposit's row lock.
+  @api
+  Scenario: More concurrent same-key deposit refunds than database connections make one deposit refund
+    Given a "health" account exists for holder "dr-uma-01" with origin IFSC "HDFC0037021" and account number "9037021001"
+    When I deposit 5000 from IFSC "HDFC0037021" account "9037021001"
+    And 20 concurrent refunds of 1000 paisa with idempotency key "dr-key-uma-1" are attempted on the last deposit
+    Then all concurrent deposit refunds return one deposit refund
+    And the self contribution should be 4000
+
+  @api
+  Scenario: A deposit refund hold with a timeout of 0 seconds is refused
+    Given a "health" account exists for holder "dr-vic-01" with origin IFSC "HDFC0037022" and account number "9037022001"
+    When I deposit 2000 from IFSC "HDFC0037022" account "9037022001"
+    And I attempt to place a hold to refund 1000 paisa of the last deposit with timeout 0 seconds
+    Then the refund fails with "Validation"
+    And the error message contains "timeout_seconds"
+    And the available self should be 2000
+
+  @api
+  Scenario: A deposit refund that is not a hold but names a timeout is refused
+    Given a "health" account exists for holder "dr-wes-01" with origin IFSC "HDFC0037023" and account number "9037023001"
+    When I deposit 2000 from IFSC "HDFC0037023" account "9037023001"
+    And I attempt to refund 1000 paisa of the last deposit at once with timeout 60 seconds
+    Then the refund fails with "Validation"
+    And the error message contains "only valid when pending=true"
+    And the self contribution should be 2000
+
+  @api
+  Scenario: A deposit refund description is capped at 256 characters
+    Given a "health" account exists for holder "dr-xan-01" with origin IFSC "HDFC0037024" and account number "9037024001"
+    When I deposit 2000 from IFSC "HDFC0037024" account "9037024001"
+    And I attempt to refund 1000 paisa of the last deposit with a 257-character description
+    Then the refund fails with "Validation"
+    And the error message contains "256"
+    And the self contribution should be 2000
+    When I refund 1000 paisa of the last deposit with a 256-character description
+    Then the deposit refund is "posted"
+    And the self contribution should be 1000
+
+  @api
+  Scenario: A trust-funded deposit made directly is refunded to the trust funding source
+    Given a "health" account exists for holder "dr-yul-01" with origin IFSC "HDFC0037025" and account number "9037025001"
+    When I deposit 3000 from IFSC "ICIC0009999" account "9876543210" with funding type "third_party"
+    And the last deposit is stored as a trust-funded deposit made directly
+    And I note the trust funding source's refunds
+    And I refund 1000 paisa of the last deposit
+    Then the deposit refund is "posted"
+    And the deposit refund leaves 2000 to refund
+    And the others contribution should be 2000
+    And the trust funding source got 1000 paisa back
+    And the deposit refund's row names its TigerBeetle transfer of 1000 paisa to the trust funding source
