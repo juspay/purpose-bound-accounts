@@ -239,7 +239,9 @@ impl PbTransferService {
     /// Moves the money in TigerBeetle, from the pool to the normal account,
     /// code 420: a pending transfer when `timeout` is set, a posted one
     /// otherwise. Returns the transfer's id. A pool that holds less is
-    /// `InsufficientFunds` with what it can give now.
+    /// `InsufficientFunds` with what it can give now. A refusal the caller
+    /// is told about (a 4xx, such as a closed account) is logged at `warn`,
+    /// a failure of TigerBeetle at `error`.
     async fn move_money(
         &self,
         route: &Route,
@@ -268,8 +270,12 @@ impl PbTransferService {
                 requested: amount,
                 available: available(&self.ledger_repo, route.debit_tb_id).await?,
             }),
+            Err(e) if e.is_server_error() => {
+                tracing::error!(error = %e, "TigerBeetle failed the transfer to a normal account; rolling back its rows");
+                Err(e)
+            }
             Err(e) => {
-                tracing::error!(error = %e, "TigerBeetle refused the transfer to a normal account; rolling back its rows");
+                tracing::warn!(error = %e, "TigerBeetle refused the transfer to a normal account; rolling back its rows");
                 Err(e)
             }
             moved => moved,
