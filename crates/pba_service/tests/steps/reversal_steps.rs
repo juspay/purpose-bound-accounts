@@ -214,3 +214,31 @@ async fn reversal_leaves(world: &mut PbaWorld, expected: i64) {
         "remaining_reversible mismatch"
     );
 }
+
+/// Posts the last reversal through the normal-account transfer route by its
+/// PB-side row, with the PB account's id in the path.
+#[when("I attempt to post the reversal's PB-side row through the normal-account transfer endpoint")]
+async fn post_reversal_pb_row_through_normal_route(world: &mut PbaWorld) {
+    let correlation_id = world
+        .last_reversal_correlation_id
+        .clone()
+        .expect("No reversal recorded");
+    let correlation_id = Uuid::parse_str(&correlation_id)
+        .unwrap_or_else(|e| panic!("Bad correlation id {correlation_id:?}: {e}"));
+    let pb_row: Uuid = sqlx::query_scalar(
+        "SELECT id FROM transactions WHERE correlation_id = $1 AND account_kind = 'pb'",
+    )
+    .bind(correlation_id)
+    .fetch_one(db(world).await)
+    .await
+    .unwrap_or_else(|e| panic!("No PB-side row for the reversal: {e}"));
+    let pb_account_id = world.account_id.clone().expect("No PB account ID");
+    let result = world
+        .client
+        .post_normal_account_transfer()
+        .account_id(&pb_account_id)
+        .transfer_id(pb_row.to_string())
+        .send()
+        .await;
+    world.last_error = result.err().map(|e| crate::pba_error(&e));
+}

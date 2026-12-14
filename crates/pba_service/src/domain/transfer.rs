@@ -78,6 +78,17 @@ impl TransferKind {
         };
         ((pb.transaction_type, pb.direction) == pb_side).then_some(kind)
     }
+
+    /// Whether `/normal-accounts/{id}/transfers/{row}/post|void` handles
+    /// `row`: a normal → PB transfer's normal-side row or a reversal's.
+    /// A transfer to a normal account has its own routes on the PB account,
+    /// and no PB-side row goes through these.
+    pub fn uses_normal_account_routes(row: &TransactionRecord) -> bool {
+        matches!(
+            Self::of_normal_leg(row),
+            Some(Self::NormalToPb | Self::Reversal)
+        )
+    }
 }
 
 #[cfg(test)]
@@ -232,5 +243,21 @@ mod tests {
         assert_ne!(legs.source_txn_id, legs.destination_txn_id);
         assert_ne!(legs.source_txn_id, legs.correlation_id);
         assert_ne!(legs.destination_txn_id, legs.correlation_id);
+    }
+
+    #[test]
+    fn only_normal_to_pb_transfers_and_reversals_use_the_normal_account_routes() {
+        let (normal_to_pb, reversal, pb_to_normal) = (normal_to_pb(), reversal(), pb_to_normal());
+        assert!(TransferKind::uses_normal_account_routes(&normal_to_pb[0]));
+        assert!(TransferKind::uses_normal_account_routes(&reversal[1]));
+        // The normal side of a transfer to a normal account, and every PB-side row.
+        for row in [
+            &pb_to_normal[1],
+            &pb_to_normal[0],
+            &reversal[0],
+            &normal_to_pb[1],
+        ] {
+            assert!(!TransferKind::uses_normal_account_routes(row), "{row:?}");
+        }
     }
 }

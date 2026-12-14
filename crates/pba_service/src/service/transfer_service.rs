@@ -6,7 +6,7 @@ use crate::domain::account_kind::AccountKind;
 use crate::domain::transaction::{
     TransactionDirection, TransactionRecord, TransactionStatus, TransactionType,
 };
-use crate::domain::transfer::TransferLegs;
+use crate::domain::transfer::{TransferKind, TransferLegs};
 use crate::error::AppError;
 use crate::repository::ledger_repo::LedgerRepo;
 use crate::repository::normal_account_repo::NormalAccountRepo;
@@ -326,8 +326,11 @@ impl TransferService {
 
     /// Posts or voids a pending transfer or reversal. Both legs share one
     /// TigerBeetle transfer, so both rows take the state TigerBeetle reports.
-    /// A row on this account that isn't a transfer is reported as not found,
-    /// the same rule the deposit routes apply to rows that aren't deposits.
+    /// Only the normal account's own legs go through these routes: a normal
+    /// → PB transfer's source row and a reversal's normal-side row. Any
+    /// other row, a transfer to a normal account's included, is reported as
+    /// not found, the rule the deposit routes apply to rows that aren't
+    /// deposits.
     /// The accounts' status is checked only while the hold is still pending.
     async fn resolve_transfer(
         &self,
@@ -339,7 +342,7 @@ impl TransferService {
             .transaction_repo
             .get_by_id(transfer_id, source_normal_id)
             .await?;
-        if source_row.transaction_type != TransactionType::Transfer {
+        if !TransferKind::uses_normal_account_routes(&source_row) {
             return Err(AppError::TransactionNotFound(transfer_id.to_string()));
         }
         let correlation_id = source_row.correlation_id.ok_or_else(|| {
