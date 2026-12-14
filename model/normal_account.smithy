@@ -43,14 +43,29 @@ operation GetNormalAccount with [AccountOperation] {
     output := with [NormalAccountMixin] {}
 }
 
-/// List all normal accounts.
+/// List normal accounts, newest first, a page at a time. With `holder_id`,
+/// only that holder's accounts; a holder may have several.
 @readonly
 @http(method: "GET", uri: "/normal-accounts")
 operation ListNormalAccounts with [AuthenticatedOperation] {
+    input := {
+        /// Only this holder's accounts (exact match).
+        @httpQuery("holder_id")
+        holder_id: String
+
+        /// Accounts to skip; default 0.
+        @httpQuery("offset")
+        offset: Long
+
+        /// Accounts to return at most; default 50.
+        @httpQuery("limit")
+        limit: Long
+    }
     output := {
         @required
         accounts: NormalAccountList
 
+        /// All the accounts that match, over every page.
         @required
         total: Long
 
@@ -60,6 +75,9 @@ operation ListNormalAccounts with [AuthenticatedOperation] {
         @required
         limit: Long
     }
+    errors: [
+        ValidationError
+    ]
 }
 
 /// Update normal account status (freeze, close, reactivate).

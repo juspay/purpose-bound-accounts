@@ -149,6 +149,50 @@ impl NormalAccountRepo {
         Ok(rows.into_iter().map(|r| r.into_domain()).collect())
     }
 
+    /// One page of normal accounts, newest first; only `holder_id`'s when
+    /// given.
+    pub async fn list_accounts_page(
+        &self,
+        holder_id: Option<&str>,
+        offset: i64,
+        limit: i64,
+    ) -> Result<Vec<NormalAccount>, AppError> {
+        let rows = sqlx::query_as::<_, NormalAccountRow>(
+            r#"
+            SELECT id, holder_id, origin_ifsc, origin_account_number,
+                   vpa, virtual_ifsc, virtual_account_number,
+                   tb_account_id::text as tb_account_id,
+                   kyc_tier, status, label, created_at, updated_at
+            FROM normal_accounts
+            WHERE ($1::text IS NULL OR holder_id = $1)
+            ORDER BY created_at DESC, id DESC
+            LIMIT $2 OFFSET $3
+            "#,
+        )
+        .bind(holder_id)
+        .bind(limit)
+        .bind(offset)
+        .fetch_all(&self.pool)
+        .await?;
+
+        Ok(rows
+            .into_iter()
+            .map(NormalAccountRow::into_domain)
+            .collect())
+    }
+
+    /// How many normal accounts there are; only `holder_id`'s when given.
+    pub async fn count_accounts(&self, holder_id: Option<&str>) -> Result<i64, AppError> {
+        let count: i64 = sqlx::query_scalar(
+            r#"SELECT COUNT(*) FROM normal_accounts WHERE ($1::text IS NULL OR holder_id = $1)"#,
+        )
+        .bind(holder_id)
+        .fetch_one(&self.pool)
+        .await?;
+
+        Ok(count)
+    }
+
     pub fn pool(&self) -> &PgPool {
         &self.pool
     }

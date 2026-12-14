@@ -50,6 +50,7 @@ PostgreSQL (account metadata)  +  TigerBeetle (ledger / balances)
 | `POST` | `/pb-accounts/{id}/deposit-refunds/{id}/post` | Post a pending deposit refund |
 | `POST` | `/pb-accounts/{id}/deposit-refunds/{id}/void` | Void a pending deposit refund |
 | `POST` | `/normal-accounts` | Create a normal account; with `idempotency_key` a retry returns the same account; optional free-text `label` |
+| `GET` | `/normal-accounts` | List normal accounts, newest first: `holder_id` filters by holder; `offset` and `limit` (default 50) page; returns `accounts` and `total` |
 
 **Errors.** Every error returns `{"error": "<code>", "message": "<text>"}` and an `x-amzn-errortype` header naming its Smithy error shape (for example `AccountNotActiveError`). The generated SDK uses the header to return typed errors, and the Smithy model lists every error each operation can return.
 

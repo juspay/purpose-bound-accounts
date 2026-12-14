@@ -1,8 +1,8 @@
 //! Normal-account requests: the create and the list query.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
-use super::filled;
+use super::{filled, NormalAccountResponse};
 use crate::domain::banking::{AccountNumber, Ifsc};
 use crate::domain::normal_account::NewNormalAccount;
 use crate::error::AppError;
@@ -35,6 +35,45 @@ impl CreateNormalAccountRequest {
             idempotency_key: self.idempotency_key.as_deref(),
         })
     }
+}
+
+/// How many normal accounts a list returns when the caller names no limit.
+const DEFAULT_NORMAL_ACCOUNTS_LIMIT: i64 = 50;
+
+/// `GET /normal-accounts` query: an optional holder and a page.
+#[derive(Debug, Deserialize)]
+pub struct ListNormalAccountsQuery {
+    pub holder_id: Option<String>,
+    pub offset: Option<i64>,
+    pub limit: Option<i64>,
+}
+
+impl ListNormalAccountsQuery {
+    /// The holder to filter on; a blank one filters nothing.
+    pub fn holder(&self) -> Option<&str> {
+        self.holder_id.as_deref().filter(|h| !h.is_empty())
+    }
+
+    /// The page: offset 0 and limit 50 unless given. A negative value is a
+    /// `ValidationError`.
+    pub fn page(&self) -> Result<(i64, i64), AppError> {
+        let offset = self.offset.unwrap_or(0);
+        let limit = self.limit.unwrap_or(DEFAULT_NORMAL_ACCOUNTS_LIMIT);
+        if offset < 0 || limit < 0 {
+            return Err(AppError::Validation(
+                "offset and limit must not be negative".to_string(),
+            ));
+        }
+        Ok((offset, limit))
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct ListNormalAccountsResponse {
+    pub accounts: Vec<NormalAccountResponse>,
+    pub total: i64,
+    pub offset: i64,
+    pub limit: i64,
 }
 
 #[cfg(test)]
@@ -71,5 +110,26 @@ mod tests {
         let req: CreateNormalAccountRequest =
             serde_json::from_str(r#"{"holder_id": "h-1", "origin_ifsc": "HDFC1234"}"#).unwrap();
         assert!(matches!(req.to_new_account(), Err(AppError::Validation(_))));
+    }
+
+    #[test]
+    fn a_normal_account_list_defaults_to_the_first_50_of_every_holder() {
+        let q: ListNormalAccountsQuery = serde_json::from_str("{}").unwrap();
+        assert_eq!(q.page().unwrap(), (0, 50));
+        assert_eq!(q.holder(), None);
+    }
+
+    #[test]
+    fn a_blank_holder_filters_nothing() {
+        let q: ListNormalAccountsQuery = serde_json::from_str(r#"{"holder_id": ""}"#).unwrap();
+        assert_eq!(q.holder(), None);
+    }
+
+    #[test]
+    fn a_negative_offset_or_limit_is_a_validation_error() {
+        for json in [r#"{"offset": -1}"#, r#"{"limit": -1}"#] {
+            let q: ListNormalAccountsQuery = serde_json::from_str(json).unwrap();
+            assert!(matches!(q.page(), Err(AppError::Validation(_))), "{json}");
+        }
     }
 }

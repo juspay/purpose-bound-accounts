@@ -3,7 +3,9 @@ use uuid::Uuid;
 
 mod normal_account;
 
-pub use normal_account::CreateNormalAccountRequest;
+pub use normal_account::{
+    CreateNormalAccountRequest, ListNormalAccountsQuery, ListNormalAccountsResponse,
+};
 
 /// A free-text field the caller filled in, trimmed; `None` when absent or
 /// blank.

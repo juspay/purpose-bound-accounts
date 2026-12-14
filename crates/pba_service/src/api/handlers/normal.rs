@@ -1,4 +1,4 @@
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::Json;
 use uuid::Uuid;
@@ -29,11 +29,24 @@ pub async fn get_normal_account(
     Ok(Json(account.into()))
 }
 
+/// One page of normal accounts, newest first, with how many match in all;
+/// only the holder's when `holder_id` is given.
 pub async fn list_normal_accounts(
     State(state): State<AppState>,
-) -> Result<Json<Vec<NormalAccountResponse>>, AppError> {
-    let accounts = state.normal_account_repo.list_accounts().await?;
-    Ok(Json(accounts.into_iter().map(Into::into).collect()))
+    Query(q): Query<ListNormalAccountsQuery>,
+) -> Result<Json<ListNormalAccountsResponse>, AppError> {
+    let (offset, limit) = q.page()?;
+    let accounts = state
+        .normal_account_repo
+        .list_accounts_page(q.holder(), offset, limit)
+        .await?;
+    let total = state.normal_account_repo.count_accounts(q.holder()).await?;
+    Ok(Json(ListNormalAccountsResponse {
+        accounts: accounts.into_iter().map(Into::into).collect(),
+        total,
+        offset,
+        limit,
+    }))
 }
 
 pub async fn update_normal_account_status(
