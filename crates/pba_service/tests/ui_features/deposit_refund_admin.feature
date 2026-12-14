@@ -99,3 +99,27 @@ Feature: Deposit refunds in the admin UI
     Then I am back on the deposit's page
     And the page shows the action error "Post failed" with "not in pending state"
     And the refund listed on the deposit is "voided"
+
+  Scenario: A refused deposit refund form keeps what the operator entered
+    Given a "health" account exists for holder "dr-ui-ivy-01" with origin IFSC "HDFC0047009" and account number "9047009001"
+    And the account has 5000 in self-pool and 0 in others-pool
+    When I open the newest deposit of the PB account
+    And I open the refund form for that deposit
+    And I select "Hold as pending" mode
+    And I fill the refund form with amount 6000, description "kept after an error" and timeout "90"
+    And I submit the form, expecting a refusal
+    Then the refund form shows an error containing "Refund amount invalid"
+    And the refund form keeps amount 6000, description "kept after an error", timeout "90" and "Hold as pending" selected
+    And the deposit page lists 0 refunds
+
+  Scenario: A deposit refund timeout that is not a number is refused on the form
+    Given a "health" account exists for holder "dr-ui-jen-01" with origin IFSC "HDFC0047010" and account number "9047010001"
+    And the account has 5000 in self-pool and 0 in others-pool
+    When I open the newest deposit of the PB account
+    And I open the refund form for that deposit
+    And I select "Hold as pending" mode
+    And I fill the refund form with amount 2000, description "" and timeout "soon"
+    And I submit the form, expecting a refusal
+    Then the refund form shows an error containing "Timeout must be a whole number of seconds"
+    And the refund form keeps amount 2000, description "", timeout "soon" and "Hold as pending" selected
+    And the deposit page lists 0 refunds

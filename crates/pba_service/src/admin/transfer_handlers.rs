@@ -13,6 +13,7 @@ use crate::service::reversal::remaining_reversible;
 use crate::AppState;
 
 use super::hold_action::{self, ActionFailure, HoldActionForm};
+use super::refund_form::FormValues;
 
 fn render<T: Template>(tmpl: T) -> Response {
     match tmpl.render() {
@@ -469,6 +470,8 @@ struct TransferReverseTemplate {
     /// Sent back with the form, so a resubmit replays the first reversal.
     idempotency_key: String,
     error: Option<String>,
+    /// What the fields show: a new form's defaults, or what was entered.
+    values: FormValues,
 }
 
 #[derive(Deserialize)]
@@ -486,10 +489,13 @@ pub struct ReverseTransferForm {
     pub idempotency_key: Option<String>,
 }
 
+/// The form for reversing `transfer_id`, showing `values`, or a new form's
+/// values when `None`.
 async fn build_reverse_template(
     state: &AppState,
     transfer_id: Uuid,
     error: Option<String>,
+    values: Option<FormValues>,
 ) -> Result<TransferReverseTemplate, Response> {
     let source_row = state
         .transaction_repo
@@ -539,6 +545,7 @@ async fn build_reverse_template(
         remaining_paisa: remaining,
         idempotency_key: super::form_key::fresh(),
         error,
+        values: values.unwrap_or_else(|| FormValues::new_form(remaining)),
     })
 }
 
@@ -546,7 +553,7 @@ pub async fn reverse_transfer_form(
     State(state): State<AppState>,
     Path(transfer_id): Path<Uuid>,
 ) -> Response {
-    match build_reverse_template(&state, transfer_id, None).await {
+    match build_reverse_template(&state, transfer_id, None, None).await {
         Ok(tmpl) => render(tmpl),
         Err(resp) => resp,
     }
@@ -562,7 +569,14 @@ pub async fn process_reverse_transfer(
         Err(_) => return (StatusCode::NOT_FOUND, "Transfer not found").into_response(),
     };
 
-    let is_pending = form.mode.as_deref() == Some("pending");
+    let values = FormValues::entered(
+        form.amount_paisa,
+        form.description.as_deref(),
+        None,
+        form.mode.as_deref(),
+        form.timeout_seconds.as_deref(),
+    );
+    let is_pending = values.pending;
     let timeout_seconds: Option<u32> = form
         .timeout_seconds
         .as_deref()
@@ -589,7 +603,8 @@ pub async fn process_reverse_transfer(
         .into_response(),
         Err(e) => {
             tracing::error!("Failed to reverse transfer {transfer_id}: {e}");
-            match build_reverse_template(&state, transfer_id, Some(e.to_string())).await {
+            let error = Some(e.to_string());
+            match build_reverse_template(&state, transfer_id, error, Some(values)).await {
                 Ok(tmpl) => render(tmpl),
                 Err(resp) => resp,
             }

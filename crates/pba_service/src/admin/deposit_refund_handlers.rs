@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 use super::form_key;
 use super::page::{prefixed, render};
+use super::refund_form::FormValues;
 use crate::domain::account_kind::AccountKind;
 use crate::domain::transaction::{TransactionRecord, TransactionStatus};
 use crate::error::AppError;
@@ -131,6 +132,8 @@ struct DepositRefundTemplate {
     /// Sent back with the form, so a resubmit replays the first refund.
     idempotency_key: String,
     error: Option<String>,
+    /// What the fields show: a new form's defaults, or what was entered.
+    values: FormValues,
 }
 
 #[derive(Deserialize)]
@@ -153,6 +156,19 @@ fn filled(value: Option<String>) -> Option<String> {
     value
         .map(|v| v.trim().to_string())
         .filter(|v| !v.is_empty())
+}
+
+/// The hold timeout the operator typed, in seconds: `None` when left empty
+/// (the service's default), the form's error when it isn't a whole number.
+/// The service checks the range.
+fn typed_timeout(value: Option<&str>) -> Result<Option<i64>, String> {
+    match value.map(str::trim).filter(|v| !v.is_empty()) {
+        None => Ok(None),
+        Some(text) => text
+            .parse()
+            .map(Some)
+            .map_err(|_| "Timeout must be a whole number of seconds".to_string()),
+    }
 }
 
 /// The solo PB deposit `deposit_id` on `account_id`, or the page to answer
@@ -178,11 +194,14 @@ async fn load_deposit(
     }
 }
 
+/// The form for refunding `deposit_id`, showing `values`, or a new form's
+/// values when `None`.
 async fn build_form(
     state: &AppState,
     account_id: Uuid,
     deposit_id: Uuid,
     error: Option<String>,
+    values: Option<FormValues>,
 ) -> Result<DepositRefundTemplate, Response> {
     let deposit = load_deposit(state, account_id, deposit_id).await?;
     let refunds = state
@@ -207,6 +226,7 @@ async fn build_form(
         remaining_paisa: remaining,
         idempotency_key: form_key::fresh(),
         error,
+        values: values.unwrap_or_else(|| FormValues::new_form(remaining)),
     })
 }
 
@@ -215,8 +235,9 @@ async fn render_form(
     account_id: Uuid,
     deposit_id: Uuid,
     error: Option<String>,
+    values: Option<FormValues>,
 ) -> Response {
-    match build_form(state, account_id, deposit_id, error).await {
+    match build_form(state, account_id, deposit_id, error, values).await {
         Ok(tmpl) => render(tmpl),
         Err(resp) => resp,
     }
@@ -226,7 +247,7 @@ pub async fn deposit_refund_form(
     State(state): State<AppState>,
     Path((account_id, deposit_id)): Path<(Uuid, Uuid)>,
 ) -> Response {
-    render_form(&state, account_id, deposit_id, None).await
+    render_form(&state, account_id, deposit_id, None, None).await
 }
 
 pub async fn process_deposit_refund(
@@ -234,8 +255,20 @@ pub async fn process_deposit_refund(
     Path((account_id, deposit_id)): Path<(Uuid, Uuid)>,
     Form(form): Form<DepositRefundForm>,
 ) -> Response {
-    let pending = form.mode.as_deref() == Some("pending");
-    let timeout_seconds = filled(form.timeout_seconds).and_then(|s| s.parse().ok());
+    let values = FormValues::entered(
+        form.amount_paisa,
+        form.description.as_deref(),
+        form.gateway_ref.as_deref(),
+        form.mode.as_deref(),
+        form.timeout_seconds.as_deref(),
+    );
+    let timeout_seconds = match typed_timeout(form.timeout_seconds.as_deref()) {
+        Ok(timeout_seconds) => timeout_seconds,
+        Err(message) => {
+            return render_form(&state, account_id, deposit_id, Some(message), Some(values)).await;
+        }
+    };
+    let pending = values.pending;
     let description = filled(form.description);
     let gateway_ref = filled(form.gateway_ref);
     let result = state
@@ -259,7 +292,94 @@ pub async fn process_deposit_refund(
         .into_response(),
         Err(e) => {
             tracing::warn!(deposit_id = %deposit_id, error = %e, "Deposit refund refused");
-            render_form(&state, account_id, deposit_id, Some(e.to_string())).await
+            render_form(
+                &state,
+                account_id,
+                deposit_id,
+                Some(e.to_string()),
+                Some(values),
+            )
+            .await
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_empty_timeout_is_the_default() {
+        assert_eq!(typed_timeout(None), Ok(None));
+        assert_eq!(typed_timeout(Some("")), Ok(None));
+        assert_eq!(typed_timeout(Some("  ")), Ok(None));
+    }
+
+    #[test]
+    fn a_typed_timeout_is_read_as_seconds() {
+        assert_eq!(typed_timeout(Some("90")), Ok(Some(90)));
+        assert_eq!(typed_timeout(Some(" 90 ")), Ok(Some(90)));
+        // Out of range, but a number: the service's check answers.
+        assert_eq!(typed_timeout(Some("0")), Ok(Some(0)));
+    }
+
+    #[test]
+    fn a_timeout_that_is_not_a_whole_number_is_refused() {
+        for typed in ["soon", "1.5", "90s", "99999999999999999999"] {
+            let message = typed_timeout(Some(typed)).unwrap_err();
+            assert!(
+                message.contains("Timeout must be a whole number of seconds"),
+                "{typed}: {message}"
+            );
+        }
+    }
+
+    fn form(values: FormValues) -> DepositRefundTemplate {
+        DepositRefundTemplate {
+            prefix: String::new(),
+            account_id: "acc".into(),
+            deposit_id: "dep".into(),
+            deposit_id_short: "dep".into(),
+            pool: "self".into(),
+            funding_type: "self".into(),
+            original_amount: "50.00".into(),
+            remaining: "50.00".into(),
+            remaining_paisa: 5000,
+            idempotency_key: "key".into(),
+            error: None,
+            values,
+        }
+    }
+
+    #[test]
+    fn a_new_refund_form_offers_everything_left_refunded_at_once() {
+        let html = form(FormValues::new_form(5000)).render().unwrap();
+        assert!(
+            html.contains(r#"name="amount_paisa" min="1" max="5000" value="5000""#),
+            "{html}"
+        );
+        assert!(html.contains(r#"value="settle" checked"#), "{html}");
+        assert!(!html.contains(r#"value="pending" checked"#), "{html}");
+    }
+
+    #[test]
+    fn a_refused_refund_form_shows_what_was_entered() {
+        let values = FormValues::entered(
+            2000,
+            Some("part \"one\""),
+            Some("gw-1"),
+            Some("pending"),
+            Some("90"),
+        );
+        let html = form(values).render().unwrap();
+        assert!(html.contains(r#"value="2000""#), "{html}");
+        assert!(html.contains(r#"value="part &#34;one&#34;""#), "{html}");
+        assert!(html.contains(r#"value="gw-1""#), "{html}");
+        assert!(html.contains(r#"value="pending" checked"#), "{html}");
+        assert!(!html.contains(r#"value="settle" checked"#), "{html}");
+        assert!(
+            html.contains(r#"name="timeout_seconds" min="1" placeholder="default" value="90""#),
+            "{html}"
+        );
     }
 }

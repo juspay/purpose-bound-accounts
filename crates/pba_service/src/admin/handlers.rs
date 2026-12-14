@@ -15,6 +15,7 @@ use super::deposit_refund_handlers::{deposit_refund_panel, DepositRefundPanel};
 use super::hold_action::ActionFailure;
 use super::hold_kind::HoldKind;
 use super::page::{prefixed, render};
+use super::refund_form::FormValues;
 
 #[derive(Template)]
 #[template(path = "admin/login.html")]
@@ -1408,6 +1409,8 @@ struct PaymentRefundTemplate {
     /// Sent back with the form, so a resubmit replays the first refund.
     idempotency_key: String,
     error: Option<String>,
+    /// What the fields show: a new form's defaults, or what was entered.
+    values: FormValues,
 }
 
 #[derive(Deserialize)]
@@ -1425,11 +1428,14 @@ pub struct RefundPaymentForm {
     pub idempotency_key: Option<String>,
 }
 
+/// The form for refunding `payment_id`, showing `values`, or a new form's
+/// values when `None`.
 async fn build_refund_template(
     state: &AppState,
     account_id: Uuid,
     payment_id: Uuid,
     error: Option<String>,
+    values: Option<FormValues>,
 ) -> Result<PaymentRefundTemplate, Response> {
     // Load original payment rows.
     let originals = state
@@ -1472,6 +1478,7 @@ async fn build_refund_template(
         remaining_refundable_display: fmt(remaining),
         idempotency_key: super::form_key::fresh(),
         error,
+        values: values.unwrap_or_else(|| FormValues::new_form(remaining)),
     })
 }
 
@@ -1479,7 +1486,7 @@ pub async fn refund_payment_form(
     State(state): State<AppState>,
     Path((account_id, payment_id)): Path<(Uuid, Uuid)>,
 ) -> Response {
-    match build_refund_template(&state, account_id, payment_id, None).await {
+    match build_refund_template(&state, account_id, payment_id, None, None).await {
         Ok(tmpl) => render(tmpl),
         Err(resp) => resp,
     }
@@ -1490,7 +1497,14 @@ pub async fn process_refund_payment(
     Path((account_id, payment_id)): Path<(Uuid, Uuid)>,
     axum::extract::Form(form): axum::extract::Form<RefundPaymentForm>,
 ) -> Response {
-    let is_pending = form.mode.as_deref() == Some("pending");
+    let values = FormValues::entered(
+        form.amount_paisa,
+        form.description.as_deref(),
+        None,
+        form.mode.as_deref(),
+        form.timeout_seconds.as_deref(),
+    );
+    let is_pending = values.pending;
     let timeout_seconds: Option<u32> = form
         .timeout_seconds
         .as_deref()
@@ -1517,7 +1531,8 @@ pub async fn process_refund_payment(
         .into_response(),
         Err(e) => {
             tracing::error!("Failed to refund payment {payment_id}: {e}");
-            match build_refund_template(&state, account_id, payment_id, Some(e.to_string())).await {
+            let error = Some(e.to_string());
+            match build_refund_template(&state, account_id, payment_id, error, Some(values)).await {
                 Ok(tmpl) => render(tmpl),
                 Err(resp) => resp,
             }

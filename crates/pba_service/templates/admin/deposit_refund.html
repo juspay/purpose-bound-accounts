@@ -38,29 +38,29 @@
         <header><strong>Refund</strong></header>
         <label>
             Amount to refund (in paisa)
-            <input type="number" name="amount_paisa" min="1" max="{{ remaining_paisa }}" value="{{ remaining_paisa }}" required>
+            <input type="number" name="amount_paisa" min="1" max="{{ remaining_paisa }}" value="{{ values.amount_paisa }}" required>
             <small>Up to the amount left to refund. Debited from the {{ pool }} pool and returned to the deposit's funding source. Refused if the pool holds less.</small>
         </label>
 
         <label>
             Description (optional)
-            <input type="text" name="description" maxlength="256">
+            <input type="text" name="description" maxlength="256" value="{{ values.description }}">
         </label>
 
         <label>
             Gateway reference (optional)
-            <input type="text" name="gateway_ref" maxlength="128">
+            <input type="text" name="gateway_ref" maxlength="128" value="{{ values.gateway_ref }}">
         </label>
 
         <fieldset>
             <legend>Mode</legend>
-            <label><input type="radio" name="mode" value="settle" checked> Refund now</label>
-            <label><input type="radio" name="mode" value="pending"> Hold as pending</label>
+            <label><input type="radio" name="mode" value="settle"{% if !values.pending %} checked{% endif %}> Refund now</label>
+            <label><input type="radio" name="mode" value="pending"{% if values.pending %} checked{% endif %}> Hold as pending</label>
         </fieldset>
 
         <label>
             Timeout (seconds, optional)
-            <input type="number" name="timeout_seconds" min="1" placeholder="default">
+            <input type="number" name="timeout_seconds" min="1" placeholder="default" value="{{ values.timeout_seconds }}">
         </label>
 
         <button type="submit" class="outline" style="color: #c62828; border-color: #c62828;">Refund</button>
