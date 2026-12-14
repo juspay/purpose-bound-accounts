@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::domain::pool::PoolType;
 use crate::error::AppError;
-use crate::input::filled;
+use crate::input::{check_idempotency_key, filled};
 use crate::service::pb_transfer::{NewPbTransfer, PbTransferResult};
 
 #[derive(Debug, Deserialize)]
@@ -26,9 +26,10 @@ pub struct PbTransferRequest {
 }
 
 impl PbTransferRequest {
-    /// The transfer this request asks for. An unknown pool is a
-    /// `ValidationError`; blank free text counts as not given. The service
-    /// checks the rest.
+    /// The transfer this request asks for. An unknown pool, or an
+    /// idempotency key that is empty or over 255 characters (as for
+    /// normal-account creates), is a `ValidationError`; blank free text
+    /// counts as not given. The service checks the rest.
     pub fn to_new_transfer(&self) -> Result<NewPbTransfer<'_>, AppError> {
         let pool = PoolType::parse(&self.pool).ok_or_else(|| {
             AppError::Validation(format!(
@@ -36,6 +37,8 @@ impl PbTransferRequest {
                 self.pool
             ))
         })?;
+        let idempotency_key = self.idempotency_key.as_deref();
+        check_idempotency_key(idempotency_key).map_err(AppError::Validation)?;
         Ok(NewPbTransfer {
             destination_normal_account_id: self.destination_normal_account_id,
             pool,
@@ -45,7 +48,7 @@ impl PbTransferRequest {
             timeout_seconds: self.timeout_seconds,
             description: filled(&self.description),
             gateway_ref: filled(&self.gateway_ref),
-            idempotency_key: self.idempotency_key.as_deref(),
+            idempotency_key,
         })
     }
 }
@@ -110,6 +113,38 @@ mod tests {
             req.to_new_transfer(),
             Err(AppError::Validation(message)) if message.contains("pool")
         ));
+    }
+
+    /// A request to the self pool with `key`, as JSON.
+    fn keyed(key: &str) -> PbTransferRequest {
+        serde_json::from_value(serde_json::json!({
+            "destination_normal_account_id": "00000000-0000-0000-0000-000000000005",
+            "pool": "self", "amount": 100, "idempotency_key": key
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn an_empty_or_over_long_idempotency_key_is_a_validation_error() {
+        for key in [String::new(), "k".repeat(256)] {
+            assert!(
+                matches!(
+                    keyed(&key).to_new_transfer(),
+                    Err(AppError::Validation(message)) if message.contains("idempotency_key")
+                ),
+                "{} characters",
+                key.len()
+            );
+        }
+    }
+
+    #[test]
+    fn an_idempotency_key_of_1_to_255_characters_is_passed_on() {
+        for key in ["k".to_string(), "k".repeat(255)] {
+            let req = keyed(&key);
+            let t = req.to_new_transfer().unwrap();
+            assert_eq!(t.idempotency_key, Some(key.as_str()));
+        }
     }
 
     #[test]

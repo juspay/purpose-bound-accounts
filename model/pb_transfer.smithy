@@ -59,6 +59,7 @@ operation TransferFromPBAccount with [MoneyMovementOperation] {
 
         gateway_ref: String
 
+        /// 1 to 255 characters.
         idempotency_key: String
     }
     output := with [PbTransferResponseMixin] {}

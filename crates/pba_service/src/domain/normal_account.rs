@@ -4,6 +4,7 @@ use uuid::Uuid;
 
 use crate::domain::account::AccountStatus;
 use crate::domain::banking::{AccountNumber, Ifsc};
+use crate::input::check_idempotency_key;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct NormalAccount {
@@ -32,8 +33,6 @@ pub fn tb_normal_id(account_id: Uuid) -> u128 {
 
 /// The longest label accepted, in characters, as for descriptions.
 const MAX_LABEL_CHARS: usize = 256;
-/// The longest idempotency key the column holds, in characters.
-const MAX_KEY_CHARS: usize = 255;
 
 /// A normal account a caller asks for.
 #[derive(Debug, Clone, Default)]
@@ -59,12 +58,7 @@ impl NewNormalAccount<'_> {
                 "label must be at most {MAX_LABEL_CHARS} characters"
             ));
         }
-        match self.idempotency_key {
-            Some(key) if key.is_empty() || key.chars().count() > MAX_KEY_CHARS => Err(format!(
-                "idempotency_key must be 1 to {MAX_KEY_CHARS} characters"
-            )),
-            _ => Ok(()),
-        }
+        check_idempotency_key(self.idempotency_key)
     }
 
     /// The first field in which `account`, made earlier with the same

@@ -164,8 +164,9 @@ and checks no link between the holders.
   caller posts or voids it through
   `POST /pb-accounts/{id}/transfers/{id}/post|void`, and the timeout poller
   voids it if neither happens in time. `timeout_seconds` is taken only with
-  `pending`, from 1 to 2147483647 seconds; the amount must be more than 0
-  and `category` and `description` at most 256 characters. Anything else is
+  `pending`, from 1 to 2147483647 seconds; the amount must be more than 0,
+  `category` and `description` at most 256 characters, and
+  `idempotency_key` 1 to 255 characters. Anything else is
   `ValidationError`.
 - The PB account must allow money out (active or settling); the normal
   account must allow money in (active). A hold can still be posted or
