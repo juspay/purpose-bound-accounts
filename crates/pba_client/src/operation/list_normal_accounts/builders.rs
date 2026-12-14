@@ -19,7 +19,7 @@ impl crate::operation::list_normal_accounts::builders::ListNormalAccountsInputBu
                 }
 /// Fluent builder constructing a request to `ListNormalAccounts`.
 /// 
-/// List normal accounts, newest first, a page at a time. With `holder_id`, only that holder's accounts; a holder may have several.
+/// List normal accounts, newest first, a page at a time. With `holder_id`, only that holder's accounts; a holder may have several. A page holds at most 100 accounts: to read them all, page with `offset` until `total`. A negative `offset` or `limit` returns ValidationError.
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct ListNormalAccountsFluentBuilder {
                 handle: ::std::sync::Arc<crate::client::Handle>,
@@ -124,17 +124,17 @@ impl ListNormalAccountsFluentBuilder {
     pub fn get_offset(&self) -> &::std::option::Option<i64> {
                     self.inner.get_offset()
                 }
-    /// Accounts to return at most; default 50.
+    /// Accounts to return at most: default 50, read as 1 to 100 as the transaction lists read theirs (0 as 1, more than 100 as 100). The output's `limit` is the one applied.
     pub fn limit(mut self, input: i64) -> Self {
                     self.inner = self.inner.limit(input);
                     self
                 }
-    /// Accounts to return at most; default 50.
+    /// Accounts to return at most: default 50, read as 1 to 100 as the transaction lists read theirs (0 as 1, more than 100 as 100). The output's `limit` is the one applied.
     pub fn set_limit(mut self, input: ::std::option::Option<i64>) -> Self {
                     self.inner = self.inner.set_limit(input);
                     self
                 }
-    /// Accounts to return at most; default 50.
+    /// Accounts to return at most: default 50, read as 1 to 100 as the transaction lists read theirs (0 as 1, more than 100 as 100). The output's `limit` is the one applied.
     pub fn get_limit(&self) -> &::std::option::Option<i64> {
                     self.inner.get_limit()
                 }

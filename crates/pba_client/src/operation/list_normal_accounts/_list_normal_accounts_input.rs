@@ -7,7 +7,7 @@ pub struct ListNormalAccountsInput  {
     pub holder_id: ::std::option::Option<::std::string::String>,
     /// Accounts to skip; default 0.
     pub offset: ::std::option::Option<i64>,
-    /// Accounts to return at most; default 50.
+    /// Accounts to return at most: default 50, read as 1 to 100 as the transaction lists read theirs (0 as 1, more than 100 as 100). The output's `limit` is the one applied.
     pub limit: ::std::option::Option<i64>,
 }
 impl  ListNormalAccountsInput  {
@@ -19,7 +19,7 @@ impl  ListNormalAccountsInput  {
     pub fn offset(&self) -> ::std::option::Option<i64> {
         self.offset
     }
-    /// Accounts to return at most; default 50.
+    /// Accounts to return at most: default 50, read as 1 to 100 as the transaction lists read theirs (0 as 1, more than 100 as 100). The output's `limit` is the one applied.
     pub fn limit(&self) -> ::std::option::Option<i64> {
         self.limit
     }
@@ -66,16 +66,16 @@ impl ListNormalAccountsInputBuilder {
     pub fn get_offset(&self) -> &::std::option::Option<i64> {
         &self.offset
     }
-    /// Accounts to return at most; default 50.
+    /// Accounts to return at most: default 50, read as 1 to 100 as the transaction lists read theirs (0 as 1, more than 100 as 100). The output's `limit` is the one applied.
     pub fn limit(mut self, input: i64) -> Self {
         self.limit = ::std::option::Option::Some(input);
         self
     }
-    /// Accounts to return at most; default 50.
+    /// Accounts to return at most: default 50, read as 1 to 100 as the transaction lists read theirs (0 as 1, more than 100 as 100). The output's `limit` is the one applied.
     pub fn set_limit(mut self, input: ::std::option::Option<i64>) -> Self {
         self.limit = input; self
     }
-    /// Accounts to return at most; default 50.
+    /// Accounts to return at most: default 50, read as 1 to 100 as the transaction lists read theirs (0 as 1, more than 100 as 100). The output's `limit` is the one applied.
     pub fn get_limit(&self) -> &::std::option::Option<i64> {
         &self.limit
     }

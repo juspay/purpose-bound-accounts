@@ -797,7 +797,7 @@
         },
         "/normal-accounts": {
             "get": {
-                "description": "List normal accounts, newest first, a page at a time. With `holder_id`,\nonly that holder's accounts; a holder may have several.",
+                "description": "List normal accounts, newest first, a page at a time. With `holder_id`,\nonly that holder's accounts; a holder may have several. A page holds at\nmost 100 accounts: to read them all, page with `offset` until `total`.\nA negative `offset` or `limit` returns ValidationError.",
                 "operationId": "ListNormalAccounts",
                 "parameters": [
                     {
@@ -821,10 +821,10 @@
                     {
                         "name": "limit",
                         "in": "query",
-                        "description": "Accounts to return at most; default 50.",
+                        "description": "Accounts to return at most: default 50, read as 1 to 100 as the\ntransaction lists read theirs (0 as 1, more than 100 as 100). The\noutput's `limit` is the one applied.",
                         "schema": {
                             "type": "number",
-                            "description": "Accounts to return at most; default 50."
+                            "description": "Accounts to return at most: default 50, read as 1 to 100 as the\ntransaction lists read theirs (0 as 1, more than 100 as 100). The\noutput's `limit` is the one applied."
                         }
                     }
                 ],
