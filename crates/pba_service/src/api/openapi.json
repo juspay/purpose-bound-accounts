@@ -4066,7 +4066,8 @@
                 "type": "object",
                 "properties": {
                     "holder_id": {
-                        "type": "string"
+                        "type": "string",
+                        "description": "1 to 255 characters, not blank."
                     },
                     "origin_ifsc": {
                         "type": "string"

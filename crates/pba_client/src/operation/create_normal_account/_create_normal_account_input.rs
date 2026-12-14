@@ -3,7 +3,7 @@
 #[non_exhaustive]
 #[derive(::std::clone::Clone, ::std::cmp::PartialEq, ::std::fmt::Debug)]
 pub struct CreateNormalAccountInput  {
-    #[allow(missing_docs)] // documentation missing in model
+    /// 1 to 255 characters, not blank.
     pub holder_id: ::std::option::Option<::std::string::String>,
     #[allow(missing_docs)] // documentation missing in model
     pub origin_ifsc: ::std::option::Option<::std::string::String>,
@@ -15,7 +15,7 @@ pub struct CreateNormalAccountInput  {
     pub idempotency_key: ::std::option::Option<::std::string::String>,
 }
 impl  CreateNormalAccountInput  {
-    #[allow(missing_docs)] // documentation missing in model
+    /// 1 to 255 characters, not blank.
     pub fn holder_id(&self) -> ::std::option::Option<&str> {
         self.holder_id.as_deref()
     }
@@ -54,17 +54,17 @@ pub struct CreateNormalAccountInputBuilder {
     pub(crate) idempotency_key: ::std::option::Option<::std::string::String>,
 }
 impl CreateNormalAccountInputBuilder {
-    #[allow(missing_docs)] // documentation missing in model
+    /// 1 to 255 characters, not blank.
     /// This field is required.
     pub fn holder_id(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
         self.holder_id = ::std::option::Option::Some(input.into());
         self
     }
-    #[allow(missing_docs)] // documentation missing in model
+    /// 1 to 255 characters, not blank.
     pub fn set_holder_id(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
         self.holder_id = input; self
     }
-    #[allow(missing_docs)] // documentation missing in model
+    /// 1 to 255 characters, not blank.
     pub fn get_holder_id(&self) -> &::std::option::Option<::std::string::String> {
         &self.holder_id
     }

@@ -96,17 +96,17 @@ impl CreateNormalAccountFluentBuilder {
                             self.config_override = config_override;
                             self
                         }
-    #[allow(missing_docs)] // documentation missing in model
+    /// 1 to 255 characters, not blank.
     pub fn holder_id(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
                     self.inner = self.inner.holder_id(input.into());
                     self
                 }
-    #[allow(missing_docs)] // documentation missing in model
+    /// 1 to 255 characters, not blank.
     pub fn set_holder_id(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
                     self.inner = self.inner.set_holder_id(input);
                     self
                 }
-    #[allow(missing_docs)] // documentation missing in model
+    /// 1 to 255 characters, not blank.
     pub fn get_holder_id(&self) -> &::std::option::Option<::std::string::String> {
                     self.inner.get_holder_id()
                 }
