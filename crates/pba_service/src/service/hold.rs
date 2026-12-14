@@ -16,8 +16,9 @@
 //! Before asking TigerBeetle, a row already in the requested state answers 200
 //! and a row in the other final state answers 409 (`check_row`). The timeout
 //! poller writes what TigerBeetle reports (an expired hold `voided`, a hold
-//! TigerBeetle posted `posted`), so a row the poller has written and a row
-//! still pending give the same answer for the same hold.
+//! TigerBeetle posted `posted`, or `settled` for payment rows and
+//! withdrawals), so a row the poller has written and a row still pending
+//! give the same answer for the same hold.
 //!
 //! A hold made of several TigerBeetle transfers (a payment refund split across
 //! both pools) is posted or voided as one linked batch (`resolve_holds`), so
@@ -27,8 +28,8 @@
 //! `check_row` trusts a final PG status, so PG and TigerBeetle agree afterwards
 //! for every row the helpers send to TigerBeetle. The timeout poller voids
 //! timed-out holds through `resolve_holds` and writes what TigerBeetle reports,
-//! so a hold TigerBeetle posted is recorded as posted even when the PG write of
-//! the post was lost.
+//! so a hold TigerBeetle posted is recorded in its posted status even when the
+//! PG write of the post was lost.
 
 use std::future::Future;
 
@@ -44,8 +45,10 @@ pub enum HoldAction {
 }
 
 impl HoldAction {
-    /// The row status this action asks for. `posted_status` is `Settled` for
-    /// payment refunds and `Posted` for everything else.
+    /// The row status this action asks for. `posted_status` is the row
+    /// type's (`TransactionType::posted_status`): `Settled` for payment rows
+    /// (payment refunds included) and withdrawals, `Posted` for deposit rows
+    /// (deposit refunds included) and transfers (reversals included).
     pub fn requested_status(self, posted_status: TransactionStatus) -> TransactionStatus {
         match self {
             Self::Post => posted_status,

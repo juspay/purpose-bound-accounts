@@ -53,6 +53,7 @@ PostgreSQL (account metadata)  +  TigerBeetle (ledger / balances)
 **Errors.** Every error returns `{"error": "<code>", "message": "<text>"}` and an `x-amzn-errortype` header naming its Smithy error shape (for example `AccountNotActiveError`). The generated SDK uses the header to return typed errors, and the Smithy model lists every error each operation can return.
 
 **Holds.** A pending deposit, transfer, reversal, refund or withdrawal is a hold. Posting or voiding it follows TigerBeetle:
+- A posted payment refund or withdrawal reads `settled`; any other posted hold reads `posted`.
 - Repeating the same action returns the hold unchanged.
 - The opposite action returns `409 TransactionNotPending`.
 - An expired hold is voided: posting it returns 409, voiding it returns the voided hold.
