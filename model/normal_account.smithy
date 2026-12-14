@@ -2,6 +2,11 @@ $version: "2"
 namespace com.ppi.pba
 
 /// Create a new normal (non-purpose-bound) account.
+///
+/// With an `idempotency_key`, repeating the request returns the account the
+/// key first made, and completes it if an earlier attempt stopped part way.
+/// The same key with a different holder, origin or label returns
+/// IdempotencyKeyConflict. Without a key, every request makes a new account.
 @http(method: "POST", uri: "/normal-accounts", code: 201)
 operation CreateNormalAccount with [AuthenticatedOperation] {
     input := {
@@ -11,10 +16,18 @@ operation CreateNormalAccount with [AuthenticatedOperation] {
         origin_ifsc: String
 
         origin_account_number: String
+
+        /// Free text stored with the account and returned; PBA never
+        /// interprets it. At most 256 characters.
+        label: String
+
+        /// 1 to 255 characters, unique across normal accounts.
+        idempotency_key: String
     }
     output := with [NormalAccountMixin] {}
     errors: [
         ValidationError
+        IdempotencyKeyConflictError
     ]
 }
 
@@ -357,6 +370,9 @@ structure NormalAccountMixin {
     virtual_ifsc: String
 
     virtual_account_number: String
+
+    /// Free text given at create; PBA never interprets it.
+    label: String
 
     @required
     kyc_tier: String

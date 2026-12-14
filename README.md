@@ -49,6 +49,7 @@ PostgreSQL (account metadata)  +  TigerBeetle (ledger / balances)
 | `POST` | `/pb-accounts/{id}/deposits/{id}/refund` | Refund a posted deposit to its funding source, in whole or in part; multiple partials allowed; `pending` places a hold |
 | `POST` | `/pb-accounts/{id}/deposit-refunds/{id}/post` | Post a pending deposit refund |
 | `POST` | `/pb-accounts/{id}/deposit-refunds/{id}/void` | Void a pending deposit refund |
+| `POST` | `/normal-accounts` | Create a normal account; with `idempotency_key` a retry returns the same account; optional free-text `label` |
 
 **Errors.** Every error returns `{"error": "<code>", "message": "<text>"}` and an `x-amzn-errortype` header naming its Smithy error shape (for example `AccountNotActiveError`). The generated SDK uses the header to return typed errors, and the Smithy model lists every error each operation can return.
 
@@ -60,7 +61,7 @@ PostgreSQL (account metadata)  +  TigerBeetle (ledger / balances)
 - A refund split across both pools posts or voids as one: both legs or neither.
 - When a hold times out, the service voids it through TigerBeetle and records what TigerBeetle reports. While TigerBeetle can't be reached the hold stays `pending`.
 
-**Idempotency keys.** Repeating a refund, reversal or withdrawal with the same key and the same request returns the first result. The same key with a different request returns `409 IdempotencyKeyConflict`. Requests sent at the same moment with the same key make one transaction, and each gets the answer a retry sent afterwards would get.
+**Idempotency keys.** Repeating a refund, reversal, withdrawal or normal-account create with the same key and the same request returns the first result. The same key with a different request returns `409 IdempotencyKeyConflict`. Requests sent at the same moment with the same key make one transaction, and each gets the answer a retry sent afterwards would get.
 
 **Transaction lists.** A row's `type` names its kind of transaction, not which way the money went. A deposit refund is listed as `type: deposit` with `direction: outbound`, so a total of money in must count `direction: inbound` rows, not every `deposit` row. Refund and reversal rows name the row they undo in `reverses_transaction_id`.
 

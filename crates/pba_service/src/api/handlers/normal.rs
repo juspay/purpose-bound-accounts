@@ -6,7 +6,6 @@ use uuid::Uuid;
 use crate::api::dto::*;
 use crate::domain::account::AccountStatus;
 use crate::domain::account_kind::AccountKind;
-use crate::domain::banking::{AccountNumber, Ifsc};
 use crate::error::AppError;
 use crate::AppState;
 
@@ -14,22 +13,9 @@ pub async fn create_normal_account(
     State(state): State<AppState>,
     Json(req): Json<CreateNormalAccountRequest>,
 ) -> Result<(StatusCode, Json<NormalAccountResponse>), AppError> {
-    let ifsc = req
-        .origin_ifsc
-        .as_deref()
-        .map(Ifsc::parse)
-        .transpose()
-        .map_err(|e| AppError::Validation(e.to_string()))?;
-    let acc_num = req
-        .origin_account_number
-        .as_deref()
-        .map(AccountNumber::parse)
-        .transpose()
-        .map_err(|e| AppError::Validation(e.to_string()))?;
-
     let account = state
         .normal_account_service
-        .create_account(&req.holder_id, ifsc.as_ref(), acc_num.as_ref())
+        .create_account(&req.to_new_account()?)
         .await?;
 
     Ok((StatusCode::CREATED, Json(account.into())))
