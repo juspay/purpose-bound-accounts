@@ -13,6 +13,7 @@ Feature: Normal-account withdrawals
     And the withdrawal has no destination
     And the normal account's transactions include the withdrawal as "settled"
     And the withdrawal's row names its posted TigerBeetle transfer of 2000 paisa from the normal account
+    And the withdrawal's row has no correlation_id and no timeout
     And the normal account balance is 3000
 
   @api
@@ -71,6 +72,35 @@ Feature: Normal-account withdrawals
     Then the withdrawal hold has 1 row, all "settled"
     And the normal account balance is 3000
 
+  # TigerBeetle expires a hold on its own. Until the poller records the
+  # expiry the row says pending, and a post or void learns of it from
+  # TigerBeetle.
+  @api
+  Scenario: Posting a normal-account withdrawal hold TigerBeetle expired before the poller is refused
+    Given a normal account exists for holder "nwd-tia-01"
+    And the normal account has balance 5000
+    When I place a hold to withdraw 2000 paisa from the normal account with timeout 1 second
+    And I wait 3 seconds for the timeout poller
+    And the poller has not yet recorded the expiry of the withdrawal hold
+    And I attempt to post the normal withdrawal
+    Then the withdrawal fails with "TransactionNotPending"
+    And the withdrawal hold has 1 row, all "voided"
+    And the normal account balance is 5000
+    And the normal account available balance is 5000
+
+  @api
+  Scenario: Voiding a normal-account withdrawal hold TigerBeetle expired before the poller succeeds
+    Given a normal account exists for holder "nwd-uma-01"
+    And the normal account has balance 5000
+    When I place a hold to withdraw 2000 paisa from the normal account with timeout 1 second
+    And I wait 3 seconds for the timeout poller
+    And the poller has not yet recorded the expiry of the withdrawal hold
+    And I void the normal withdrawal
+    Then the withdrawal is "voided"
+    And the withdrawal hold has 1 row, all "voided"
+    And the normal account balance is 5000
+    And the normal account available balance is 5000
+
   @api
   Scenario: A normal-account withdrawal stores and returns a bank account destination
     Given a normal account exists for holder "nwd-fay-01"
@@ -113,6 +143,15 @@ Feature: Normal-account withdrawals
       | as a hold | place a hold to withdraw |
 
   @api
+  Scenario: A normal-account withdrawal made at once that names a timeout is refused
+    Given a normal account exists for holder "nwd-wes-01"
+    And the normal account has balance 5000
+    When I attempt to withdraw 1000 paisa from the normal account with timeout 60 seconds
+    Then the withdrawal fails with "Validation"
+    And the error message contains "only valid when pending=true"
+    And the normal account balance is 5000
+
+  @api
   Scenario: A normal-account withdrawal larger than what the account can give now is refused with what is available
     Given a normal account exists for holder "nwd-ivy-01"
     And the normal account has balance 5000
@@ -139,6 +178,30 @@ Feature: Normal-account withdrawals
     When I withdraw 1000 paisa from the normal account with idempotency key "nwd-key-kit-1"
     And I withdraw 1000 paisa from the normal account with idempotency key "nwd-key-kit-1"
     Then the replay returned the same withdrawal
+    And the normal account balance is 4000
+
+  # A replay returns the first withdrawal as it is now.
+  @api
+  Scenario: A replayed normal-account withdrawal hold that was posted returns it settled
+    Given a normal account exists for holder "nwd-xan-01"
+    And the normal account has balance 5000
+    When I place a hold to withdraw 1000 paisa from the normal account with idempotency key "nwd-key-xan-1"
+    And I post the normal withdrawal
+    And I place a hold to withdraw 1000 paisa from the normal account with idempotency key "nwd-key-xan-1"
+    Then the replay returned the same withdrawal
+    And the withdrawal is "settled"
+    And the normal account balance is 4000
+    And the normal account pending debits are 0
+
+  @api
+  Scenario: A replayed normal-account withdrawal returns the first withdrawal after the account is frozen
+    Given a normal account exists for holder "nwd-yul-01"
+    And the normal account has balance 5000
+    When I withdraw 1000 paisa from the normal account with idempotency key "nwd-key-yul-1"
+    And I set the normal account status to "frozen"
+    And I withdraw 1000 paisa from the normal account with idempotency key "nwd-key-yul-1"
+    Then the replay returned the same withdrawal
+    And the withdrawal is "settled"
     And the normal account balance is 4000
 
   @api
@@ -188,27 +251,53 @@ Feature: Normal-account withdrawals
       | frozen   | refused |
 
   @api
-  Scenario Outline: Posting a pending normal-account withdrawal when the account is <status>
+  Scenario Outline: A pending normal-account withdrawal on a <status> account can be <done>
     Given a normal account exists for holder "nwd-oli-01"
     And the normal account has balance 5000
     When I place a hold to withdraw 1000 paisa from the normal account
     And I set the normal account status to "<status>"
-    And I attempt to post the normal withdrawal
+    And I attempt to <action> the normal withdrawal
     Then the operation is allowed
+    And the withdrawal is "<result>"
+    And the normal account balance is <balance>
+    And the normal account available balance is <balance>
 
     Examples:
-      | status   |
-      | settling |
-      | frozen   |
+      | status   | action | done   | result  | balance |
+      | settling | post   | posted | settled | 4000    |
+      | frozen   | post   | posted | settled | 4000    |
+      | frozen   | void   | voided | voided  | 5000    |
 
+  # The close rules refuse to close an account with a hold (below), so this
+  # account is closed in PG directly, like one closed before the rules.
   @api
-  Scenario: Posting a pending normal-account withdrawal on an account closed before the close rules is refused
+  Scenario Outline: A pending normal-account withdrawal on an account closed before the close rules can't be <done>
     Given a normal account exists for holder "nwd-pam-01"
     And the normal account has balance 5000
     When I place a hold to withdraw 1000 paisa from the normal account
     And the normal account's status is set to "closed" directly in the database
-    And I attempt to post the normal withdrawal
+    And I attempt to <action> the normal withdrawal
     Then the operation is refused
+    And the withdrawal hold has 1 row, all "pending"
+
+    Examples:
+      | action | done   |
+      | post   | posted |
+      | void   | voided |
+
+  # A hold's money stays in the account until the hold is posted, so the
+  # account isn't empty while it is pending.
+  @api
+  Scenario: A normal account with a pending withdrawal can't be closed until the withdrawal is posted
+    Given a normal account exists for holder "nwd-vic-01"
+    And the normal account has balance 5000
+    When I place a hold to withdraw 5000 paisa from the normal account
+    And I try to set the normal account status to "closed"
+    Then the operation fails with "AccountNotEmpty"
+    And the normal account status is "active"
+    When I post the normal withdrawal
+    And I try to set the normal account status to "closed"
+    Then the account status should be "closed"
 
   @api
   Scenario: A normal-account withdrawal can't be posted through the PB withdrawal endpoint

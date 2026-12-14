@@ -54,6 +54,7 @@ Feature: Withdrawals
     And the withdrawal has no destination
     And the PB account's transactions include the withdrawal as "settled"
     And the withdrawal's row names its posted TigerBeetle transfer of 2000 paisa from the PB account
+    And the withdrawal's row has no correlation_id and no timeout
     And the self contribution should be 3000
 
   @api
@@ -113,6 +114,35 @@ Feature: Withdrawals
     Then the withdrawal hold has 1 row, all "settled"
     And the self contribution should be 3000
 
+  # TigerBeetle expires a hold on its own. Until the poller records the
+  # expiry the row says pending, and a post or void learns of it from
+  # TigerBeetle.
+  @api
+  Scenario: Posting a withdrawal hold TigerBeetle expired before the poller is refused
+    Given a "health" account exists for holder "wd-vic-01" with origin IFSC "HDFC0051022" and account number "9051022001"
+    And the account has 5000 in self-pool and 0 in others-pool
+    When I place a hold to withdraw 2000 paisa from the PB account with timeout 1 second
+    And I wait 3 seconds for the timeout poller
+    And the poller has not yet recorded the expiry of the withdrawal hold
+    And I attempt to post the PB withdrawal
+    Then the withdrawal fails with "TransactionNotPending"
+    And the withdrawal hold has 1 row, all "voided"
+    And the self contribution should be 5000
+    And the available self should be 5000
+
+  @api
+  Scenario: Voiding a withdrawal hold TigerBeetle expired before the poller succeeds
+    Given a "health" account exists for holder "wd-wes-01" with origin IFSC "HDFC0051023" and account number "9051023001"
+    And the account has 5000 in self-pool and 0 in others-pool
+    When I place a hold to withdraw 2000 paisa from the PB account with timeout 1 second
+    And I wait 3 seconds for the timeout poller
+    And the poller has not yet recorded the expiry of the withdrawal hold
+    And I void the PB withdrawal
+    Then the withdrawal is "voided"
+    And the withdrawal hold has 1 row, all "voided"
+    And the self contribution should be 5000
+    And the available self should be 5000
+
   @api
   Scenario: A withdrawal stores and returns a bank account destination
     Given a "health" account exists for holder "wd-fay-01" with origin IFSC "HDFC0051006" and account number "9051006001"
@@ -167,6 +197,15 @@ Feature: Withdrawals
     And the available self should be 5000
 
   @api
+  Scenario: A withdrawal made at once that names a timeout is refused
+    Given a "health" account exists for holder "wd-xan-01" with origin IFSC "HDFC0051024" and account number "9051024001"
+    And the account has 5000 in self-pool and 0 in others-pool
+    When I attempt to withdraw 1000 paisa from the PB account with timeout 60 seconds
+    Then the withdrawal fails with "Validation"
+    And the error message contains "only valid when pending=true"
+    And the self contribution should be 5000
+
+  @api
   Scenario: A withdrawal larger than what the self pool can give now is refused with what is available
     Given a "health" account exists for holder "wd-jay-01" with origin IFSC "HDFC0051010" and account number "9051010001"
     And the account has 5000 in self-pool and 0 in others-pool
@@ -192,6 +231,30 @@ Feature: Withdrawals
     When I withdraw 1000 paisa from the PB account with idempotency key "wd-key-lou-1"
     And I withdraw 1000 paisa from the PB account with idempotency key "wd-key-lou-1"
     Then the replay returned the same withdrawal
+    And the self contribution should be 4000
+
+  # A replay returns the first withdrawal as it is now.
+  @api
+  Scenario: A replayed withdrawal hold that was posted returns it settled
+    Given a "health" account exists for holder "wd-yul-01" with origin IFSC "HDFC0051025" and account number "9051025001"
+    And the account has 5000 in self-pool and 0 in others-pool
+    When I place a hold to withdraw 1000 paisa from the PB account with idempotency key "wd-key-yul-1"
+    And I post the PB withdrawal
+    And I place a hold to withdraw 1000 paisa from the PB account with idempotency key "wd-key-yul-1"
+    Then the replay returned the same withdrawal
+    And the withdrawal is "settled"
+    And the self contribution should be 4000
+    And the pending debits from self should be 0
+
+  @api
+  Scenario: A replayed withdrawal returns the first withdrawal after the PB account is frozen
+    Given a "health" account exists for holder "wd-zed-01" with origin IFSC "HDFC0051026" and account number "9051026001"
+    And the account has 5000 in self-pool and 0 in others-pool
+    When I withdraw 1000 paisa from the PB account with idempotency key "wd-key-zed-1"
+    And I set the PB account status to "frozen"
+    And I withdraw 1000 paisa from the PB account with idempotency key "wd-key-zed-1"
+    Then the replay returned the same withdrawal
+    And the withdrawal is "settled"
     And the self contribution should be 4000
 
   @api
@@ -251,27 +314,53 @@ Feature: Withdrawals
       | frozen   | refused |
 
   @api
-  Scenario Outline: Posting a pending withdrawal when the PB account is <status>
+  Scenario Outline: A pending withdrawal on a <status> PB account can be <done>
     Given a "health" account exists for holder "wd-quy-01" with origin IFSC "HDFC0051017" and account number "9051017001"
     And the account has 5000 in self-pool and 0 in others-pool
     When I place a hold to withdraw 1000 paisa from the PB account
     And I set the PB account status to "<status>"
-    And I attempt to post the PB withdrawal
+    And I attempt to <action> the PB withdrawal
     Then the operation is allowed
+    And the withdrawal is "<result>"
+    And the self contribution should be <self>
+    And the available self should be <self>
 
     Examples:
-      | status   |
-      | settling |
-      | frozen   |
+      | status   | action | done   | result  | self |
+      | settling | post   | posted | settled | 4000 |
+      | frozen   | post   | posted | settled | 4000 |
+      | frozen   | void   | voided | voided  | 5000 |
 
+  # The close rules refuse to close an account with a hold (below), so this
+  # account is closed in PG directly, like one closed before the rules.
   @api
-  Scenario: Posting a pending withdrawal on an account closed before the close rules is refused
+  Scenario Outline: A pending withdrawal on a PB account closed before the close rules can't be <done>
     Given a "health" account exists for holder "wd-ray-01" with origin IFSC "HDFC0051018" and account number "9051018001"
     And the account has 5000 in self-pool and 0 in others-pool
     When I place a hold to withdraw 1000 paisa from the PB account
     And the PB account's status is set to "closed" directly in the database
-    And I attempt to post the PB withdrawal
+    And I attempt to <action> the PB withdrawal
     Then the operation is refused
+    And the withdrawal hold has 1 row, all "pending"
+
+    Examples:
+      | action | done   |
+      | post   | posted |
+      | void   | voided |
+
+  # A hold's money stays in the self pool until the hold is posted, so the
+  # account isn't empty while it is pending.
+  @api
+  Scenario: A PB account with a pending withdrawal can't be closed until the withdrawal is posted
+    Given a "health" account exists for holder "wd-abe-01" with origin IFSC "HDFC0051027" and account number "9051027001"
+    And the account has 5000 in self-pool and 0 in others-pool
+    When I place a hold to withdraw 5000 paisa from the PB account
+    And I try to set the PB account status to "closed"
+    Then the operation fails with "AccountNotEmpty"
+    And the PB account status is "active"
+    When I post the PB withdrawal
+    And I try to set the PB account status to "closed"
+    Then the account status should be "closed"
 
   @api
   Scenario: A deposit can't be posted as a withdrawal

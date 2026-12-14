@@ -449,6 +449,43 @@ async fn post_normal_withdrawal_through_pb_route(world: &mut PbaWorld) {
     resolve_pb(world, "post", account).await;
 }
 
+/// A withdrawal from the PB or normal account, as `kind` names it.
+async fn withdraw_from(world: &mut PbaWorld, kind: &str, ask: Ask) {
+    if kind == "PB" {
+        withdraw_pb(world, ask).await;
+    } else {
+        withdraw_normal(world, ask).await;
+    }
+}
+
+/// A withdrawal made at once that names a hold's timeout.
+#[when(
+    regex = r"^I attempt to withdraw (\d+) paisa from the (PB|normal) account with timeout (\d+) seconds?$"
+)]
+async fn withdraw_at_once_with_timeout(
+    world: &mut PbaWorld,
+    amount: i64,
+    kind: String,
+    timeout_seconds: i32,
+) {
+    let ask = Ask {
+        timeout_seconds: Some(timeout_seconds),
+        ..Ask::now(amount)
+    };
+    withdraw_from(world, &kind, ask).await;
+}
+
+#[when(
+    regex = r#"^I place a hold to withdraw (\d+) paisa from the (PB|normal) account with idempotency key "([^"]*)"$"#
+)]
+async fn hold_with_key(world: &mut PbaWorld, amount: i64, kind: String, key: String) {
+    let ask = Ask {
+        idempotency_key: Some(key),
+        ..Ask::hold(amount)
+    };
+    withdraw_from(world, &kind, ask).await;
+}
+
 /// Sends one withdrawal of `amount` from the PB or normal account `account`
 /// with `key`, once, without the SDK's retries, so a server error is seen as
 /// it is. The withdrawal's id, or the error's kind.

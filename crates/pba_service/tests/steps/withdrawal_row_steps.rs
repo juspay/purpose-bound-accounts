@@ -63,3 +63,21 @@ async fn row_names_posted_transfer(world: &mut PbaWorld, amount: u128, kind: Str
         "a withdrawal made at once is a posted transfer"
     );
 }
+
+/// A withdrawal made at once is no hold: its row has no correlation_id for
+/// the timeout poller to group, and no timeout.
+#[then("the withdrawal's row has no correlation_id and no timeout")]
+async fn row_has_no_correlation_or_timeout(world: &mut PbaWorld) {
+    let id = withdrawal_uuid(world);
+    let (correlation_id, timeout_seconds): (Option<Uuid>, Option<i32>) =
+        sqlx::query_as("SELECT correlation_id, timeout_seconds FROM transactions WHERE id = $1")
+            .bind(id)
+            .fetch_one(db(world).await)
+            .await
+            .unwrap_or_else(|e| panic!("Failed to read the withdrawal's row: {e}"));
+    assert_eq!(
+        (correlation_id, timeout_seconds),
+        (None, None),
+        "correlation_id and timeout_seconds of withdrawal {id}"
+    );
+}
