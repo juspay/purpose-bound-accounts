@@ -113,7 +113,9 @@ never changed.
   available.
 - With `pending`, the refund is a hold: posted or voided later through
   `POST /pb-accounts/{id}/deposit-refunds/{id}/post|void`, or voided by the
-  timeout poller.
+  timeout poller. `timeout_seconds` is taken only with `pending`, from 1 to
+  2147483647 seconds; a description is at most 256 characters. Anything else
+  is `ValidationError`.
 - A retried request without an `idempotency_key` makes a second refund; send
   the same key to get the first one back.
 - Admins refund from the deposit's transaction page, which lists its refunds

@@ -344,8 +344,11 @@ operation RefundPBAccountDeposit with [MoneyMovementOperation] {
 
         pending: Boolean
 
+        /// Seconds until the hold expires, from 1 to 2147483647; only with
+        /// `pending: true`. Defaults to the service's hold timeout.
         timeout_seconds: Integer
 
+        /// At most 256 characters.
         description: String
 
         gateway_ref: String
@@ -359,6 +362,7 @@ operation RefundPBAccountDeposit with [MoneyMovementOperation] {
         DepositFullyRefundedError
         RefundAmountInvalidError
         InsufficientFundsError
+        ValidationError
     ]
 }
 

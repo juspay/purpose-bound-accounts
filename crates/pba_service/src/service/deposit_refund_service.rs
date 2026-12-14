@@ -23,7 +23,9 @@ use crate::error::AppError;
 use crate::repository::ledger_repo::{LedgerRepo, DEPOSIT_REFUND_CODE};
 use crate::repository::pb_account_repo::PbAccountRepo;
 use crate::repository::transaction_repo::TransactionRepo;
-use crate::service::deposit_refund::{refund_route, remaining_after, RefundRoute};
+use crate::service::deposit_refund::{
+    check_description, hold_timeout, refund_route, remaining_after, RefundRoute,
+};
 use crate::service::hold::{
     check_row, plan_hold_update, resolve_hold, HoldAction, HoldUpdate, RowCheck,
 };
@@ -126,7 +128,9 @@ impl DepositRefundService {
 
     /// Refunds `amount` of the posted deposit `deposit_id` on the PB account
     /// `account_id`: at once, or with `pending` behind a hold that expires
-    /// after `timeout_seconds` (default: the service's).
+    /// after `timeout_seconds` (default: the service's). A timeout without
+    /// `pending` or out of range, or a description over 256 characters, is
+    /// `Validation`.
     #[allow(clippy::too_many_arguments)]
     pub async fn refund_deposit(
         &self,
@@ -134,16 +138,19 @@ impl DepositRefundService {
         deposit_id: Uuid,
         amount: u64,
         pending: bool,
-        timeout_seconds: Option<u32>,
+        timeout_seconds: Option<i64>,
         description: Option<&str>,
         gateway_ref: Option<&str>,
         idempotency_key: Option<&str>,
     ) -> Result<DepositRefundResult, AppError> {
+        // Step 0: the request's own fields, before anything is read.
+        let timeout = hold_timeout(pending, timeout_seconds, self.default_timeout_seconds)?;
+        check_description(description)?;
         let request = Request {
             account_id,
             deposit_id,
             amount,
-            timeout: pending.then(|| timeout_seconds.unwrap_or(self.default_timeout_seconds)),
+            timeout,
             description,
             gateway_ref,
             idempotency_key,
