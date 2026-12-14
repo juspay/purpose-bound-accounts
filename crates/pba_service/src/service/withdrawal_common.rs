@@ -10,9 +10,15 @@
 //! `timeout_seconds`, a `correlation_id` (its own id) and its TigerBeetle
 //! transfer id, so the timeout poller expires it like any other hold.
 //! Posting it makes it `settled`, voiding it `voided`.
+//!
+//! This file holds the request, the result and the replay check; `record`
+//! records a withdrawal, `resolve` posts or voids a hold.
 
-// Called from the next commit, which removes this attribute.
-#![allow(dead_code)]
+mod record;
+mod resolve;
+
+pub use record::{check_available, record_withdrawal, Debit};
+pub use resolve::{resolve_withdrawal, WithdrawalAccounts};
 
 use chrono::{DateTime, Utc};
 use uuid::Uuid;

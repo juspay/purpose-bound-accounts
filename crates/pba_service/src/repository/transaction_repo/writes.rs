@@ -100,8 +100,6 @@ impl TransactionRepo {
 
     /// Records where the withdrawal `id` pays out, inside `tx`, right after
     /// its insert. Stored for reconciliation; no rule reads it back.
-    // Called from the next commit, which removes this attribute.
-    #[allow(dead_code)]
     pub async fn set_destination_in_tx(
         &self,
         tx: &mut PgTransaction<'_, Postgres>,

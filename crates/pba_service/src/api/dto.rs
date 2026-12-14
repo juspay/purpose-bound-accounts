@@ -130,19 +130,78 @@ pub struct PaymentResponse {
 
 // ── Withdrawal ──
 
+/// A withdrawal request: PB account (and the legacy `/accounts/{id}/withdrawals`)
+/// or normal account. Every field but `amount` is optional, so a request
+/// without the new fields withdraws at once, as before.
 #[derive(Debug, Deserialize)]
 pub struct WithdrawalRequest {
     pub amount: u64,
     pub idempotency_key: Option<String>,
     pub gateway_ref: Option<String>,
+    #[serde(default)]
+    pub pending: bool,
+    /// Wider than a timeout can be, so an out-of-range value reaches the
+    /// service's range check (400) instead of failing to parse.
+    pub timeout_seconds: Option<i64>,
+    pub destination_ifsc: Option<String>,
+    pub destination_account_masked: Option<String>,
+    pub destination_vpa: Option<String>,
+}
+
+impl WithdrawalRequest {
+    /// The withdrawal this request asks for. A malformed destination is a
+    /// `ValidationError` naming the field.
+    pub fn to_new_withdrawal(
+        &self,
+    ) -> Result<crate::service::withdrawal_common::NewWithdrawal<'_>, crate::error::AppError> {
+        let destination = crate::domain::destination::Destination::parse(
+            self.destination_ifsc.as_deref(),
+            self.destination_account_masked.as_deref(),
+            self.destination_vpa.as_deref(),
+        )
+        .map_err(crate::error::AppError::Validation)?;
+        Ok(crate::service::withdrawal_common::NewWithdrawal {
+            amount: self.amount,
+            pending: self.pending,
+            timeout_seconds: self.timeout_seconds,
+            destination,
+            gateway_ref: self.gateway_ref.as_deref(),
+            idempotency_key: self.idempotency_key.as_deref(),
+        })
+    }
 }
 
 #[derive(Debug, Serialize)]
 pub struct WithdrawalResponse {
+    pub withdrawal_id: Uuid,
     pub account_id: Uuid,
     pub amount: u64,
+    pub status: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gateway_ref: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub destination_ifsc: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub destination_account_masked: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub destination_vpa: Option<String>,
+    pub created_at: chrono::DateTime<chrono::Utc>,
+}
+
+impl From<crate::service::withdrawal_common::WithdrawalResult> for WithdrawalResponse {
+    fn from(r: crate::service::withdrawal_common::WithdrawalResult) -> Self {
+        Self {
+            withdrawal_id: r.withdrawal_id,
+            account_id: r.account_id,
+            amount: r.amount,
+            status: r.status.as_str().to_string(),
+            gateway_ref: r.gateway_ref,
+            destination_ifsc: r.destination_ifsc,
+            destination_account_masked: r.destination_account_masked,
+            destination_vpa: r.destination_vpa,
+            created_at: r.created_at,
+        }
+    }
 }
 
 // ── Status Update ──
@@ -567,5 +626,42 @@ mod refund_deposit_request_tests {
                 serde_json::from_str(json).unwrap_or_else(|e| panic!("{json} did not parse: {e}"));
             assert_eq!(request.timeout_seconds, Some(expected), "{json}");
         }
+    }
+}
+
+#[cfg(test)]
+mod withdrawal_request_tests {
+    use super::WithdrawalRequest;
+    use crate::error::AppError;
+
+    #[test]
+    fn a_withdrawal_request_without_the_new_fields_withdraws_at_once() {
+        let req: WithdrawalRequest =
+            serde_json::from_str(r#"{"amount": 100, "gateway_ref": "payout-1"}"#).unwrap();
+        let w = req.to_new_withdrawal().unwrap();
+        assert_eq!((w.amount, w.pending, w.timeout_seconds), (100, false, None));
+        assert!(w.destination.is_empty());
+        assert_eq!(w.gateway_ref, Some("payout-1"));
+        assert_eq!(w.idempotency_key, None);
+    }
+
+    #[test]
+    fn a_withdrawal_request_with_a_bad_destination_is_a_validation_error() {
+        let req: WithdrawalRequest =
+            serde_json::from_str(r#"{"amount": 100, "destination_vpa": "holder"}"#).unwrap();
+        assert!(matches!(
+            req.to_new_withdrawal(),
+            Err(AppError::Validation(message)) if message.contains("destination_vpa")
+        ));
+    }
+
+    #[test]
+    fn a_timeout_out_of_range_still_parses_so_the_range_check_answers() {
+        let req: WithdrawalRequest = serde_json::from_str(
+            r#"{"amount": 100, "pending": true, "timeout_seconds": 3000000000}"#,
+        )
+        .unwrap();
+        let w = req.to_new_withdrawal().unwrap();
+        assert_eq!((w.pending, w.timeout_seconds), (true, Some(3_000_000_000)));
     }
 }

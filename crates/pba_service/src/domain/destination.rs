@@ -2,9 +2,6 @@
 //! (an IFSC and a masked account number) and/or a VPA. PBA stores it for
 //! reconciliation and never interprets it; the caller moves the real money.
 
-// Parsed from the next commit, which removes this attribute.
-#![allow(dead_code)]
-
 use crate::domain::banking::Ifsc;
 
 /// The longest masked account number accepted.

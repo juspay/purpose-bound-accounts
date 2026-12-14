@@ -38,6 +38,9 @@ PostgreSQL (account metadata)  +  TigerBeetle (ledger / balances)
 | `POST` | `/accounts/{id}/deposits` | Deposit funds (auto-routed to self/others pool) |
 | `POST` | `/accounts/{id}/payments` | Pay a merchant (MCC-validated, others-first splitting) |
 | `POST` | `/accounts/{id}/withdrawals` | Withdraw from self-pool only |
+| `POST` | `/pb-accounts/{id}/withdrawals` | Withdraw from the self pool, at once or with `pending` behind a hold; stores the destination (IFSC and masked account number, or VPA) |
+| `POST` | `/pb-accounts/{id}/withdrawals/{id}/post` | Post a pending PB withdrawal (the payout succeeded) |
+| `POST` | `/pb-accounts/{id}/withdrawals/{id}/void` | Void a pending PB withdrawal (the payout failed) |
 | `POST` | `/normal-accounts/{id}/transfers/{id}/reverse` | Reverse a posted transfer in whole or in part; multiple partials allowed (admin) |
 | `POST` | `/pb-accounts/{id}/payments/{id}/refund` | Refund a settled PB payment in whole or in part; multiple partials allowed (admin) |
 | `POST` | `/pb-accounts/{id}/deposits/{id}/refund` | Refund a posted deposit to its funding source, in whole or in part; multiple partials allowed; `pending` places a hold |

@@ -261,6 +261,7 @@ async fn main() {
         Arc::clone(&pb_account_repo),
         Arc::clone(&ledger_repo),
         Arc::clone(&transaction_repo),
+        config.default_pending_timeout_seconds,
     ));
 
     let normal_account_repo = Arc::new(NormalAccountRepo::new(pg_pool.clone()));
