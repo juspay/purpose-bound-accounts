@@ -10,6 +10,7 @@ namespace com.ppi.pba
 @http(method: "POST", uri: "/normal-accounts", code: 201)
 operation CreateNormalAccount with [AuthenticatedOperation] {
     input := {
+        /// 1 to 255 characters, not blank.
         @required
         holder_id: String
 

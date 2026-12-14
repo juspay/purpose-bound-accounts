@@ -33,6 +33,8 @@ pub fn tb_normal_id(account_id: Uuid) -> u128 {
 
 /// The longest label accepted, in characters, as for descriptions.
 const MAX_LABEL_CHARS: usize = 256;
+/// The longest holder id the `holder_id` column holds, in characters.
+const MAX_HOLDER_ID_CHARS: usize = 255;
 
 /// A normal account a caller asks for.
 #[derive(Debug, Clone, Default)]
@@ -48,8 +50,15 @@ pub struct NewNormalAccount<'a> {
 }
 
 impl NewNormalAccount<'_> {
-    /// Checks the free-text fields; the message names the field at fault.
+    /// Checks the holder id (1 to 255 characters, not blank) and the
+    /// free-text fields; the message names the field at fault.
     pub fn validate(&self) -> Result<(), String> {
+        if self.holder_id.trim().is_empty() || self.holder_id.chars().count() > MAX_HOLDER_ID_CHARS
+        {
+            return Err(format!(
+                "holder_id must be 1 to {MAX_HOLDER_ID_CHARS} characters and not blank"
+            ));
+        }
         if self
             .label
             .is_some_and(|l| l.chars().count() > MAX_LABEL_CHARS)
@@ -177,6 +186,39 @@ mod tests {
             message.contains("label") && message.contains("256"),
             "{message}"
         );
+    }
+
+    #[test]
+    fn a_holder_id_is_1_to_255_characters() {
+        // Two-byte characters: the limit counts characters, not bytes.
+        let longest = "é".repeat(255);
+        let ok = NewNormalAccount {
+            holder_id: &longest,
+            ..same_request()
+        };
+        assert!(ok.validate().is_ok());
+        let too_long = "h".repeat(256);
+        let refused = NewNormalAccount {
+            holder_id: &too_long,
+            ..same_request()
+        };
+        let message = refused.validate().unwrap_err();
+        assert!(
+            message.contains("holder_id") && message.contains("255"),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn a_blank_holder_id_is_refused() {
+        for holder_id in ["", "   "] {
+            let request = NewNormalAccount {
+                holder_id,
+                ..same_request()
+            };
+            let message = request.validate().unwrap_err();
+            assert!(message.contains("holder_id"), "{holder_id:?}: {message}");
+        }
     }
 
     #[test]
