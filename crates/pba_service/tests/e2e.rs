@@ -137,6 +137,8 @@ pub struct PbaWorld {
     /// a replay), and the label of the last one a keyed create returned
     previous_normal_account_id: Option<String>,
     last_normal_label: Option<String>,
+    /// The status of the account the last keyed create returned
+    last_normal_create_status: Option<String>,
     /// Normal account ids returned by creates sent concurrently
     concurrent_normal_account_ids: Option<Vec<String>>,
     /// Holders of the normal accounts the last list returned, and its total
@@ -307,6 +309,7 @@ impl Default for PbaWorld {
             run_tag: uuid::Uuid::now_v7().simple().to_string(),
             previous_normal_account_id: None,
             last_normal_label: None,
+            last_normal_create_status: None,
             concurrent_normal_account_ids: None,
             listed_normal_account_holders: None,
             listed_normal_accounts_total: None,

@@ -119,6 +119,16 @@ Feature: Normal account lifecycle
     When I deposit 1000 paisa to the normal account
     Then the normal account balance is 1000
 
+  # A closed account is returned as it is: its TigerBeetle account is closed
+  # too, and isn't created again.
+  @api
+  Scenario: Replaying the create of a normal account closed since returns it closed
+    When I create a normal account for holder "na-key-gil-01" with idempotency key "na-key-gil-1"
+    And I set the normal account status to "closed"
+    And I create a normal account for holder "na-key-gil-01" with idempotency key "na-key-gil-1"
+    Then the normal account create returned the same account
+    And the normal account create returned status "closed"
+
   # The service has 10 database connections; 20 requests queue for them and
   # for the key's unique index. Every request but the one whose insert lands
   # replays that account.

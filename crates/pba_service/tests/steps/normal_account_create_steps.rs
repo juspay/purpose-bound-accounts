@@ -20,14 +20,18 @@ fn scoped(world: &PbaWorld, value: &str) -> String {
     format!("{value}-{}", world.run_tag)
 }
 
-/// Records what a create step got back: the account id and its label, or
-/// the error.
-fn record(world: &mut PbaWorld, result: Result<(String, Option<String>), crate::PbaError>) {
+/// A normal account as a create returned it: its id, label and status.
+type Created = (String, Option<String>, String);
+
+/// Records what a create step got back: the account id, its label and its
+/// status, or the error.
+fn record(world: &mut PbaWorld, result: Result<Created, crate::PbaError>) {
     match result {
-        Ok((id, label)) => {
+        Ok((id, label, status)) => {
             world.previous_normal_account_id = world.last_normal_account_id.take();
             world.last_normal_account_id = Some(id);
             world.last_normal_label = label;
+            world.last_normal_create_status = Some(status);
             world.last_error = None;
         }
         Err(err) => world.last_error = Some(err),
@@ -44,7 +48,13 @@ async fn create_keyed(world: &mut PbaWorld, holder: &str, label: Option<String>,
         .idempotency_key(key)
         .send()
         .await
-        .map(|out| (out.id().to_string(), out.label().map(str::to_string)))
+        .map(|out| {
+            (
+                out.id().to_string(),
+                out.label().map(str::to_string),
+                out.status().to_string(),
+            )
+        })
         .map_err(|e| crate::pba_error(&e));
     record(world, result);
 }
@@ -161,6 +171,19 @@ async fn same_account(world: &mut PbaWorld) {
         world.previous_normal_account_id.as_deref(),
         Some(last),
         "the replay made a new account"
+    );
+}
+
+#[then(regex = r#"^the normal account create returned status "([^"]*)"$"#)]
+async fn create_returned_status(world: &mut PbaWorld, expected: String) {
+    assert!(
+        world.last_error.is_none(),
+        "the create failed: {:?}",
+        world.last_error
+    );
+    assert_eq!(
+        world.last_normal_create_status.as_deref(),
+        Some(expected.as_str())
     );
 }
 
