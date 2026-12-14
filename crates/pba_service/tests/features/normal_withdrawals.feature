@@ -99,6 +99,20 @@ Feature: Normal-account withdrawals
     And the normal account balance is 5000
 
   @api
+  Scenario Outline: A normal-account withdrawal of 0 paisa is refused <how>
+    Given a normal account exists for holder "nwd-sam-01"
+    And the normal account has balance 5000
+    When I attempt to <ask> 0 paisa from the normal account
+    Then the withdrawal fails with "Validation"
+    And the error message contains "amount must be positive"
+    And the normal account available balance is 5000
+
+    Examples:
+      | how       | ask                      |
+      | at once   | withdraw                 |
+      | as a hold | place a hold to withdraw |
+
+  @api
   Scenario: A normal-account withdrawal larger than what the account can give now is refused with what is available
     Given a normal account exists for holder "nwd-ivy-01"
     And the normal account has balance 5000

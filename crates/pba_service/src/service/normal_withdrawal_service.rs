@@ -46,14 +46,15 @@ impl NormalWithdrawalService {
 
     /// Withdraws `request.amount` from the normal account `account_id`: at
     /// once (`settled`), or behind a hold (`pending`) when `request.pending`.
-    /// A timeout without `pending` or out of range is `Validation`. A key
-    /// already used replays, even one a concurrent request committed first
-    /// (`record_or_replay`).
+    /// An amount of zero, or a timeout without `pending` or out of range, is
+    /// `Validation`. A key already used replays, even one a concurrent
+    /// request committed first (`record_or_replay`).
     pub async fn withdraw(
         &self,
         account_id: Uuid,
         request: NewWithdrawal<'_>,
     ) -> Result<WithdrawalResult, AppError> {
+        request.check_amount(AccountKind::Normal)?;
         let timeout = request.hold_timeout(self.default_timeout_seconds)?;
 
         // A key already used replays, whatever the account's status now.

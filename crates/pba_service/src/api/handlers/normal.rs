@@ -161,9 +161,6 @@ pub async fn withdraw_from_normal_account(
     Path(id): Path<Uuid>,
     Json(req): Json<WithdrawalRequest>,
 ) -> Result<(StatusCode, Json<WithdrawalResponse>), AppError> {
-    if req.amount == 0 {
-        return Err(AppError::Validation("amount must be positive".into()));
-    }
     let result = state
         .normal_withdrawal_service
         .withdraw(id, req.to_new_withdrawal()?)

@@ -227,6 +227,7 @@ operation WithdrawFromNormalAccount with [MoneyMovementOperation] {
         @httpLabel
         account_id: String
 
+        /// More than 0.
         @required
         amount: Money
 

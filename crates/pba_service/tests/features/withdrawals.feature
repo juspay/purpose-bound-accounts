@@ -155,6 +155,17 @@ Feature: Withdrawals
     And the error message contains "destination_vpa"
     And the available self should be 5000
 
+  # A hold of zero would reserve nothing and wouldn't keep the account from
+  # closing. A withdrawal of zero made at once is still accepted.
+  @api
+  Scenario: A withdrawal hold of 0 paisa is refused
+    Given a "health" account exists for holder "wd-uma-01" with origin IFSC "HDFC0051021" and account number "9051021001"
+    And the account has 5000 in self-pool and 0 in others-pool
+    When I attempt to place a hold to withdraw 0 paisa from the PB account
+    Then the withdrawal fails with "Validation"
+    And the error message contains "amount must be positive"
+    And the available self should be 5000
+
   @api
   Scenario: A withdrawal larger than what the self pool can give now is refused with what is available
     Given a "health" account exists for holder "wd-jay-01" with origin IFSC "HDFC0051010" and account number "9051010001"

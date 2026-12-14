@@ -35,7 +35,8 @@ operation WithdrawFromPBAccount with [MoneyMovementOperation] {
 
         gateway_ref: String
 
-        /// Place a hold instead of withdrawing at once.
+        /// Place a hold instead of withdrawing at once. A hold's `amount`
+        /// must be more than 0.
         pending: Boolean
 
         /// Seconds until the hold expires, from 1 to 2147483647; only with

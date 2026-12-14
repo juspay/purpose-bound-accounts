@@ -27,6 +27,7 @@ pub use resolve::{resolve_withdrawal, WithdrawalAccounts};
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
+use crate::domain::account_kind::AccountKind;
 use crate::domain::destination::Destination;
 use crate::domain::transaction::{TransactionRecord, TransactionStatus};
 use crate::error::AppError;
@@ -49,6 +50,18 @@ pub struct NewWithdrawal<'a> {
 }
 
 impl NewWithdrawal<'_> {
+    /// Refuses an amount of zero (`Validation`) for a hold, which reserves
+    /// nothing, doesn't keep the account from closing and only the timeout
+    /// poller clears, and for any normal-account withdrawal. A PB withdrawal
+    /// of zero made at once is still accepted, as it always was.
+    pub fn check_amount(&self, account_kind: AccountKind) -> Result<(), AppError> {
+        let zero_refused = self.pending || account_kind == AccountKind::Normal;
+        if self.amount == 0 && zero_refused {
+            return Err(AppError::Validation("amount must be positive".into()));
+        }
+        Ok(())
+    }
+
     /// The timeout of the hold this request asks for: `None` when withdrawing
     /// at once; for a hold, the requested one or `default_seconds`. A timeout
     /// without `pending`, or outside 1 to `i32::MAX` seconds, is `Validation`
@@ -92,7 +105,6 @@ impl WithdrawalResult {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::account_kind::AccountKind;
     use crate::domain::transaction::TransactionType;
 
     pub(super) const ACCOUNT: Uuid = Uuid::from_u128(1);
@@ -139,7 +151,7 @@ mod tests {
         }
     }
 
-    fn validation(result: Result<Option<u32>, AppError>) -> String {
+    fn validation<T: std::fmt::Debug>(result: Result<T, AppError>) -> String {
         match result {
             Err(AppError::Validation(message)) => message,
             other => panic!("expected Validation, got {other:?}"),
@@ -203,5 +215,42 @@ mod tests {
         };
         let message = validation(request.hold_timeout(1800));
         assert!(message.contains("timeout_seconds"), "{message}");
+    }
+
+    /// A request for `amount`, at once or as a hold.
+    fn asking(amount: u64, pending: bool) -> NewWithdrawal<'static> {
+        NewWithdrawal {
+            amount,
+            pending,
+            ..same_request()
+        }
+    }
+
+    #[test]
+    fn a_hold_of_zero_is_refused_for_either_account_kind() {
+        for kind in [AccountKind::Pb, AccountKind::Normal] {
+            let message = validation(asking(0, true).check_amount(kind));
+            assert!(message.contains("amount must be positive"), "{message}");
+        }
+    }
+
+    #[test]
+    fn a_normal_account_withdrawal_of_zero_is_refused() {
+        let message = validation(asking(0, false).check_amount(AccountKind::Normal));
+        assert!(message.contains("amount must be positive"), "{message}");
+    }
+
+    #[test]
+    fn a_pb_withdrawal_of_zero_made_at_once_is_still_accepted() {
+        assert!(asking(0, false).check_amount(AccountKind::Pb).is_ok());
+    }
+
+    #[test]
+    fn a_positive_amount_is_accepted_at_once_or_as_a_hold() {
+        for kind in [AccountKind::Pb, AccountKind::Normal] {
+            for pending in [false, true] {
+                assert!(asking(1, pending).check_amount(kind).is_ok());
+            }
+        }
     }
 }
