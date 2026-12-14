@@ -142,6 +142,12 @@ structure TransactionSummary {
     funding_type: String
     correlation_id: String
 
+    /// On a refund or reversal row: the row it undoes. A deposit refund
+    /// names its deposit, a payment refund the payment row it refunds, and
+    /// the normal account's row of a transfer reversal the transfer's row.
+    /// Absent on other rows.
+    reverses_transaction_id: String
+
     @required
     created_at: DateTime
 }
