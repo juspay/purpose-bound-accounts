@@ -15,7 +15,7 @@ use crate::repository::pb_account_repo::PbAccountRepo;
 use crate::repository::transaction_repo::TransactionRepo;
 use crate::service::hold::HoldAction;
 use crate::service::withdrawal_common::{
-    check_available, record_withdrawal, replay, resolve_withdrawal, Debit, NewWithdrawal,
+    check_available, record_or_replay, replay, resolve_withdrawal, Debit, NewWithdrawal,
     WithdrawalAccounts, WithdrawalResult,
 };
 
@@ -49,7 +49,9 @@ impl PbWithdrawalService {
 
     /// Withdraws `request.amount` from the self pool of `account_id`: at once
     /// (`settled`), or behind a hold (`pending`) when `request.pending`. A
-    /// timeout without `pending` or out of range is `Validation`.
+    /// timeout without `pending` or out of range is `Validation`. A key
+    /// already used replays, even one a concurrent request committed first
+    /// (`record_or_replay`).
     pub async fn withdraw(
         &self,
         account_id: Uuid,
@@ -88,22 +90,14 @@ impl PbWithdrawalService {
             code: WITHDRAWAL_TRANSFER_CODE,
         };
         check_available(&self.ledger_repo, &debit, request.amount).await?;
-        let row = record_withdrawal(
+        record_or_replay(
             &self.ledger_repo,
             &self.transaction_repo,
             &debit,
             &request,
             timeout,
         )
-        .await?;
-        tracing::info!(
-            withdrawal_id = %row.id,
-            account_id = %account_id,
-            amount = row.amount,
-            status = row.status.as_str(),
-            "PB withdrawal recorded"
-        );
-        Ok(WithdrawalResult::from_row(&row))
+        .await
     }
 
     pub async fn post_withdrawal(

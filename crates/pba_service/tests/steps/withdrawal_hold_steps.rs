@@ -5,6 +5,7 @@
 
 use cucumber::{then, when};
 
+use super::reversal_steps::single_attempt;
 use crate::PbaWorld;
 
 /// One withdrawal a step asks for.
@@ -446,4 +447,94 @@ async fn resolve_normal_withdrawal(world: &mut PbaWorld, action: String) {
 async fn post_normal_withdrawal_through_pb_route(world: &mut PbaWorld) {
     let account = normal_id(world);
     resolve_pb(world, "post", account).await;
+}
+
+/// Sends one withdrawal of `amount` from the PB or normal account `account`
+/// with `key`, once, without the SDK's retries, so a server error is seen as
+/// it is. The withdrawal's id, or the error's kind.
+async fn withdraw_once(
+    client: std::sync::Arc<pba_client::Client>,
+    kind: &str,
+    account: String,
+    amount: i64,
+    key: String,
+) -> Result<String, String> {
+    if kind == "PB" {
+        client
+            .withdraw_from_pb_account()
+            .account_id(account)
+            .amount(amount)
+            .idempotency_key(key)
+            .customize()
+            .config_override(single_attempt())
+            .send()
+            .await
+            .map(|out| out.withdrawal_id().to_string())
+            .map_err(|e| crate::error_kind(&e))
+    } else {
+        client
+            .withdraw_from_normal_account()
+            .account_id(account)
+            .amount(amount)
+            .idempotency_key(key)
+            .customize()
+            .config_override(single_attempt())
+            .send()
+            .await
+            .map(|out| out.withdrawal_id().to_string())
+            .map_err(|e| crate::error_kind(&e))
+    }
+}
+
+/// Sends `count` withdrawals of `amount` at once, all with `key`, and records
+/// the withdrawal ids returned and the kinds of the errors.
+#[when(
+    regex = r#"^(\d+) concurrent withdrawals of (\d+) paisa from the (PB|normal) account with idempotency key "([^"]*)" are attempted$"#
+)]
+async fn concurrent_withdrawals_same_key(
+    world: &mut PbaWorld,
+    count: usize,
+    amount: i64,
+    kind: String,
+    key: String,
+) {
+    let account = if kind == "PB" {
+        pb_id(world)
+    } else {
+        normal_id(world)
+    };
+    let requests = (0..count).map(|_| {
+        withdraw_once(
+            world.client.clone(),
+            &kind,
+            account.clone(),
+            amount,
+            key.clone(),
+        )
+    });
+    let results = futures::future::join_all(requests).await;
+    let ids: Vec<String> = results.iter().filter_map(|r| r.clone().ok()).collect();
+    let failures: Vec<String> = results.iter().filter_map(|r| r.clone().err()).collect();
+    world.concurrent_successes = Some(ids.len());
+    world.concurrent_failures = Some(failures.len());
+    world.concurrent_withdrawal_ids = Some(ids);
+    world.concurrent_failure_kinds = Some(failures);
+}
+
+#[then("all concurrent withdrawals return one withdrawal")]
+async fn concurrent_withdrawals_return_one(world: &mut PbaWorld) {
+    let ids = world
+        .concurrent_withdrawal_ids
+        .as_ref()
+        .expect("No concurrent withdrawals recorded");
+    assert_eq!(
+        world.concurrent_failures,
+        Some(0),
+        "failures: {:?}",
+        world.concurrent_failure_kinds
+    );
+    assert!(
+        ids.iter().all(|id| id == &ids[0]),
+        "expected one withdrawal id, got {ids:?}"
+    );
 }

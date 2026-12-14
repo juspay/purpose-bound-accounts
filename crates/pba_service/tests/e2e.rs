@@ -127,6 +127,8 @@ pub struct PbaWorld {
     /// before it (to compare a replay)
     last_withdrawal: Option<WithdrawalSeen>,
     previous_withdrawal_id: Option<String>,
+    /// Withdrawal ids returned by withdrawals sent concurrently
+    concurrent_withdrawal_ids: Option<Vec<String>>,
     /// Connection to the e2e database, opened on first use by steps that
     /// read or rewrite rows directly (see `steps::hold_steps`)
     db: Option<sqlx::PgPool>,
@@ -270,6 +272,7 @@ impl Default for PbaWorld {
             noted_funding_source_credits: None,
             last_withdrawal: None,
             previous_withdrawal_id: None,
+            concurrent_withdrawal_ids: None,
             db: None,
         }
     }

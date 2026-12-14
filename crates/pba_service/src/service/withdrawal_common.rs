@@ -12,12 +12,13 @@
 //! Posting it makes it `settled`, voiding it `voided`.
 //!
 //! This file holds the request, the result and the replay check; `record`
-//! records a withdrawal, `resolve` posts or voids a hold.
+//! records a withdrawal (or replays the one a concurrent request with the
+//! same key committed first), `resolve` posts or voids a hold.
 
 mod record;
 mod resolve;
 
-pub use record::{check_available, record_withdrawal, Debit};
+pub use record::{check_available, record_or_replay, Debit};
 pub use resolve::{resolve_withdrawal, WithdrawalAccounts};
 
 use chrono::{DateTime, Utc};

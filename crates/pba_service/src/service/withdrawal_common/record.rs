@@ -1,10 +1,11 @@
 //! Recording a withdrawal: its row, its destination and its TigerBeetle
-//! transfer, at once or behind a hold, in one PG transaction.
+//! transfer, at once or behind a hold, in one PG transaction; or, when a
+//! concurrent request with the same key committed first, replaying it.
 
 use sqlx::{Postgres, Transaction as PgTransaction};
 use uuid::Uuid;
 
-use super::NewWithdrawal;
+use super::{replay, NewWithdrawal, WithdrawalResult};
 use crate::domain::account_kind::AccountKind;
 use crate::domain::transaction::{
     TransactionDirection, TransactionRecord, TransactionStatus, TransactionType,
@@ -46,13 +47,85 @@ pub async fn check_available(
     Ok(())
 }
 
+/// Records the withdrawal `request` asks for (`record_withdrawal`), or
+/// replays the one a concurrent request with the same key committed first.
+///
+/// Both requests can find the key unused before either commits. The unique
+/// index on the key then makes the later insert wait for the first request
+/// and refuse its row once that request commits, before any money moves.
+/// That request's transaction is rolled back by then, so the key's row is
+/// read on the pool, with no connection or lock held, and replayed: the
+/// first withdrawal when the requests match, `IdempotencyKeyConflict` when
+/// they don't.
+pub async fn record_or_replay(
+    ledger: &LedgerRepo,
+    transactions: &TransactionRepo,
+    debit: &Debit,
+    request: &NewWithdrawal<'_>,
+    timeout: Option<u32>,
+) -> Result<WithdrawalResult, AppError> {
+    match record_withdrawal(ledger, transactions, debit, request, timeout).await {
+        Ok(row) => {
+            tracing::info!(
+                withdrawal_id = %row.id,
+                account_kind = debit.account_kind.as_str(),
+                account_id = %debit.account_id,
+                amount = row.amount,
+                status = row.status.as_str(),
+                "Withdrawal recorded"
+            );
+            Ok(WithdrawalResult::from_row(&row))
+        }
+        Err(AppError::IdempotencyKeyConflict(message)) => match request.idempotency_key {
+            Some(key) => replay_committed(transactions, debit, request, key).await,
+            None => Err(AppError::IdempotencyKeyConflict(message)),
+        },
+        Err(e) => Err(e),
+    }
+}
+
+/// Replays `request` against the row a concurrent request committed with
+/// `key`. A key the unique index refused but no row has is a
+/// `DatabaseError`.
+async fn replay_committed(
+    transactions: &TransactionRepo,
+    debit: &Debit,
+    request: &NewWithdrawal<'_>,
+    key: &str,
+) -> Result<WithdrawalResult, AppError> {
+    let existing = transactions
+        .find_by_idempotency_key(debit.account_kind, debit.account_id, key)
+        .await?
+        .ok_or_else(|| {
+            AppError::DatabaseError(format!(
+                "idempotency key '{key}' was refused as used, but no withdrawal has it"
+            ))
+        })?;
+    tracing::info!(
+        withdrawal_id = %existing.id,
+        account_kind = debit.account_kind.as_str(),
+        account_id = %debit.account_id,
+        "A concurrent request committed the withdrawal's key first; replaying it"
+    );
+    replay(
+        &existing,
+        debit.account_kind,
+        debit.account_id,
+        debit.pool,
+        request,
+        key,
+    )
+}
+
 /// Records a withdrawal: its row, its destination and its TigerBeetle
 /// transfer in one PG transaction, then commits. With `timeout` it is a hold
 /// (`pending`, `correlation_id` = its id, the pending transfer's id);
 /// otherwise it is made at once (`settled`). Every query until commit runs
-/// on the transaction's connection. Any error before TigerBeetle moves the
-/// money drops the transaction, which rolls the row back.
-pub async fn record_withdrawal(
+/// on the transaction's connection. A refused insert rolls the transaction
+/// back before returning, so a caller that replays the key holds no
+/// connection; any other error before TigerBeetle moves the money drops the
+/// transaction, which rolls the row back.
+async fn record_withdrawal(
     ledger: &LedgerRepo,
     transactions: &TransactionRepo,
     debit: &Debit,
@@ -60,7 +133,10 @@ pub async fn record_withdrawal(
     timeout: Option<u32>,
 ) -> Result<TransactionRecord, AppError> {
     let mut tx = transactions.pool().begin().await?;
-    let row = insert_row(transactions, &mut tx, debit, request, timeout).await?;
+    let row = match insert_row(transactions, &mut tx, debit, request, timeout).await {
+        Ok(row) => row,
+        Err(e) => return Err(roll_back(tx, e).await),
+    };
     let destination = &request.destination;
     if !destination.is_empty() {
         transactions
@@ -86,6 +162,15 @@ pub async fn record_withdrawal(
         destination_vpa: destination.vpa.clone(),
         ..row
     })
+}
+
+/// Rolls `tx` back and returns `error`. A failed rollback is logged, and
+/// dropping `tx` leaves the rollback to the pool.
+async fn roll_back(tx: PgTransaction<'_, Postgres>, error: AppError) -> AppError {
+    if let Err(e) = tx.rollback().await {
+        tracing::warn!(error = %e, "Failed to roll back a refused withdrawal row");
+    }
+    error
 }
 
 /// The withdrawal's row, in `tx`: `pending` for a hold, with its own id as
