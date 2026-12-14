@@ -6,10 +6,10 @@
 //! `direction=outbound`) and one TigerBeetle transfer from the account to the
 //! withdrawal settlement account: code 300 from a PB account's self pool,
 //! code 310 from a normal account, for holds and withdrawals made at once
-//! alike. A withdrawal made at once is `settled`. A hold is `pending`, with a
-//! `timeout_seconds`, a `correlation_id` (its own id) and its TigerBeetle
-//! transfer id, so the timeout poller expires it like any other hold.
-//! Posting it makes it `settled`, voiding it `voided`.
+//! alike. The row records the transfer's id. A withdrawal made at once is
+//! `settled`. A hold is `pending`, with a `timeout_seconds` and a
+//! `correlation_id` (its own id), so the timeout poller expires it like any
+//! other hold. Posting it makes it `settled`, voiding it `voided`.
 //!
 //! This file holds the request, the result and the replay check; `record`
 //! records a withdrawal (or replays the one a concurrent request with the

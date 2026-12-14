@@ -12,6 +12,7 @@ Feature: Normal-account withdrawals
     Then the withdrawal is "settled"
     And the withdrawal has no destination
     And the normal account's transactions include the withdrawal as "settled"
+    And the withdrawal's row names its posted TigerBeetle transfer of 2000 paisa from the normal account
     And the normal account balance is 3000
 
   @api

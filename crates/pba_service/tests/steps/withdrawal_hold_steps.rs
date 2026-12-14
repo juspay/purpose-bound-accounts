@@ -74,7 +74,7 @@ fn normal_id(world: &PbaWorld) -> String {
         .expect("No normal account ID")
 }
 
-fn withdrawal_id(world: &PbaWorld) -> String {
+pub(super) fn withdrawal_id(world: &PbaWorld) -> String {
     world
         .last_withdrawal
         .as_ref()

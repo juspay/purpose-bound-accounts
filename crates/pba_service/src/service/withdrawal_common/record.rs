@@ -119,12 +119,12 @@ async fn replay_committed(
 
 /// Records a withdrawal: its row, its destination and its TigerBeetle
 /// transfer in one PG transaction, then commits. With `timeout` it is a hold
-/// (`pending`, `correlation_id` = its id, the pending transfer's id);
-/// otherwise it is made at once (`settled`). Every query until commit runs
-/// on the transaction's connection. A refused insert rolls the transaction
-/// back before returning, so a caller that replays the key holds no
-/// connection; any other error before TigerBeetle moves the money drops the
-/// transaction, which rolls the row back.
+/// (`pending`, `correlation_id` = its id); otherwise it is made at once
+/// (`settled`). Either way the row records its transfer's id. Every query
+/// until commit runs on the transaction's connection. A refused insert rolls
+/// the transaction back before returning, so a caller that replays the key
+/// holds no connection; any other error before TigerBeetle moves the money
+/// drops the transaction, which rolls the row back.
 async fn record_withdrawal(
     ledger: &LedgerRepo,
     transactions: &TransactionRepo,
@@ -149,14 +149,14 @@ async fn record_withdrawal(
     if let Err(e) = commit_row(transactions, tx, row.id, tb_transfer_id).await {
         tracing::error!(
             withdrawal_id = %row.id,
-            tb_transfer_id = ?tb_transfer_id,
+            tb_transfer_id = %tb_transfer_id,
             error = %e,
             "Withdrawal moved money in TigerBeetle, but its row was not committed"
         );
         return Err(e);
     }
     Ok(TransactionRecord {
-        tb_transfer_id: tb_transfer_id.unwrap_or(0),
+        tb_transfer_id,
         destination_ifsc: destination.ifsc_str().map(str::to_string),
         destination_account_masked: destination.account_masked.clone(),
         destination_vpa: destination.vpa.clone(),
@@ -216,52 +216,53 @@ async fn insert_row(
         .await
 }
 
-/// Records a hold's TigerBeetle transfer on its row, in `tx`, and commits.
+/// Records the withdrawal's TigerBeetle transfer on its row, in `tx`, and
+/// commits.
 async fn commit_row(
     transactions: &TransactionRepo,
     mut tx: PgTransaction<'_, Postgres>,
     id: Uuid,
-    tb_transfer_id: Option<u128>,
+    tb_transfer_id: u128,
 ) -> Result<(), AppError> {
-    if let Some(tb_transfer_id) = tb_transfer_id {
-        transactions
-            .update_tb_transfer_id_in_tx(&mut tx, id, tb_transfer_id)
-            .await?;
-    }
+    transactions
+        .update_tb_transfer_id_in_tx(&mut tx, id, tb_transfer_id)
+        .await?;
     tx.commit().await?;
     Ok(())
 }
 
 /// Moves the money in TigerBeetle, from the debited account to the
-/// withdrawal settlement account: a pending transfer, whose id is returned,
-/// when `timeout` is set; a posted one otherwise. An account that holds less
-/// is `InsufficientFunds` with what it can give now.
+/// withdrawal settlement account: a pending transfer when `timeout` is set,
+/// a posted one otherwise. Returns the transfer's id. An account that holds
+/// less is `InsufficientFunds` with what it can give now.
 async fn move_money(
     ledger: &LedgerRepo,
     debit: &Debit,
     amount: u64,
     timeout: Option<u32>,
-) -> Result<Option<u128>, AppError> {
+) -> Result<u128, AppError> {
     let moved = match timeout {
-        Some(seconds) => ledger
-            .create_pending_transfer(
-                debit.tb_account_id,
-                WITHDRAWAL_SETTLEMENT_TB_ID,
-                amount,
-                debit.code,
-                seconds,
-            )
-            .await
-            .map(Some),
-        None => ledger
-            .create_transfer(
-                debit.tb_account_id,
-                WITHDRAWAL_SETTLEMENT_TB_ID,
-                amount,
-                debit.code,
-            )
-            .await
-            .map(|()| None),
+        Some(seconds) => {
+            ledger
+                .create_pending_transfer(
+                    debit.tb_account_id,
+                    WITHDRAWAL_SETTLEMENT_TB_ID,
+                    amount,
+                    debit.code,
+                    seconds,
+                )
+                .await
+        }
+        None => {
+            ledger
+                .create_posted_transfer(
+                    debit.tb_account_id,
+                    WITHDRAWAL_SETTLEMENT_TB_ID,
+                    amount,
+                    debit.code,
+                )
+                .await
+        }
     };
     match moved {
         Err(AppError::ExceedsBalance) => {
