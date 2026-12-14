@@ -6,9 +6,6 @@
 //! `record` records a transfer (or replays the one a concurrent request with
 //! the same key committed first), `resolve` posts or voids a hold.
 
-// Called from the API in a later commit, which removes this attribute.
-#![allow(dead_code)]
-
 mod record;
 mod resolve;
 

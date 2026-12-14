@@ -1,0 +1,125 @@
+//! Transfers from a PB account to a normal account: the request and the
+//! response.
+
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use super::filled;
+use crate::domain::pool::PoolType;
+use crate::error::AppError;
+use crate::service::pb_transfer::{NewPbTransfer, PbTransferResult};
+
+#[derive(Debug, Deserialize)]
+pub struct PbTransferRequest {
+    pub destination_normal_account_id: Uuid,
+    pub pool: String,
+    pub amount: u64,
+    pub category: Option<String>,
+    #[serde(default)]
+    pub pending: bool,
+    /// Wider than a timeout can be, so an out-of-range value reaches the
+    /// service's range check (400) instead of failing to parse.
+    pub timeout_seconds: Option<i64>,
+    pub description: Option<String>,
+    pub gateway_ref: Option<String>,
+    pub idempotency_key: Option<String>,
+}
+
+impl PbTransferRequest {
+    /// The transfer this request asks for. An unknown pool is a
+    /// `ValidationError`; blank free text counts as not given. The service
+    /// checks the rest.
+    pub fn to_new_transfer(&self) -> Result<NewPbTransfer<'_>, AppError> {
+        let pool = PoolType::parse(&self.pool).ok_or_else(|| {
+            AppError::Validation(format!(
+                "pool must be \"self\" or \"others\", got {:?}",
+                self.pool
+            ))
+        })?;
+        Ok(NewPbTransfer {
+            destination_normal_account_id: self.destination_normal_account_id,
+            pool,
+            amount: self.amount,
+            category: filled(&self.category),
+            pending: self.pending,
+            timeout_seconds: self.timeout_seconds,
+            description: filled(&self.description),
+            gateway_ref: filled(&self.gateway_ref),
+            idempotency_key: self.idempotency_key.as_deref(),
+        })
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct PbTransferResponse {
+    pub transfer_id: Uuid,
+    pub source_account_id: Uuid,
+    pub destination_account_id: Uuid,
+    pub pool: String,
+    pub amount: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
+    pub status: String,
+    pub correlation_id: Uuid,
+    pub created_at: chrono::DateTime<chrono::Utc>,
+}
+
+impl From<PbTransferResult> for PbTransferResponse {
+    fn from(r: PbTransferResult) -> Self {
+        Self {
+            transfer_id: r.transfer_id,
+            source_account_id: r.source_account_id,
+            destination_account_id: r.destination_account_id,
+            pool: r.pool.as_str().to_string(),
+            amount: r.amount,
+            category: r.category,
+            status: r.status.as_str().to_string(),
+            correlation_id: r.correlation_id,
+            created_at: r.created_at,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_transfer_request_names_its_pool_and_drops_blank_text() {
+        let req: PbTransferRequest = serde_json::from_str(
+            r#"{"destination_normal_account_id": "00000000-0000-0000-0000-000000000005",
+                "pool": "others", "amount": 100, "category": " "}"#,
+        )
+        .unwrap();
+        let t = req.to_new_transfer().unwrap();
+        assert_eq!(t.pool, PoolType::OthersContribution);
+        assert_eq!(
+            (t.amount, t.pending, t.category, t.idempotency_key),
+            (100, false, None, None)
+        );
+    }
+
+    #[test]
+    fn a_transfer_from_an_unknown_pool_is_a_validation_error() {
+        let req: PbTransferRequest = serde_json::from_str(
+            r#"{"destination_normal_account_id": "00000000-0000-0000-0000-000000000005",
+                "pool": "both", "amount": 100}"#,
+        )
+        .unwrap();
+        assert!(matches!(
+            req.to_new_transfer(),
+            Err(AppError::Validation(message)) if message.contains("pool")
+        ));
+    }
+
+    #[test]
+    fn a_timeout_out_of_range_still_parses_so_the_range_check_answers() {
+        let req: PbTransferRequest = serde_json::from_str(
+            r#"{"destination_normal_account_id": "00000000-0000-0000-0000-000000000005",
+                "pool": "self", "amount": 100, "pending": true, "timeout_seconds": 3000000000}"#,
+        )
+        .unwrap();
+        let t = req.to_new_transfer().unwrap();
+        assert_eq!((t.pending, t.timeout_seconds), (true, Some(3_000_000_000)));
+    }
+}

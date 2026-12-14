@@ -3,7 +3,9 @@ use axum::http::StatusCode;
 use axum::Json;
 use uuid::Uuid;
 
-use crate::api::dto::{TransferResponse, TransferToPBAccountRequest};
+use crate::api::dto::{
+    PbTransferRequest, PbTransferResponse, TransferResponse, TransferToPBAccountRequest,
+};
 use crate::error::AppError;
 use crate::AppState;
 
@@ -93,4 +95,40 @@ pub async fn reverse_transfer(
         )
         .await?;
     Ok((StatusCode::CREATED, Json(result.into())))
+}
+
+// ── Transfer from a PB account to a normal account ──
+
+pub async fn transfer_to_normal(
+    State(state): State<AppState>,
+    Path(pb_account_id): Path<Uuid>,
+    Json(req): Json<PbTransferRequest>,
+) -> Result<(StatusCode, Json<PbTransferResponse>), AppError> {
+    let result = state
+        .pb_transfer_service
+        .transfer_to_normal(pb_account_id, req.to_new_transfer()?)
+        .await?;
+    Ok((StatusCode::CREATED, Json(result.into())))
+}
+
+pub async fn post_pb_transfer(
+    State(state): State<AppState>,
+    Path((pb_account_id, transfer_id)): Path<(Uuid, Uuid)>,
+) -> Result<Json<PbTransferResponse>, AppError> {
+    let result = state
+        .pb_transfer_service
+        .post_transfer(pb_account_id, transfer_id)
+        .await?;
+    Ok(Json(result.into()))
+}
+
+pub async fn void_pb_transfer(
+    State(state): State<AppState>,
+    Path((pb_account_id, transfer_id)): Path<(Uuid, Uuid)>,
+) -> Result<Json<PbTransferResponse>, AppError> {
+    let result = state
+        .pb_transfer_service
+        .void_transfer(pb_account_id, transfer_id)
+        .await?;
+    Ok(Json(result.into()))
 }

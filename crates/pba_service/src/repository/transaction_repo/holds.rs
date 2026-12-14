@@ -1,6 +1,6 @@
 //! Pending rows: the holds of an account, the holds past their timeout, and
-//! the lock the poller takes on a hold's rows, which refund and withdrawal
-//! post or void hold too.
+//! the lock the poller takes on a hold's rows, which refund, withdrawal and
+//! transfer-to-a-normal-account post or void hold too.
 
 use sqlx::{Postgres, Transaction as PgTransaction};
 use uuid::Uuid;
@@ -59,9 +59,10 @@ impl TransactionRepo {
     /// `correlation_id`, or the row alone when it has none. Rows another
     /// transaction holds are skipped (`SKIP LOCKED`); if any is, returns
     /// `None`, and the caller should leave the hold for now. Post and void of
-    /// payment refunds, deposit refunds and withdrawals lock their rows, so
-    /// this sees such a request in flight, not a deposit or transfer one.
-    /// Returns the rows whatever their status.
+    /// payment refunds, deposit refunds, withdrawals and transfers to normal
+    /// accounts lock their rows, so this sees such a request in flight, not a
+    /// deposit, a transfer into a PB account or a reversal one. Returns the
+    /// rows whatever their status.
     pub async fn lock_pending_group_in_tx(
         &self,
         tx: &mut PgTransaction<'_, Postgres>,

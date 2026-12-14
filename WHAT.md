@@ -8,7 +8,7 @@ HSA account is an account that holds INR (Indian Rupee) with the following chara
 4.  When remittances come from the origin bank account the money is deposited in the self-contribution pool
 5.  When remittances come from any other bank account the money is deposited in the others-contribution pool
 6.  When payments are made - the others-contribution pool funds are first depleted after which the self-contribution pool are utilized
-7.  When withdrawals are made - only the funds in the self-contribution pool are utilized
+7.  When withdrawals are made - only the funds in the self-contribution pool are utilized. Funds of either pool can move to a normal account and be withdrawn from there (see "Moving money to a normal account")
 8.  When payments are made - the merchant MCCs are restricted to the ones that provide medical services / goods.
 
 We would like to create a Axum based service that models the above HSA domain model but uses TigerBeetle as the transaction engine leveraging native TigerBeetle's linked accounts mechanisms.
@@ -148,3 +148,35 @@ caller moves the real money.
   returns the first withdrawal as it is now, even if the repeat differs in
   `pending`: a hold may since have been posted, voided or expired, so the
   caller reads its `status`. Anything else with that key is refused.
+
+## Moving money to a normal account
+
+A PB account can send money from either pool to any normal account. The
+caller picks the pool and the amount; PBA doesn't know why the money moves
+and checks no link between the holders.
+
+- The transfer debits the chosen pool and credits the normal account. It is
+  two `transfer` rows sharing a `correlation_id`: the PB-side row
+  (outbound, with the pool) and the normal-side row (inbound). An optional
+  free-text `category` is stored on both and never interpreted.
+- Without `pending`, it is made at once and recorded `posted`. With
+  `pending`, it is a hold: the money is reserved in the pool until the
+  caller posts or voids it through
+  `POST /pb-accounts/{id}/transfers/{id}/post|void`, and the timeout poller
+  voids it if neither happens in time. `timeout_seconds` is taken only with
+  `pending`, from 1 to 2147483647 seconds; the amount must be more than 0
+  and `category` and `description` at most 256 characters. Anything else is
+  `ValidationError`.
+- The PB account must allow money out (active or settling); the normal
+  account must allow money in (active). A hold can still be posted or
+  voided while either account is frozen, not once one is closed.
+- A transfer larger than what the pool can give now (its balance minus
+  open holds) is refused with `InsufficientFunds` and the available amount.
+- A transfer to a normal account is never reversed; a pending one can be
+  voided. The normal-account transfer routes don't post, void or reverse
+  it.
+- Others-pool money can leave PBA this way: moved to a normal account, then
+  withdrawn from it. Payments still spend the others pool first.
+- The same idempotency key with the same destination, pool, amount and
+  category returns the first transfer as it is now; anything else with that
+  key is refused.

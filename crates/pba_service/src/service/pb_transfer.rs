@@ -10,9 +10,6 @@
 //! `category` is on both; `funding_type` on neither. Both rows record the
 //! TigerBeetle transfer's id.
 
-// Called from the API in a later commit, which removes this attribute.
-#![allow(dead_code)]
-
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 

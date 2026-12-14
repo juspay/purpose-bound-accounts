@@ -2,10 +2,12 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 mod normal_account;
+mod pb_transfer;
 
 pub use normal_account::{
     CreateNormalAccountRequest, ListNormalAccountsQuery, ListNormalAccountsResponse,
 };
+pub use pb_transfer::{PbTransferRequest, PbTransferResponse};
 
 /// A free-text field the caller filled in, trimmed; `None` when absent or
 /// blank.
