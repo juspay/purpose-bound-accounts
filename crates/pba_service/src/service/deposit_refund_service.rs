@@ -4,9 +4,10 @@
 //! A refund is one `transactions` row (`type=deposit`, `direction=outbound`,
 //! the deposit's `pool` and `funding_type`, `reverses_transaction_id` = the
 //! deposit, `correlation_id` = its own id) and one TigerBeetle transfer, code
-//! 150, from the deposit's pool to its funding source. Refunds of one deposit
-//! are checked one at a time, under a row lock on the deposit, as payment
-//! refunds and transfer reversals are. What may be refunded is decided in
+//! 150, from the deposit's pool to its funding source; the row records the
+//! transfer's id, pending or posted. Refunds of one deposit are checked one
+//! at a time, under a row lock on the deposit, as payment refunds and
+//! transfer reversals are. What may be refunded is decided in
 //! `service::deposit_refund`.
 
 use std::sync::Arc;
@@ -199,6 +200,7 @@ impl DepositRefundService {
             refund_id = %row.id,
             deposit_id = %checked.deposit.id,
             account_id = %request.account_id,
+            tb_transfer_id = %row.tb_transfer_id,
             amount = request.amount,
             remaining_refundable = checked.remaining,
             status = row.status.as_str(),
@@ -356,7 +358,8 @@ impl DepositRefundService {
     }
 
     /// Inserts the refund's row and moves the money in TigerBeetle inside
-    /// `tx`, then commits. Any error drops `tx`, which rolls the row back.
+    /// `tx`, then records the transfer's id on the row and commits. Any error
+    /// drops `tx`, which rolls the row back.
     async fn record(
         &self,
         mut tx: PgTransaction<'_, Postgres>,
@@ -372,16 +375,36 @@ impl DepositRefundService {
                 request.timeout,
             )
             .await?;
-        if let Some(tb_transfer_id) = tb_transfer_id {
-            self.transaction_repo
-                .update_tb_transfer_id_in_tx(&mut tx, row.id, tb_transfer_id)
-                .await?;
+        // TigerBeetle has moved the money: a failure from here leaves the
+        // transfer with no row, and a retry would refund again.
+        if let Err(e) = self.commit_row(tx, row.id, tb_transfer_id).await {
+            tracing::error!(
+                refund_id = %row.id,
+                tb_transfer_id = %tb_transfer_id,
+                error = %e,
+                "Deposit refund moved money in TigerBeetle, but its row was not committed"
+            );
+            return Err(e);
         }
-        tx.commit().await?;
         Ok(TransactionRecord {
-            tb_transfer_id: tb_transfer_id.unwrap_or(0),
+            tb_transfer_id,
             ..row
         })
+    }
+
+    /// Records the refund's TigerBeetle transfer on its row, in `tx`, and
+    /// commits.
+    async fn commit_row(
+        &self,
+        mut tx: PgTransaction<'_, Postgres>,
+        refund_id: Uuid,
+        tb_transfer_id: u128,
+    ) -> Result<(), AppError> {
+        self.transaction_repo
+            .update_tb_transfer_id_in_tx(&mut tx, refund_id, tb_transfer_id)
+            .await?;
+        tx.commit().await?;
+        Ok(())
     }
 
     /// The refund's row, in `tx`: pending for a hold, posted otherwise. It
@@ -427,8 +450,8 @@ impl DepositRefundService {
     }
 
     /// Debits `debit` (the deposit's pool) and credits the route's funding
-    /// source in TigerBeetle, code 150: a pending transfer, whose id is
-    /// returned, when `timeout` is set; a posted one otherwise. A pool that
+    /// source in TigerBeetle, code 150: a pending transfer when `timeout` is
+    /// set, a posted one otherwise. Returns the transfer's id. A pool that
     /// holds less is `InsufficientFunds` with what it can give now.
     async fn move_money(
         &self,
@@ -436,24 +459,24 @@ impl DepositRefundService {
         route: RefundRoute,
         amount: u64,
         timeout: Option<u32>,
-    ) -> Result<Option<u128>, AppError> {
+    ) -> Result<u128, AppError> {
         let moved = match timeout {
-            Some(timeout) => self
-                .ledger_repo
-                .create_pending_transfer(
-                    debit,
-                    route.sentinel,
-                    amount,
-                    DEPOSIT_REFUND_CODE,
-                    timeout,
-                )
-                .await
-                .map(Some),
-            None => self
-                .ledger_repo
-                .create_transfer(debit, route.sentinel, amount, DEPOSIT_REFUND_CODE)
-                .await
-                .map(|()| None),
+            Some(timeout) => {
+                self.ledger_repo
+                    .create_pending_transfer(
+                        debit,
+                        route.sentinel,
+                        amount,
+                        DEPOSIT_REFUND_CODE,
+                        timeout,
+                    )
+                    .await
+            }
+            None => {
+                self.ledger_repo
+                    .create_posted_transfer(debit, route.sentinel, amount, DEPOSIT_REFUND_CODE)
+                    .await
+            }
         };
         match moved {
             Err(AppError::ExceedsBalance) => {
