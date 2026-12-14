@@ -165,6 +165,15 @@ pub(crate) fn de_update_normal_account_status(value: &[u8], mut builder: crate::
                             ).transpose()?
                         );
                     }
+                    "label" => {
+                        builder = builder.set_label(
+                            ::aws_smithy_json::deserialize::token::expect_string_or_null(tokens.next())?.map(|s|
+                                s.to_unescaped().map(|u|
+                                    u.into_owned()
+                                )
+                            ).transpose()?
+                        );
+                    }
                     "origin_account_number" => {
                         builder = builder.set_origin_account_number(
                             ::aws_smithy_json::deserialize::token::expect_string_or_null(tokens.next())?.map(|s|

@@ -6,6 +6,8 @@ impl super::Client {
     ///   - [`holder_id(impl Into<String>)`](crate::operation::create_normal_account::builders::CreateNormalAccountFluentBuilder::holder_id) / [`set_holder_id(Option<String>)`](crate::operation::create_normal_account::builders::CreateNormalAccountFluentBuilder::set_holder_id):<br>required: **true**<br>(undocumented)<br>
     ///   - [`origin_ifsc(impl Into<String>)`](crate::operation::create_normal_account::builders::CreateNormalAccountFluentBuilder::origin_ifsc) / [`set_origin_ifsc(Option<String>)`](crate::operation::create_normal_account::builders::CreateNormalAccountFluentBuilder::set_origin_ifsc):<br>required: **false**<br>(undocumented)<br>
     ///   - [`origin_account_number(impl Into<String>)`](crate::operation::create_normal_account::builders::CreateNormalAccountFluentBuilder::origin_account_number) / [`set_origin_account_number(Option<String>)`](crate::operation::create_normal_account::builders::CreateNormalAccountFluentBuilder::set_origin_account_number):<br>required: **false**<br>(undocumented)<br>
+    ///   - [`label(impl Into<String>)`](crate::operation::create_normal_account::builders::CreateNormalAccountFluentBuilder::label) / [`set_label(Option<String>)`](crate::operation::create_normal_account::builders::CreateNormalAccountFluentBuilder::set_label):<br>required: **false**<br>Free text stored with the account and returned; PBA never interprets it. At most 256 characters.<br>
+    ///   - [`idempotency_key(impl Into<String>)`](crate::operation::create_normal_account::builders::CreateNormalAccountFluentBuilder::idempotency_key) / [`set_idempotency_key(Option<String>)`](crate::operation::create_normal_account::builders::CreateNormalAccountFluentBuilder::set_idempotency_key):<br>required: **false**<br>1 to 255 characters, unique across normal accounts.<br>
                             /// - On success, responds with [`CreateNormalAccountOutput`](crate::operation::create_normal_account::CreateNormalAccountOutput) with field(s):
     ///   - [`id(String)`](crate::operation::create_normal_account::CreateNormalAccountOutput::id): (undocumented)
     ///   - [`holder_id(String)`](crate::operation::create_normal_account::CreateNormalAccountOutput::holder_id): (undocumented)
@@ -14,6 +16,7 @@ impl super::Client {
     ///   - [`vpa(Option<String>)`](crate::operation::create_normal_account::CreateNormalAccountOutput::vpa): (undocumented)
     ///   - [`virtual_ifsc(Option<String>)`](crate::operation::create_normal_account::CreateNormalAccountOutput::virtual_ifsc): (undocumented)
     ///   - [`virtual_account_number(Option<String>)`](crate::operation::create_normal_account::CreateNormalAccountOutput::virtual_account_number): (undocumented)
+    ///   - [`label(Option<String>)`](crate::operation::create_normal_account::CreateNormalAccountOutput::label): Free text given at create; PBA never interprets it.
     ///   - [`kyc_tier(String)`](crate::operation::create_normal_account::CreateNormalAccountOutput::kyc_tier): (undocumented)
     ///   - [`status(String)`](crate::operation::create_normal_account::CreateNormalAccountOutput::status): (undocumented)
     ///   - [`created_at(DateTime)`](crate::operation::create_normal_account::CreateNormalAccountOutput::created_at): ISO 8601 date-time.

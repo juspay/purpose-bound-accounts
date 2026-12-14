@@ -34,6 +34,12 @@ if builder.updated_at.is_none() { builder.updated_at = Some(::aws_smithy_types::
                 builder
             }
 
+pub(crate) fn idempotency_key_conflict_error_correct_errors(mut builder: crate::types::error::builders::IdempotencyKeyConflictErrorBuilder) -> crate::types::error::builders::IdempotencyKeyConflictErrorBuilder {
+                if builder.error.is_none() { builder.error = Some(Default::default()) }
+if builder.message.is_none() { builder.message = Some(Default::default()) }
+                builder
+            }
+
 pub(crate) fn create_normal_account_output_output_correct_errors(mut builder: crate::operation::create_normal_account::builders::CreateNormalAccountOutputBuilder) -> crate::operation::create_normal_account::builders::CreateNormalAccountOutputBuilder {
                 if builder.id.is_none() { builder.id = Some(Default::default()) }
 if builder.holder_id.is_none() { builder.holder_id = Some(Default::default()) }
@@ -56,12 +62,6 @@ if builder.updated_at.is_none() { builder.updated_at = Some(::aws_smithy_types::
             }
 
 pub(crate) fn account_not_found_error_correct_errors(mut builder: crate::types::error::builders::AccountNotFoundErrorBuilder) -> crate::types::error::builders::AccountNotFoundErrorBuilder {
-                if builder.error.is_none() { builder.error = Some(Default::default()) }
-if builder.message.is_none() { builder.message = Some(Default::default()) }
-                builder
-            }
-
-pub(crate) fn idempotency_key_conflict_error_correct_errors(mut builder: crate::types::error::builders::IdempotencyKeyConflictErrorBuilder) -> crate::types::error::builders::IdempotencyKeyConflictErrorBuilder {
                 if builder.error.is_none() { builder.error = Some(Default::default()) }
 if builder.message.is_none() { builder.message = Some(Default::default()) }
                 builder

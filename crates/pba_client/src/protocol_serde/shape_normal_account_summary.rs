@@ -74,6 +74,15 @@ pub(crate) fn de_normal_account_summary<'a, I>(tokens: &mut ::std::iter::Peekabl
                                     ).transpose()?
                                 );
                             }
+                            "label" => {
+                                builder = builder.set_label(
+                                    ::aws_smithy_json::deserialize::token::expect_string_or_null(tokens.next())?.map(|s|
+                                        s.to_unescaped().map(|u|
+                                            u.into_owned()
+                                        )
+                                    ).transpose()?
+                                );
+                            }
                             "kyc_tier" => {
                                 builder = builder.set_kyc_tier(
                                     ::aws_smithy_json::deserialize::token::expect_string_or_null(tokens.next())?.map(|s|
