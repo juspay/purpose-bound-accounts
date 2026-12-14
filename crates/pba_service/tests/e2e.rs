@@ -129,6 +129,16 @@ pub struct PbaWorld {
     previous_withdrawal_id: Option<String>,
     /// Withdrawal ids returned by withdrawals sent concurrently
     concurrent_withdrawal_ids: Option<Vec<String>>,
+    /// A tag unique to this scenario run. Steps add it to values that are
+    /// unique across the whole database, such as normal-account idempotency
+    /// keys, so a scenario run again against the same database starts afresh
+    run_tag: String,
+    /// The normal account a create returned before the last one (to compare
+    /// a replay), and the label of the last one a keyed create returned
+    previous_normal_account_id: Option<String>,
+    last_normal_label: Option<String>,
+    /// Normal account ids returned by creates sent concurrently
+    concurrent_normal_account_ids: Option<Vec<String>>,
     /// Connection to the e2e database, opened on first use by steps that
     /// read or rewrite rows directly (see `steps::hold_steps`)
     db: Option<sqlx::PgPool>,
@@ -273,6 +283,10 @@ impl Default for PbaWorld {
             last_withdrawal: None,
             previous_withdrawal_id: None,
             concurrent_withdrawal_ids: None,
+            run_tag: uuid::Uuid::now_v7().simple().to_string(),
+            previous_normal_account_id: None,
+            last_normal_label: None,
+            concurrent_normal_account_ids: None,
             db: None,
         }
     }
