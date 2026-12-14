@@ -222,17 +222,17 @@ impl TransferFromPBAccountFluentBuilder {
     pub fn get_gateway_ref(&self) -> &::std::option::Option<::std::string::String> {
                     self.inner.get_gateway_ref()
                 }
-    #[allow(missing_docs)] // documentation missing in model
+    /// 1 to 255 characters.
     pub fn idempotency_key(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
                     self.inner = self.inner.idempotency_key(input.into());
                     self
                 }
-    #[allow(missing_docs)] // documentation missing in model
+    /// 1 to 255 characters.
     pub fn set_idempotency_key(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
                     self.inner = self.inner.set_idempotency_key(input);
                     self
                 }
-    #[allow(missing_docs)] // documentation missing in model
+    /// 1 to 255 characters.
     pub fn get_idempotency_key(&self) -> &::std::option::Option<::std::string::String> {
                     self.inner.get_idempotency_key()
                 }

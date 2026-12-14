@@ -6079,7 +6079,8 @@
                         "type": "string"
                     },
                     "idempotency_key": {
-                        "type": "string"
+                        "type": "string",
+                        "description": "1 to 255 characters."
                     }
                 },
                 "required": [

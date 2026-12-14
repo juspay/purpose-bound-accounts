@@ -21,7 +21,7 @@ pub struct TransferFromPbAccountInput  {
     pub description: ::std::option::Option<::std::string::String>,
     #[allow(missing_docs)] // documentation missing in model
     pub gateway_ref: ::std::option::Option<::std::string::String>,
-    #[allow(missing_docs)] // documentation missing in model
+    /// 1 to 255 characters.
     pub idempotency_key: ::std::option::Option<::std::string::String>,
 }
 impl  TransferFromPbAccountInput  {
@@ -61,7 +61,7 @@ impl  TransferFromPbAccountInput  {
     pub fn gateway_ref(&self) -> ::std::option::Option<&str> {
         self.gateway_ref.as_deref()
     }
-    #[allow(missing_docs)] // documentation missing in model
+    /// 1 to 255 characters.
     pub fn idempotency_key(&self) -> ::std::option::Option<&str> {
         self.idempotency_key.as_deref()
     }
@@ -210,16 +210,16 @@ impl TransferFromPbAccountInputBuilder {
     pub fn get_gateway_ref(&self) -> &::std::option::Option<::std::string::String> {
         &self.gateway_ref
     }
-    #[allow(missing_docs)] // documentation missing in model
+    /// 1 to 255 characters.
     pub fn idempotency_key(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
         self.idempotency_key = ::std::option::Option::Some(input.into());
         self
     }
-    #[allow(missing_docs)] // documentation missing in model
+    /// 1 to 255 characters.
     pub fn set_idempotency_key(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
         self.idempotency_key = input; self
     }
-    #[allow(missing_docs)] // documentation missing in model
+    /// 1 to 255 characters.
     pub fn get_idempotency_key(&self) -> &::std::option::Option<::std::string::String> {
         &self.idempotency_key
     }
