@@ -1,7 +1,7 @@
 use askama::Template;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::response::{Html, IntoResponse, Redirect, Response};
+use axum::response::{IntoResponse, Redirect, Response};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use uuid::Uuid;
@@ -13,21 +13,8 @@ use crate::AppState;
 
 use super::deposit_refund_handlers::{deposit_refund_panel, DepositRefundPanel};
 use super::hold_action::ActionFailure;
-use super::transaction_actions::HoldKind;
-
-pub(super) fn render<T: Template>(tmpl: T) -> Response {
-    match tmpl.render() {
-        Ok(html) => Html(html).into_response(),
-        Err(e) => {
-            tracing::error!("Template render error: {e}");
-            (StatusCode::INTERNAL_SERVER_ERROR, "Template render error").into_response()
-        }
-    }
-}
-
-pub(super) fn prefixed(state: &AppState, path: &str) -> String {
-    format!("{}{path}", state.path_prefix)
-}
+use super::hold_kind::HoldKind;
+use super::page::{prefixed, render};
 
 #[derive(Template)]
 #[template(path = "admin/login.html")]

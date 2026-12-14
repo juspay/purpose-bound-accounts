@@ -1,6 +1,6 @@
 //! Post and Void on a transaction's page, and on the refunds a deposit's
 //! page lists. The service that posts or voids a pending row depends on the
-//! row's kind (`HoldKind`).
+//! row's kind (`HoldKind`, in `hold_kind`).
 
 use axum::extract::rejection::FormRejection;
 use axum::extract::{Form, Path, State};
@@ -8,36 +8,14 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Redirect, Response};
 use uuid::Uuid;
 
-use super::handlers::{prefixed, render_transaction_detail};
+use super::handlers::render_transaction_detail;
 use super::hold_action::{self, HoldActionForm};
-use crate::domain::account_kind::AccountKind;
+use super::hold_kind::HoldKind;
+use super::page::prefixed;
 use crate::domain::transaction::TransactionRecord;
 use crate::error::AppError;
 use crate::service::hold::HoldAction;
 use crate::AppState;
-
-/// Which service posts and voids a pending row from its transaction page.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum HoldKind {
-    PbDeposit,
-    NormalDeposit,
-    DepositRefund,
-}
-
-impl HoldKind {
-    /// `None` for rows this page doesn't post or void: transfer legs and
-    /// reversals (the transfer page does), payment refunds (their own
-    /// buttons), payments and withdrawals.
-    pub fn of(txn: &TransactionRecord) -> Option<Self> {
-        if txn.is_deposit() {
-            return Some(match txn.account_kind {
-                AccountKind::Pb => Self::PbDeposit,
-                AccountKind::Normal => Self::NormalDeposit,
-            });
-        }
-        txn.is_deposit_refund().then_some(Self::DepositRefund)
-    }
-}
 
 /// Posts or voids `txn` through the service of its kind.
 async fn resolve(
@@ -133,97 +111,4 @@ pub async fn void_transaction(
     form: Result<Form<HoldActionForm>, FormRejection>,
 ) -> Response {
     transaction_page_action(state, transaction_id, HoldAction::Void, form).await
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::domain::transaction::{TransactionDirection, TransactionStatus, TransactionType};
-
-    /// A pending row with the fields `HoldKind::of` looks at.
-    fn row(
-        account_kind: AccountKind,
-        transaction_type: TransactionType,
-        direction: TransactionDirection,
-        correlation_id: Option<Uuid>,
-        reverses: Option<Uuid>,
-    ) -> TransactionRecord {
-        TransactionRecord {
-            id: Uuid::from_u128(1),
-            account_id: Uuid::from_u128(2),
-            account_kind,
-            transaction_type,
-            status: TransactionStatus::Pending,
-            amount: 100,
-            pool: None,
-            direction,
-            source_ifsc: None,
-            source_account: None,
-            gateway_ref: None,
-            timeout_seconds: None,
-            merchant_id: None,
-            merchant_mcc: None,
-            description: None,
-            funding_type: None,
-            tb_transfer_id: 0,
-            idempotency_key: None,
-            correlation_id,
-            reverses_transaction_id: reverses,
-            created_at: chrono::Utc::now(),
-            updated_at: chrono::Utc::now(),
-        }
-    }
-
-    #[test]
-    fn solo_deposits_go_to_their_account_kinds_deposit_service() {
-        let pb = row(
-            AccountKind::Pb,
-            TransactionType::Deposit,
-            TransactionDirection::Inbound,
-            None,
-            None,
-        );
-        let normal = row(
-            AccountKind::Normal,
-            TransactionType::Deposit,
-            TransactionDirection::Inbound,
-            None,
-            None,
-        );
-        assert_eq!(HoldKind::of(&pb), Some(HoldKind::PbDeposit));
-        assert_eq!(HoldKind::of(&normal), Some(HoldKind::NormalDeposit));
-    }
-
-    #[test]
-    fn a_deposit_refund_goes_to_the_deposit_refund_service() {
-        let refund = row(
-            AccountKind::Pb,
-            TransactionType::Deposit,
-            TransactionDirection::Outbound,
-            Some(Uuid::from_u128(1)),
-            Some(Uuid::from_u128(3)),
-        );
-        assert_eq!(HoldKind::of(&refund), Some(HoldKind::DepositRefund));
-    }
-
-    #[test]
-    fn transfer_legs_payment_refunds_and_withdrawals_are_not_posted_from_this_page() {
-        use AccountKind::{Normal, Pb};
-        use TransactionDirection::{Inbound, Outbound};
-        use TransactionType::{Deposit, Payment, Transfer, Withdrawal};
-        let correlation = Some(Uuid::from_u128(4));
-        let link = Some(Uuid::from_u128(3));
-        for r in [
-            // the PB-side and the normal-side legs of a transfer
-            row(Pb, Deposit, Inbound, correlation, None),
-            row(Normal, Transfer, Outbound, correlation, None),
-            // a reversal's normal-side row
-            row(Normal, Transfer, Inbound, correlation, link),
-            // a payment refund leg
-            row(Pb, Payment, Inbound, correlation, link),
-            row(Pb, Withdrawal, Outbound, None, None),
-        ] {
-            assert_eq!(HoldKind::of(&r), None, "{r:?}");
-        }
-    }
 }

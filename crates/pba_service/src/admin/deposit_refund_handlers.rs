@@ -10,7 +10,7 @@ use serde::Deserialize;
 use uuid::Uuid;
 
 use super::form_key;
-use super::handlers::{prefixed, render};
+use super::page::{prefixed, render};
 use crate::domain::account_kind::AccountKind;
 use crate::domain::transaction::{TransactionRecord, TransactionStatus};
 use crate::error::AppError;
