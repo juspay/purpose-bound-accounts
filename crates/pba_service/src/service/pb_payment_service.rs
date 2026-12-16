@@ -11,7 +11,9 @@ use crate::repository::ledger_repo::{LedgerRepo, MERCHANT_SETTLEMENT_TB_ID};
 use crate::repository::pb_account_repo::PbAccountRepo;
 use crate::repository::transaction_repo::TransactionRepo;
 use crate::service::hold::{check_row, plan_hold_update, resolve_hold, HoldAction, RowCheck};
-use crate::service::idempotency::{check_replay, ensure_refund_row, ReplayFingerprint};
+use crate::service::idempotency::{
+    check_replay, committed_row_or, ensure_refund_row, ReplayFingerprint,
+};
 
 const PAYMENT_TRANSFER_CODE: u16 = 200;
 const MAX_SPLIT_RETRIES: u32 = 3;
@@ -78,30 +80,85 @@ impl PbPaymentService {
                 )
                 .await?
             {
-                // payment_id is correlation_id (also = primary row's id for payments
-                // written by this service). Fall back to id for legacy rows.
-                let payment_id = existing.correlation_id.unwrap_or(existing.id);
-                return Ok(PaymentResult {
-                    payment_id,
-                    account_id: existing.account_id,
-                    amount: existing.amount,
-                    from_others: if existing.pool.as_deref() == Some("others") {
-                        existing.amount
-                    } else {
-                        0
-                    },
-                    from_self: if existing.pool.as_deref() == Some("self") {
-                        existing.amount
-                    } else {
-                        0
-                    },
-                    merchant_id: existing.merchant_id.unwrap_or_default(),
-                    merchant_mcc: existing.merchant_mcc.unwrap_or_default(),
-                    gateway_ref: existing.gateway_ref,
-                });
+                return self.replay_payment(existing).await;
             }
         }
 
+        let recorded = self
+            .record_payment(
+                account_id,
+                amount,
+                merchant_mcc,
+                merchant_id,
+                description,
+                idempotency_key,
+                gateway_ref,
+            )
+            .await;
+        match (recorded, idempotency_key) {
+            (Err(error), Some(key)) => {
+                let existing = committed_row_or(
+                    &self.transaction_repo,
+                    AccountKind::Pb,
+                    account_id,
+                    key,
+                    error,
+                )
+                .await?;
+                self.replay_payment(existing).await
+            }
+            (recorded, _) => recorded,
+        }
+    }
+
+    /// The payment a replayed key returns. The key is on the payment's first
+    /// row; a payment split across both pools has a second row with the same
+    /// `correlation_id`, so the result adds up every leg.
+    async fn replay_payment(&self, existing: TransactionRecord) -> Result<PaymentResult, AppError> {
+        // payment_id is correlation_id (also = primary row's id for payments
+        // written by this service). Fall back to id for legacy rows.
+        let payment_id = existing.correlation_id.unwrap_or(existing.id);
+        let legs = match existing.correlation_id {
+            Some(correlation_id) => {
+                self.transaction_repo
+                    .find_by_correlation_id(correlation_id)
+                    .await?
+            }
+            None => vec![existing.clone()],
+        };
+        let from_pool = |pool: &str| -> u64 {
+            legs.iter()
+                .filter(|leg| leg.pool.as_deref() == Some(pool))
+                .map(|leg| leg.amount)
+                .sum()
+        };
+        let from_others = from_pool("others");
+        let from_self = from_pool("self");
+        Ok(PaymentResult {
+            payment_id,
+            account_id: existing.account_id,
+            amount: from_others + from_self,
+            from_others,
+            from_self,
+            merchant_id: existing.merchant_id.unwrap_or_default(),
+            merchant_mcc: existing.merchant_mcc.unwrap_or_default(),
+            gateway_ref: existing.gateway_ref,
+        })
+    }
+
+    /// Records a new payment. On an error, the caller looks the idempotency
+    /// key up again: a concurrent request may have committed it meanwhile.
+    #[allow(clippy::too_many_arguments)]
+    async fn record_payment(
+        &self,
+        account_id: Uuid,
+        amount: u64,
+        merchant_mcc: &str,
+        merchant_id: &str,
+        description: &str,
+        idempotency_key: Option<&str>,
+        gateway_ref: Option<&str>,
+    ) -> Result<PaymentResult, AppError> {
         let account = self.account_repo.get_account(account_id).await?;
 
         if !account.status.is_active() {

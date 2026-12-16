@@ -3,12 +3,61 @@
 //! The same key with the same request returns the first result. The same key
 //! with a different request is refused with `IdempotencyKeyConflict`, which
 //! names the first field that differs. A key is scoped to one account.
+//!
+//! Requests with the same key can arrive together. Each finds the key
+//! unused and goes on to its own checks and insert. Once the first commits,
+//! the others fail: the unique index on the key refuses their insert, before
+//! any money moves, or one of their checks sees the balance or state the
+//! first request changed. A failed request with a key looks the key up again
+//! and replays the row it finds, as a retry sent afterwards would
+//! (`committed_row_or`).
 
 use uuid::Uuid;
 
 use crate::domain::account_kind::AccountKind;
 use crate::domain::transaction::{TransactionRecord, TransactionType};
 use crate::error::AppError;
+use crate::repository::transaction_repo::TransactionRepo;
+
+/// What a create with `key` returns when it fails with `error`: the row a
+/// concurrent request committed with the same key meanwhile, to replay, or
+/// `error` when there is none. The failed request's transaction is already
+/// dropped, so this read holds no other connection. A failed lookup is
+/// logged and `error` is returned.
+pub async fn committed_row_or(
+    transactions: &TransactionRepo,
+    account_kind: AccountKind,
+    account_id: Uuid,
+    key: &str,
+    error: AppError,
+) -> Result<TransactionRecord, AppError> {
+    match transactions
+        .find_by_idempotency_key(account_kind, account_id, key)
+        .await
+    {
+        Ok(Some(existing)) => {
+            tracing::info!(
+                transaction_id = %existing.id,
+                account_kind = account_kind.as_str(),
+                account_id = %account_id,
+                error = %error,
+                "A concurrent request committed the idempotency key first; replaying it"
+            );
+            Ok(existing)
+        }
+        Ok(None) => Err(error),
+        Err(lookup) => {
+            tracing::warn!(
+                account_kind = account_kind.as_str(),
+                account_id = %account_id,
+                error = %error,
+                lookup_error = %lookup,
+                "Could not look the idempotency key up again after a failed request"
+            );
+            Err(error)
+        }
+    }
+}
 
 /// What makes two requests "the same" for an idempotency key. `description`,
 /// `gateway_ref`, `pending` and `timeout_seconds` are not part of it.

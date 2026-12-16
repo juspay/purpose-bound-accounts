@@ -10,6 +10,7 @@ use crate::repository::ledger_repo::{LedgerRepo, TRUST_FUNDING_SOURCE_TB_ID};
 use crate::repository::normal_account_repo::NormalAccountRepo;
 use crate::repository::transaction_repo::TransactionRepo;
 use crate::service::hold::{resolve_single_row_hold, HoldAction};
+use crate::service::idempotency::committed_row_or;
 
 const NORMAL_DEPOSIT_TRANSFER_CODE: u16 = 110;
 const PENDING_NORMAL_DEPOSIT_TRANSFER_CODE: u16 = 111;
@@ -56,6 +57,42 @@ impl NormalDepositService {
             }
         }
 
+        let recorded = self
+            .record_deposit(
+                account_id,
+                amount,
+                pending,
+                gateway_ref,
+                timeout_seconds,
+                idempotency_key,
+            )
+            .await;
+        match (recorded, idempotency_key) {
+            (Err(error), Some(key)) => {
+                committed_row_or(
+                    &self.transaction_repo,
+                    AccountKind::Normal,
+                    account_id,
+                    key,
+                    error,
+                )
+                .await
+            }
+            (recorded, _) => recorded,
+        }
+    }
+
+    /// Records a new deposit. On an error, the caller looks the idempotency
+    /// key up again: a concurrent request may have committed it meanwhile.
+    async fn record_deposit(
+        &self,
+        account_id: Uuid,
+        amount: u64,
+        pending: bool,
+        gateway_ref: Option<&str>,
+        timeout_seconds: Option<u32>,
+        idempotency_key: Option<&str>,
+    ) -> Result<TransactionRecord, AppError> {
         let account = self.normal_account_repo.get_account(account_id).await?;
         if !account.status.is_active() {
             return Err(AppError::NormalAccountNotActive(account_id.to_string()));
