@@ -27,7 +27,7 @@
 | Reversal amount over the limit | 400 `ReversalAmountInvalid`; the message names the original amount. | 400 `ReversalAmountInvalid`; the message names what is left: `Reversal amount 2500 is invalid: 2000 is left to reverse`. |
 | `POST /normal-accounts/{id}/transfers/{tid}/reverse` response | `reversal_id`, `original_transfer_id`, `source_account_id`, `destination_account_id`, `amount`, `original_amount`, `status`, `correlation_id`, `created_at`. | Same fields, plus `remaining_reversible`: what is left to reverse after this reversal. A replay with the same key reports what is left now. |
 | Concurrent reversals of one transfer | A loser can get 500: the unique index refuses its insert. | They queue on a row lock on the original. Each is checked against what is left; a refused one gets 400 or 409, never 500 (**K8**). |
-| Concurrent reversals with the same idempotency key | The loser gets 409 `IdempotencyKeyConflict`. | All get the same reversal. |
+| Concurrent reversals with the same idempotency key | All get the same reversal: since PR 1, a request that fails after another committed its key replays that row. | All get the same reversal; the later ones wait on the row lock and replay under it. |
 | A retried reversal without `idempotency_key` | The retry got 409 `TransferAlreadyReversed`, so a retry could never reverse twice. | The retry makes a second partial reversal while any amount is left. Callers that retry must send an `idempotency_key`; a retry with the same key replays the first reversal. The admin reverse and refund forms send a fresh key with every rendering, so a double click or a resubmit replays. |
 | Admin transfer page | Shows one reversal; Reverse hidden once any reversal exists. | Lists every reversal with amount, status and Post/Void for pending ones; Reverse shown while any amount is left; the reverse form shows what is left. |
 
@@ -372,7 +372,7 @@ Append to `crates/pba_service/tests/features/transfer_reversal.feature`:
 Run the e2e sequence (see Commands) with `--name "Concurrent reversals"`.
 Expected: both FAIL.
 - The first: some of the four losers get `InternalServer` instead of `TransferAlreadyReversed`. They passed `find_reversal_of` before the winner committed, and the unique index refused their insert with a 500.
-- The second: the losers get `IdempotencyKeyConflict`. The unique index on the key refuses their insert, since the key is checked only before any lock.
+- The second: the losers get `IdempotencyKeyConflict`. The unique index on the key refuses their insert, since the key is checked only before any lock. (PR 1 later made such a request look its key up again and replay, so this one now passes before the change.)
 
 The first depends on timing: a loser that starts after the winner commits gets `TransferAlreadyReversed` today too. If it passes, run it again; it fails on most runs.
 
