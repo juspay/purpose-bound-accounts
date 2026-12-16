@@ -170,18 +170,18 @@ Feature: Transfers from a PB account to a normal account
     And the normal account balance is 1000
 
   # The service has 10 database connections; 20 requests queue for them and
-  # for the key's unique index. The pool holds more than two transfers, so a
+  # for the key's unique index. The pool holds less than two transfers, so a
   # request that checks what is available after the first one's transfer
-  # landed still gets as far as the key.
+  # landed fails the balance check, looks its key up again and replays too.
   @api
   Scenario: More concurrent same-key transfers to a normal account than database connections make one transfer
     Given a normal account exists for holder "pbt-uma-01"
     And a "health" account exists for holder "pbt-uma-01" with origin IFSC "HDFC0081021" and account number "9081021001"
     And the account has 0 in self-pool and 5000 in others-pool
-    When 20 concurrent transfers of 1000 paisa from the PB account's others pool to the normal account with idempotency key "pbt-key-uma-1" are attempted
+    When 20 concurrent transfers of 3000 paisa from the PB account's others pool to the normal account with idempotency key "pbt-key-uma-1" are attempted
     Then all concurrent transfers to the normal account return one transfer
-    And the others contribution should be 4000
-    And the normal account balance is 1000
+    And the others contribution should be 2000
+    And the normal account balance is 3000
 
   @api
   Scenario Outline: A transfer to a normal account with a used idempotency key and a different <field> is refused
