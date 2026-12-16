@@ -102,6 +102,9 @@ pub struct PbaWorld {
     concurrent_refund_total_amount: Option<i64>,
     /// Correlation ids of the successful refunds in a concurrent burst
     concurrent_refund_correlation_ids: Option<Vec<String>>,
+    /// One outcome per request sent at once with the same idempotency key:
+    /// `ok <result>` or `error <kind>` (see `steps::concurrent_key_steps`)
+    concurrent_outcomes: Option<Vec<String>>,
     /// Connection to the e2e database, opened on first use by steps that
     /// read or rewrite rows directly (see `steps::hold_steps`)
     db: Option<sqlx::PgPool>,
@@ -271,6 +274,7 @@ impl Default for PbaWorld {
             previous_refund_correlation_id: None,
             concurrent_refund_total_amount: None,
             concurrent_refund_correlation_ids: None,
+            concurrent_outcomes: None,
             db: None,
         }
     }
