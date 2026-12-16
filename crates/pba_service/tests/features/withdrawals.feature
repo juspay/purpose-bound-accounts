@@ -288,16 +288,17 @@ Feature: Withdrawals
     And the self contribution should be 4000
 
   # The service has 10 database connections; 20 requests queue for them and
-  # for the key's unique index. The self pool holds more than two
+  # for the key's unique index. The self pool holds less than two
   # withdrawals, so a request that checks what is available after the first
-  # one's transfer landed still gets as far as the key.
+  # one's transfer landed fails the balance check, looks its key up again
+  # and replays too.
   @api
   Scenario: More concurrent same-key withdrawals than database connections make one withdrawal
     Given a "health" account exists for holder "wd-tia-01" with origin IFSC "HDFC0051020" and account number "9051020001"
     And the account has 5000 in self-pool and 0 in others-pool
-    When 20 concurrent withdrawals of 1000 paisa from the PB account with idempotency key "wd-key-tia-1" are attempted
+    When 20 concurrent withdrawals of 3000 paisa from the PB account with idempotency key "wd-key-tia-1" are attempted
     Then all concurrent withdrawals return one withdrawal
-    And the self contribution should be 4000
+    And the self contribution should be 2000
 
   @api
   Scenario Outline: A withdrawal hold when the PB account is <status>

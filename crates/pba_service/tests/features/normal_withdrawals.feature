@@ -225,16 +225,17 @@ Feature: Normal-account withdrawals
     And the normal account balance is 6000
 
   # The service has 10 database connections; 20 requests queue for them and
-  # for the key's unique index. The account holds more than two withdrawals,
+  # for the key's unique index. The account holds less than two withdrawals,
   # so a request that checks what is available after the first one's
-  # transfer landed still gets as far as the key.
+  # transfer landed fails the balance check, looks its key up again and
+  # replays too.
   @api
   Scenario: More concurrent same-key normal-account withdrawals than database connections make one withdrawal
     Given a normal account exists for holder "nwd-ray-01"
     And the normal account has balance 5000
-    When 20 concurrent withdrawals of 1000 paisa from the normal account with idempotency key "nwd-key-ray-1" are attempted
+    When 20 concurrent withdrawals of 3000 paisa from the normal account with idempotency key "nwd-key-ray-1" are attempted
     Then all concurrent withdrawals return one withdrawal
-    And the normal account balance is 4000
+    And the normal account balance is 2000
 
   @api
   Scenario Outline: A normal-account withdrawal hold when the account is <status>
