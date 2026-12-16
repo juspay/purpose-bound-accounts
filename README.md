@@ -38,6 +38,12 @@ PostgreSQL (account metadata)  +  TigerBeetle (ledger / balances)
 | `POST` | `/accounts/{id}/deposits` | Deposit funds (auto-routed to self/others pool) |
 | `POST` | `/accounts/{id}/payments` | Pay a merchant (MCC-validated, others-first splitting) |
 | `POST` | `/accounts/{id}/withdrawals` | Withdraw from self-pool only |
+| `POST` | `/pb-accounts/{id}/withdrawals` | Withdraw from the self pool, at once or with `pending` behind a hold; stores the destination (IFSC and masked account number, or VPA) |
+| `POST` | `/pb-accounts/{id}/withdrawals/{id}/post` | Post a pending PB withdrawal (the payout succeeded) |
+| `POST` | `/pb-accounts/{id}/withdrawals/{id}/void` | Void a pending PB withdrawal (the payout failed) |
+| `POST` | `/normal-accounts/{id}/withdrawals` | Withdraw from a normal account, at once or with `pending` behind a hold; stores the destination |
+| `POST` | `/normal-accounts/{id}/withdrawals/{id}/post` | Post a pending normal-account withdrawal (the payout succeeded) |
+| `POST` | `/normal-accounts/{id}/withdrawals/{id}/void` | Void a pending normal-account withdrawal (the payout failed) |
 | `POST` | `/normal-accounts/{id}/transfers/{id}/reverse` | Reverse a posted transfer in whole or in part; multiple partials allowed (admin) |
 | `POST` | `/pb-accounts/{id}/payments/{id}/refund` | Refund a settled PB payment in whole or in part; multiple partials allowed (admin) |
 | `POST` | `/pb-accounts/{id}/deposits/{id}/refund` | Refund a posted deposit to its funding source, in whole or in part; multiple partials allowed; `pending` places a hold |
@@ -46,14 +52,15 @@ PostgreSQL (account metadata)  +  TigerBeetle (ledger / balances)
 
 **Errors.** Every error returns `{"error": "<code>", "message": "<text>"}` and an `x-amzn-errortype` header naming its Smithy error shape (for example `AccountNotActiveError`). The generated SDK uses the header to return typed errors, and the Smithy model lists every error each operation can return.
 
-**Holds.** A pending deposit, transfer, reversal or refund is a hold. Posting or voiding it follows TigerBeetle:
+**Holds.** A pending deposit, transfer, reversal, refund or withdrawal is a hold. Posting or voiding it follows TigerBeetle:
+- A posted payment refund or withdrawal reads `settled`; any other posted hold reads `posted`.
 - Repeating the same action returns the hold unchanged.
 - The opposite action returns `409 TransactionNotPending`.
 - An expired hold is voided: posting it returns 409, voiding it returns the voided hold.
 - A refund split across both pools posts or voids as one: both legs or neither.
 - When a hold times out, the service voids it through TigerBeetle and records what TigerBeetle reports. While TigerBeetle can't be reached the hold stays `pending`.
 
-**Idempotency keys.** Repeating a refund or reversal with the same key and the same request returns the first result. The same key with a different request returns `409 IdempotencyKeyConflict`. Requests sent at the same moment with the same key make one transaction, and each gets the answer a retry sent afterwards would get.
+**Idempotency keys.** Repeating a refund, reversal or withdrawal with the same key and the same request returns the first result. The same key with a different request returns `409 IdempotencyKeyConflict`. Requests sent at the same moment with the same key make one transaction, and each gets the answer a retry sent afterwards would get.
 
 **Transaction lists.** A row's `type` names its kind of transaction, not which way the money went. A deposit refund is listed as `type: deposit` with `direction: outbound`, so a total of money in must count `direction: inbound` rows, not every `deposit` row. Refund and reversal rows name the row they undo in `reverses_transaction_id`.
 
@@ -143,7 +150,7 @@ The service starts on `http://localhost:3030`. Open the **Admin Dashboard** at:
 http://localhost:3030/admin
 ```
 
-From there you can browse accounts, create new ones, make deposits/payments/withdrawals, and view purpose types with their allowed MCCs.
+From there you can browse accounts, create new ones, make deposits/payments/withdrawals, and view purpose types with their allowed MCCs. A withdrawal can be held as pending, with where the money goes; its transaction page then has Post and Void.
 
 **Start in background:**
 

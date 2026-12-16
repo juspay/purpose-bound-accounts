@@ -1,5 +1,6 @@
 //! Pending rows: the holds of an account, the holds past their timeout, and
-//! the lock the poller and refund post or void take on a hold's rows.
+//! the lock the poller takes on a hold's rows, which refund and withdrawal
+//! post or void hold too.
 
 use sqlx::{Postgres, Transaction as PgTransaction};
 use uuid::Uuid;
@@ -19,7 +20,8 @@ impl TransactionRepo {
                    source_ifsc, source_account, gateway_ref, timeout_seconds,
                    merchant_id, merchant_mcc, description, funding_type,
                    tb_transfer_id::text as tb_transfer_id, idempotency_key, correlation_id,
-                   reverses_transaction_id, created_at, updated_at
+                   reverses_transaction_id, destination_ifsc, destination_account_masked, destination_vpa,
+                   created_at, updated_at
             FROM transactions
             WHERE account_id = $1 AND status = 'pending'
             ORDER BY created_at DESC
@@ -39,7 +41,8 @@ impl TransactionRepo {
                    source_ifsc, source_account, gateway_ref, timeout_seconds,
                    merchant_id, merchant_mcc, description, funding_type,
                    tb_transfer_id::text as tb_transfer_id, idempotency_key, correlation_id,
-                   reverses_transaction_id, created_at, updated_at
+                   reverses_transaction_id, destination_ifsc, destination_account_masked, destination_vpa,
+                   created_at, updated_at
             FROM transactions
             WHERE status = 'pending'
               AND timeout_seconds IS NOT NULL
@@ -55,10 +58,10 @@ impl TransactionRepo {
     /// Locks every row of the hold `id` belongs to: the rows sharing
     /// `correlation_id`, or the row alone when it has none. Rows another
     /// transaction holds are skipped (`SKIP LOCKED`); if any is, returns
-    /// `None`, and the caller should leave the hold for now. Only payment
-    /// refund and deposit refund post and void lock their rows, so this sees
-    /// such a request in flight, not a deposit or transfer one. Returns the
-    /// rows whatever their status.
+    /// `None`, and the caller should leave the hold for now. Post and void of
+    /// payment refunds, deposit refunds and withdrawals lock their rows, so
+    /// this sees such a request in flight, not a deposit or transfer one.
+    /// Returns the rows whatever their status.
     pub async fn lock_pending_group_in_tx(
         &self,
         tx: &mut PgTransaction<'_, Postgres>,
@@ -80,7 +83,8 @@ impl TransactionRepo {
                    source_ifsc, source_account, gateway_ref, timeout_seconds,
                    merchant_id, merchant_mcc, description, funding_type,
                    tb_transfer_id::text as tb_transfer_id, idempotency_key, correlation_id,
-                   reverses_transaction_id, created_at, updated_at
+                   reverses_transaction_id, destination_ifsc, destination_account_masked, destination_vpa,
+                   created_at, updated_at
             FROM transactions
             WHERE {filter}
             ORDER BY created_at ASC, id ASC

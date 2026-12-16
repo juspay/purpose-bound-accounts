@@ -76,6 +76,19 @@ pub fn de_withdraw_from_pb_account_http_error(_response_status: u16, _response_h
             ;
             tmp
         }),
+        "ValidationError" => crate::operation::withdraw_from_pb_account::WithdrawFromPBAccountError::ValidationError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::ValidationErrorBuilder::default();
+                    output = crate::protocol_serde::shape_validation_error::de_validation_error_json_err(_response_body, output).map_err(crate::operation::withdraw_from_pb_account::WithdrawFromPBAccountError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::validation_error_correct_errors(output).build().map_err(crate::operation::withdraw_from_pb_account::WithdrawFromPBAccountError::unhandled)?
+                }
+            ;
+            tmp
+        }),
         "InternalServerError" => crate::operation::withdraw_from_pb_account::WithdrawFromPBAccountError::InternalServerError({
             #[allow(unused_mut)]
             let mut tmp =
@@ -136,8 +149,58 @@ pub(crate) fn de_withdraw_from_pb_account(value: &[u8], mut builder: crate::oper
                                                 .transpose()?
                         );
                     }
+                    "created_at" => {
+                        builder = builder.set_created_at(
+                            ::aws_smithy_json::deserialize::token::expect_timestamp_or_null(tokens.next(), ::aws_smithy_types::date_time::Format::DateTimeWithOffset)?
+                        );
+                    }
+                    "destination_account_masked" => {
+                        builder = builder.set_destination_account_masked(
+                            ::aws_smithy_json::deserialize::token::expect_string_or_null(tokens.next())?.map(|s|
+                                s.to_unescaped().map(|u|
+                                    u.into_owned()
+                                )
+                            ).transpose()?
+                        );
+                    }
+                    "destination_ifsc" => {
+                        builder = builder.set_destination_ifsc(
+                            ::aws_smithy_json::deserialize::token::expect_string_or_null(tokens.next())?.map(|s|
+                                s.to_unescaped().map(|u|
+                                    u.into_owned()
+                                )
+                            ).transpose()?
+                        );
+                    }
+                    "destination_vpa" => {
+                        builder = builder.set_destination_vpa(
+                            ::aws_smithy_json::deserialize::token::expect_string_or_null(tokens.next())?.map(|s|
+                                s.to_unescaped().map(|u|
+                                    u.into_owned()
+                                )
+                            ).transpose()?
+                        );
+                    }
                     "gateway_ref" => {
                         builder = builder.set_gateway_ref(
+                            ::aws_smithy_json::deserialize::token::expect_string_or_null(tokens.next())?.map(|s|
+                                s.to_unescaped().map(|u|
+                                    u.into_owned()
+                                )
+                            ).transpose()?
+                        );
+                    }
+                    "status" => {
+                        builder = builder.set_status(
+                            ::aws_smithy_json::deserialize::token::expect_string_or_null(tokens.next())?.map(|s|
+                                s.to_unescaped().map(|u|
+                                    u.into_owned()
+                                )
+                            ).transpose()?
+                        );
+                    }
+                    "withdrawal_id" => {
+                        builder = builder.set_withdrawal_id(
                             ::aws_smithy_json::deserialize::token::expect_string_or_null(tokens.next())?.map(|s|
                                 s.to_unescaped().map(|u|
                                     u.into_owned()

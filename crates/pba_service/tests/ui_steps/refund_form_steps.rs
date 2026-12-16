@@ -78,7 +78,7 @@ async fn reverse_form_shows_error(world: &mut UiWorld, needle: String) {
 
 /// The `<input …>` tags of `content` named `name`, as the server rendered
 /// them.
-fn input_tags<'a>(content: &'a str, name: &str) -> Vec<&'a str> {
+pub(super) fn input_tags<'a>(content: &'a str, name: &str) -> Vec<&'a str> {
     let marker = format!("name=\"{name}\"");
     content
         .match_indices("<input")
@@ -91,14 +91,14 @@ fn input_tags<'a>(content: &'a str, name: &str) -> Vec<&'a str> {
 }
 
 /// The value of `attribute` in the tag `tag`.
-fn attribute<'a>(tag: &'a str, attribute: &str) -> Option<&'a str> {
+pub(super) fn attribute<'a>(tag: &'a str, attribute: &str) -> Option<&'a str> {
     let marker = format!(" {attribute}=\"");
     let after = &tag[tag.find(&marker)? + marker.len()..];
     Some(&after[..after.find('"')?])
 }
 
 /// The `value` of the only input named `name`.
-fn input_value<'a>(content: &'a str, name: &str) -> Option<&'a str> {
+pub(super) fn input_value<'a>(content: &'a str, name: &str) -> Option<&'a str> {
     match input_tags(content, name).as_slice() {
         [tag] => attribute(tag, "value"),
         _ => None,
@@ -106,7 +106,7 @@ fn input_value<'a>(content: &'a str, name: &str) -> Option<&'a str> {
 }
 
 /// Whether the `mode` radio button with `value` is selected.
-fn mode_selected(content: &str, value: &str) -> bool {
+pub(super) fn mode_selected(content: &str, value: &str) -> bool {
     input_tags(content, "mode")
         .iter()
         .find(|tag| attribute(tag, "value") == Some(value))

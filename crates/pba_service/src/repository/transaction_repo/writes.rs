@@ -1,9 +1,11 @@
-//! Writes: new rows, and changes to a row's status or TigerBeetle id.
+//! Writes: new rows, and changes to a row's status, TigerBeetle id or
+//! withdrawal destination.
 
 use sqlx::{Postgres, Transaction as PgTransaction};
 use uuid::Uuid;
 
 use super::{TransactionRepo, TransactionRow};
+use crate::domain::destination::Destination;
 use crate::domain::transaction::{
     TransactionDirection, TransactionRecord, TransactionStatus, TransactionType,
 };
@@ -48,7 +50,8 @@ impl TransactionRepo {
                       source_ifsc, source_account, gateway_ref, timeout_seconds,
                       merchant_id, merchant_mcc, description, funding_type,
                       tb_transfer_id::text as tb_transfer_id, idempotency_key, correlation_id,
-                      reverses_transaction_id, created_at, updated_at
+                      reverses_transaction_id, destination_ifsc, destination_account_masked, destination_vpa,
+                      created_at, updated_at
             "#,
         )
         .bind(id)
@@ -90,6 +93,29 @@ impl TransactionRepo {
         )
         .bind(id)
         .bind(&tb_id_str)
+        .execute(tx.as_mut())
+        .await?;
+        Ok(())
+    }
+
+    /// Records where the withdrawal `id` pays out, inside `tx`, right after
+    /// its insert. Stored for reconciliation; no rule reads it back.
+    pub async fn set_destination_in_tx(
+        &self,
+        tx: &mut PgTransaction<'_, Postgres>,
+        id: Uuid,
+        destination: &Destination,
+    ) -> Result<(), AppError> {
+        sqlx::query(
+            r#"UPDATE transactions
+               SET destination_ifsc = $2, destination_account_masked = $3,
+                   destination_vpa = $4, updated_at = now()
+               WHERE id = $1"#,
+        )
+        .bind(id)
+        .bind(destination.ifsc_str())
+        .bind(destination.account_masked.as_deref())
+        .bind(destination.vpa.as_deref())
         .execute(tx.as_mut())
         .await?;
         Ok(())
@@ -142,7 +168,8 @@ impl TransactionRepo {
                       source_ifsc, source_account, gateway_ref, timeout_seconds,
                       merchant_id, merchant_mcc, description, funding_type,
                       tb_transfer_id::text as tb_transfer_id, idempotency_key, correlation_id,
-                      reverses_transaction_id, created_at, updated_at
+                      reverses_transaction_id, destination_ifsc, destination_account_masked, destination_vpa,
+                      created_at, updated_at
             "#,
         )
         .bind(id)

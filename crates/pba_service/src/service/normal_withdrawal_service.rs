@@ -1,23 +1,32 @@
+//! Normal-account withdrawals: money leaves a normal account for a bank
+//! account outside PBA, at once or behind a hold. What PB and normal-account
+//! withdrawals share is in `service::withdrawal_common`.
+
 use std::sync::Arc;
+
 use uuid::Uuid;
 
 use crate::domain::account::AccountUse;
 use crate::domain::account_kind::AccountKind;
-use crate::domain::transaction::{
-    TransactionDirection, TransactionRecord, TransactionStatus, TransactionType,
-};
 use crate::error::AppError;
-use crate::repository::ledger_repo::{LedgerRepo, WITHDRAWAL_SETTLEMENT_TB_ID};
+use crate::repository::ledger_repo::LedgerRepo;
 use crate::repository::normal_account_repo::NormalAccountRepo;
 use crate::repository::transaction_repo::TransactionRepo;
-use crate::service::idempotency::committed_row_or;
+use crate::service::hold::HoldAction;
+use crate::service::withdrawal_common::{
+    record_or_replay, replay, resolve_withdrawal, Debit, NewWithdrawal, WithdrawalAccounts,
+    WithdrawalResult,
+};
 
+/// TigerBeetle transfer code of normal-account withdrawals, holds and
+/// withdrawals made at once alike.
 const NORMAL_WITHDRAWAL_TRANSFER_CODE: u16 = 310;
 
 pub struct NormalWithdrawalService {
     pub normal_account_repo: Arc<NormalAccountRepo>,
     pub ledger_repo: Arc<LedgerRepo>,
     pub transaction_repo: Arc<TransactionRepo>,
+    pub default_timeout_seconds: u32,
 }
 
 impl NormalWithdrawalService {
@@ -25,119 +34,103 @@ impl NormalWithdrawalService {
         normal_account_repo: Arc<NormalAccountRepo>,
         ledger_repo: Arc<LedgerRepo>,
         transaction_repo: Arc<TransactionRepo>,
+        default_timeout_seconds: u32,
     ) -> Self {
         Self {
             normal_account_repo,
             ledger_repo,
             transaction_repo,
+            default_timeout_seconds,
         }
     }
 
+    /// Withdraws `request.amount` from the normal account `account_id`: at
+    /// once (`settled`), or behind a hold (`pending`) when `request.pending`.
+    /// An amount of zero, or a timeout without `pending` or out of range, is
+    /// `Validation`. A key already used replays, even one a concurrent
+    /// request committed first (`record_or_replay`).
     pub async fn withdraw(
         &self,
         account_id: Uuid,
-        amount: u64,
-        idempotency_key: Option<&str>,
-        gateway_ref: Option<&str>,
-    ) -> Result<TransactionRecord, AppError> {
-        if let Some(key) = idempotency_key {
+        request: NewWithdrawal<'_>,
+    ) -> Result<WithdrawalResult, AppError> {
+        request.check_amount(AccountKind::Normal)?;
+        let timeout = request.hold_timeout(self.default_timeout_seconds)?;
+
+        // A key already used replays, whatever the account's status now.
+        if let Some(key) = request.idempotency_key {
             if let Some(existing) = self
                 .transaction_repo
                 .find_by_idempotency_key(AccountKind::Normal, account_id, key)
                 .await?
             {
-                return Ok(existing);
-            }
-        }
-
-        let recorded = self
-            .record_withdrawal(account_id, amount, idempotency_key, gateway_ref)
-            .await;
-        match (recorded, idempotency_key) {
-            (Err(error), Some(key)) => {
-                committed_row_or(
-                    &self.transaction_repo,
+                return replay(
+                    &existing,
                     AccountKind::Normal,
                     account_id,
+                    None,
+                    &request,
                     key,
-                    error,
-                )
-                .await
+                );
             }
-            (recorded, _) => recorded,
         }
-    }
 
-    /// Records a new withdrawal. On an error, the caller looks the idempotency
-    /// key up again: a concurrent request may have committed it meanwhile.
-    async fn record_withdrawal(
-        &self,
-        account_id: Uuid,
-        amount: u64,
-        idempotency_key: Option<&str>,
-        gateway_ref: Option<&str>,
-    ) -> Result<TransactionRecord, AppError> {
         let account = self.normal_account_repo.get_account(account_id).await?;
         account
             .status
             .check(account_id, AccountUse::MoneyOut)
             .map_err(AppError::NormalAccountNotActive)?;
+        let debit = Debit {
+            account_kind: AccountKind::Normal,
+            account_id,
+            pool: None,
+            tb_account_id: account.tb_account_id,
+            code: NORMAL_WITHDRAWAL_TRANSFER_CODE,
+        };
+        record_or_replay(
+            &self.ledger_repo,
+            &self.transaction_repo,
+            &debit,
+            &request,
+            timeout,
+        )
+        .await
+    }
 
-        let balance = self
-            .ledger_repo
-            .get_single_balance(account.tb_account_id)
-            .await?;
-        if balance.available() < amount {
-            return Err(AppError::InsufficientFunds {
-                requested: amount,
-                available: balance.available(),
-            });
-        }
-
-        let withdrawal_id = Uuid::now_v7();
-        let mut tx = self.transaction_repo.pool().begin().await?;
-
-        let record = self
-            .transaction_repo
-            .insert_in_tx(
-                &mut tx,
-                withdrawal_id,
-                account_id,
-                AccountKind::Normal,
-                TransactionType::Withdrawal,
-                TransactionStatus::Settled,
-                amount,
-                None,
-                TransactionDirection::Outbound,
-                None,
-                None,
-                gateway_ref,
-                None,
-                None,
-                None,
-                None,
-                None,
-                0,
-                idempotency_key,
-                None,
-                None,
-            )
-            .await?;
-
-        self.ledger_repo
-            .create_transfer(
-                account.tb_account_id,
-                WITHDRAWAL_SETTLEMENT_TB_ID,
-                amount,
-                NORMAL_WITHDRAWAL_TRANSFER_CODE,
-            )
+    pub async fn post_withdrawal(
+        &self,
+        account_id: Uuid,
+        withdrawal_id: Uuid,
+    ) -> Result<WithdrawalResult, AppError> {
+        self.resolve(account_id, withdrawal_id, HoldAction::Post)
             .await
-            .map_err(|e| {
-                tracing::error!("TB withdrawal failed, rolling back: {e}");
-                e
-            })?;
+    }
 
-        tx.commit().await?;
-        Ok(record)
+    pub async fn void_withdrawal(
+        &self,
+        account_id: Uuid,
+        withdrawal_id: Uuid,
+    ) -> Result<WithdrawalResult, AppError> {
+        self.resolve(account_id, withdrawal_id, HoldAction::Void)
+            .await
+    }
+
+    /// Posts or voids a normal-account withdrawal hold under a lock on its
+    /// row (`resolve_withdrawal`).
+    async fn resolve(
+        &self,
+        account_id: Uuid,
+        withdrawal_id: Uuid,
+        action: HoldAction,
+    ) -> Result<WithdrawalResult, AppError> {
+        resolve_withdrawal(
+            &self.ledger_repo,
+            &self.transaction_repo,
+            WithdrawalAccounts::Normal(&self.normal_account_repo),
+            account_id,
+            withdrawal_id,
+            action,
+        )
+        .await
     }
 }

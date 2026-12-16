@@ -279,6 +279,9 @@ mod tests {
             idempotency_key: Some("k-1".into()),
             correlation_id: Some(Uuid::from_u128(11)),
             reverses_transaction_id: reverses,
+            destination_ifsc: None,
+            destination_account_masked: None,
+            destination_vpa: None,
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
         }

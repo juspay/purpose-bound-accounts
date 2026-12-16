@@ -123,6 +123,12 @@ pub struct PbaWorld {
     concurrent_deposit_refund_ids: Option<Vec<String>>,
     /// Posted credits of a funding source, noted before a refund
     noted_funding_source_credits: Option<u128>,
+    /// Last withdrawal a withdrawal step got back, and the id of the one
+    /// before it (to compare a replay)
+    last_withdrawal: Option<WithdrawalSeen>,
+    previous_withdrawal_id: Option<String>,
+    /// Withdrawal ids returned by withdrawals sent concurrently
+    concurrent_withdrawal_ids: Option<Vec<String>>,
     /// Connection to the e2e database, opened on first use by steps that
     /// read or rewrite rows directly (see `steps::hold_steps`)
     db: Option<sqlx::PgPool>,
@@ -147,6 +153,17 @@ pub struct BalanceResult {
 pub struct PbaError {
     pub kind: String,
     pub message: Option<String>,
+}
+
+/// A withdrawal as a withdrawal operation returned it (PB or normal account).
+#[derive(Debug, Clone)]
+pub struct WithdrawalSeen {
+    pub id: String,
+    pub status: String,
+    pub amount: i64,
+    pub ifsc: Option<String>,
+    pub account: Option<String>,
+    pub vpa: Option<String>,
 }
 
 /// The Smithy error shape the server named in `x-amzn-errortype`, without the
@@ -253,6 +270,9 @@ impl Default for PbaWorld {
             previous_deposit_refund_id: None,
             concurrent_deposit_refund_ids: None,
             noted_funding_source_credits: None,
+            last_withdrawal: None,
+            previous_withdrawal_id: None,
+            concurrent_withdrawal_ids: None,
             db: None,
         }
     }

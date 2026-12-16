@@ -11,6 +11,9 @@ use crate::domain::banking::{AccountNumber, Ifsc};
 use crate::domain::transaction::{TransactionRecord, TransactionStatus};
 use crate::AppState;
 
+use super::form_key;
+use super::withdrawal_form::{next_page, WithdrawalForm, WithdrawalFormValues};
+
 fn render<T: Template>(tmpl: T) -> Response {
     match tmpl.render() {
         Ok(html) => Html(html).into_response(),
@@ -378,7 +381,11 @@ struct NormalWithdrawalTemplate {
     prefix: String,
     account_id: String,
     holder_id: String,
+    /// Sent back with the form, so a resubmit replays the first withdrawal.
+    idempotency_key: String,
     error: Option<String>,
+    /// What the fields show: a new form's, or what was entered.
+    values: WithdrawalFormValues,
 }
 
 pub async fn normal_withdrawal_form(
@@ -393,33 +400,37 @@ pub async fn normal_withdrawal_form(
         prefix: state.path_prefix.clone(),
         account_id: account_id.to_string(),
         holder_id: account.holder_id,
+        idempotency_key: form_key::fresh(),
         error: None,
+        values: WithdrawalFormValues::default(),
     })
 }
 
-#[derive(Deserialize)]
-pub struct NormalWithdrawalForm {
-    amount: u64,
-    gateway_ref: Option<String>,
-}
-
+/// Withdraws from the normal account, at once or behind a hold. A hold opens
+/// its own page, where Post and Void are; a withdrawal made at once returns
+/// to the account. A refused form comes back with the error and what was
+/// entered.
 pub async fn process_normal_withdrawal(
     State(state): State<AppState>,
     Path(account_id): Path<Uuid>,
-    axum::extract::Form(form): axum::extract::Form<NormalWithdrawalForm>,
+    axum::extract::Form(form): axum::extract::Form<WithdrawalForm>,
 ) -> Response {
-    let gateway_ref = form.gateway_ref.as_deref().filter(|s| !s.is_empty());
-    match state
-        .normal_withdrawal_service
-        .withdraw(account_id, form.amount, None, gateway_ref)
-        .await
-    {
-        Ok(_) => Redirect::to(&prefixed(
-            &state,
-            &format!("/admin/normal-accounts/{account_id}"),
-        ))
-        .into_response(),
+    let result = match form.to_new_withdrawal() {
+        Ok(request) => {
+            state
+                .normal_withdrawal_service
+                .withdraw(account_id, request)
+                .await
+        }
+        Err(e) => Err(e),
+    };
+    match result {
+        Ok(withdrawal) => {
+            let account_page = format!("/admin/normal-accounts/{account_id}");
+            Redirect::to(&prefixed(&state, &next_page(&withdrawal, &account_page))).into_response()
+        }
         Err(e) => {
+            tracing::warn!(account_id = %account_id, error = %e, "Normal-account withdrawal refused");
             let holder_id = state
                 .normal_account_repo
                 .get_account(account_id)
@@ -430,7 +441,9 @@ pub async fn process_normal_withdrawal(
                 prefix: state.path_prefix.clone(),
                 account_id: account_id.to_string(),
                 holder_id,
+                idempotency_key: form_key::fresh(),
                 error: Some(format!("{e}")),
+                values: form.values(),
             })
         }
     }
@@ -540,4 +553,57 @@ pub async fn normal_transfers_fragment(
         next_offset: offset + limit,
         has_next: offset + count < total,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn normal_withdrawal_form(values: WithdrawalFormValues) -> NormalWithdrawalTemplate {
+        NormalWithdrawalTemplate {
+            prefix: String::new(),
+            account_id: "acc".into(),
+            holder_id: "holder".into(),
+            idempotency_key: "form-key-1".into(),
+            error: Some("destination_vpa must be a name and a handle".into()),
+            values,
+        }
+    }
+
+    #[test]
+    fn a_new_normal_withdrawal_form_carries_its_key_and_withdraws_at_once() {
+        let html = normal_withdrawal_form(WithdrawalFormValues::default())
+            .render()
+            .expect("render");
+        assert!(
+            html.contains(r#"name="idempotency_key" value="form-key-1""#),
+            "{html}"
+        );
+        assert!(html.contains(r#"value="settle" checked"#), "{html}");
+        assert!(!html.contains(r#"value="pending" checked"#), "{html}");
+    }
+
+    #[test]
+    fn a_refused_normal_withdrawal_form_shows_the_error_and_what_was_entered() {
+        let values = WithdrawalFormValues {
+            amount: "1000".into(),
+            gateway_ref: "gw-1".into(),
+            pending: true,
+            timeout_seconds: "90".into(),
+            destination_ifsc: String::new(),
+            destination_account_masked: String::new(),
+            destination_vpa: "holder".into(),
+        };
+        let html = normal_withdrawal_form(values).render().expect("render");
+        assert!(html.contains(r#"id="form-error""#), "{html}");
+        for needle in [
+            r#"value="1000""#,
+            r#"value="gw-1""#,
+            r#"value="pending" checked"#,
+            r#"value="90""#,
+            r#"value="holder""#,
+        ] {
+            assert!(html.contains(needle), "expected `{needle}` in:\n{html}");
+        }
+    }
 }

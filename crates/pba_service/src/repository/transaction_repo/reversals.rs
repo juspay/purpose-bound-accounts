@@ -23,7 +23,8 @@ impl TransactionRepo {
                    source_ifsc, source_account, gateway_ref, timeout_seconds,
                    merchant_id, merchant_mcc, description, funding_type,
                    tb_transfer_id::text as tb_transfer_id, idempotency_key, correlation_id,
-                   reverses_transaction_id, created_at, updated_at
+                   reverses_transaction_id, destination_ifsc, destination_account_masked, destination_vpa,
+                   created_at, updated_at
             FROM transactions
             WHERE reverses_transaction_id = $1
             ORDER BY created_at ASC, id ASC

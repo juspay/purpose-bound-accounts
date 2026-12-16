@@ -179,11 +179,15 @@ mod post_normal_account_deposit;
 
 mod post_normal_account_transfer;
 
+mod post_normal_account_withdrawal;
+
 mod post_pb_account_deposit;
 
 mod post_pb_account_deposit_refund;
 
 mod post_pb_account_refund;
+
+mod post_pb_account_withdrawal;
 
 mod refund_pb_account_deposit;
 
@@ -205,11 +209,15 @@ mod void_normal_account_deposit;
 
 mod void_normal_account_transfer;
 
+mod void_normal_account_withdrawal;
+
 mod void_pb_account_deposit;
 
 mod void_pb_account_deposit_refund;
 
 mod void_pb_account_refund;
+
+mod void_pb_account_withdrawal;
 
 mod withdraw;
 

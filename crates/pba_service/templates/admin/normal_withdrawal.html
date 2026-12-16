@@ -15,21 +15,43 @@
 </div>
 
 {% if let Some(err) = error %}
-<div class="error-box"><strong>Error:</strong> {{ err }}</div>
+<div class="error-box" id="form-error"><strong>Error:</strong> {{ err }}</div>
 {% endif %}
 
 <article>
     <header>Withdrawal details</header>
     <form method="post" action="{{ prefix }}/admin/normal-accounts/{{ account_id }}/withdrawals">
+        <input type="hidden" name="idempotency_key" value="{{ idempotency_key }}">
         <label>
             Amount (paisa)
             <span class="info-icon" data-info="Enter the amount in paisa (smallest currency unit). 100 paisa = ₹1.00">i</span>
-            <input type="number" name="amount" min="1" required placeholder="e.g. 10000 for ₹100.00">
+            <input type="number" name="amount" min="1" required placeholder="e.g. 10000 for ₹100.00" value="{{ values.amount }}">
         </label>
         <label>
             Gateway reference <span class="muted text-small">(optional)</span>
-            <input type="text" name="gateway_ref" placeholder="e.g. gw-txn-12345">
+            <input type="text" name="gateway_ref" placeholder="e.g. gw-txn-12345" value="{{ values.gateway_ref }}">
         </label>
+        <fieldset>
+            <legend>Mode</legend>
+            <label><input type="radio" name="mode" value="settle"{% if !values.pending %} checked{% endif %}> Withdraw now</label>
+            <label><input type="radio" name="mode" value="pending"{% if values.pending %} checked{% endif %}> Hold as pending: post or void it from its page once the payout succeeds or fails</label>
+        </fieldset>
+        <label>
+            Timeout <span class="muted text-small">(seconds, optional, for a hold)</span>
+            <input type="number" name="timeout_seconds" min="1" placeholder="default" value="{{ values.timeout_seconds }}">
+        </label>
+        <fieldset>
+            <legend>Destination <span class="muted text-small">(optional, stored for reconciliation)</span></legend>
+            <label>IFSC
+                <input type="text" name="destination_ifsc" maxlength="11" placeholder="e.g. HDFC0001234" value="{{ values.destination_ifsc }}">
+            </label>
+            <label>Account number, masked
+                <input type="text" name="destination_account_masked" maxlength="20" placeholder="e.g. XXXXXX1234" value="{{ values.destination_account_masked }}">
+            </label>
+            <label>VPA
+                <input type="text" name="destination_vpa" maxlength="255" placeholder="e.g. name@bank" value="{{ values.destination_vpa }}">
+            </label>
+        </fieldset>
         <button type="submit">Withdraw</button>
     </form>
 </article>

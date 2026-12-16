@@ -137,6 +137,11 @@ pub struct TransactionRecord {
     pub idempotency_key: Option<String>,
     pub correlation_id: Option<Uuid>,
     pub reverses_transaction_id: Option<Uuid>,
+    /// Where a withdrawal pays out, as its caller gave it: an IFSC with a
+    /// masked account number, and/or a VPA. `None` on every other row.
+    pub destination_ifsc: Option<String>,
+    pub destination_account_masked: Option<String>,
+    pub destination_vpa: Option<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -164,6 +169,14 @@ impl TransactionRecord {
             && self.reverses_transaction_id.is_some()
     }
 
+    /// A withdrawal: money out of the account to outside PBA, one row with
+    /// one TigerBeetle transfer. Posted and voided only through the
+    /// withdrawal routes of its account kind.
+    pub fn is_withdrawal(&self) -> bool {
+        self.transaction_type == TransactionType::Withdrawal
+            && self.direction == TransactionDirection::Outbound
+    }
+
     pub fn amount_display(&self) -> String {
         format!("{}.{:02}", self.amount / 100, self.amount % 100)
     }
@@ -176,6 +189,8 @@ impl TransactionRecord {
             (TransactionType::Deposit, TransactionStatus::Voided) => "Deposit (Voided)",
             (TransactionType::Payment, _) if self.reverses_transaction_id.is_some() => "Refund",
             (TransactionType::Payment, _) => "Payment",
+            (TransactionType::Withdrawal, TransactionStatus::Pending) => "Withdrawal (Pending)",
+            (TransactionType::Withdrawal, TransactionStatus::Voided) => "Withdrawal (Voided)",
             (TransactionType::Withdrawal, _) => "Withdrawal",
             (TransactionType::Transfer, _) if self.reverses_transaction_id.is_some() => "Reversal",
             (TransactionType::Transfer, TransactionStatus::Pending) => "Transfer (Pending)",
@@ -215,6 +230,9 @@ mod tests {
             idempotency_key: None,
             correlation_id: None,
             reverses_transaction_id: reverses,
+            destination_ifsc: None,
+            destination_account_masked: None,
+            destination_vpa: None,
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
         }
@@ -404,5 +422,35 @@ mod tests {
         assert_eq!(TransactionStatus::Posted.css_class(), "status-active");
         assert_eq!(TransactionStatus::Settled.css_class(), "status-active");
         assert_eq!(TransactionStatus::Voided.css_class(), "status-closed");
+    }
+
+    #[test]
+    fn a_withdrawal_row_is_a_withdrawal_and_nothing_else_is() {
+        assert!(make(TransactionType::Withdrawal, None).is_withdrawal());
+        for transaction_type in [
+            TransactionType::Deposit,
+            TransactionType::Payment,
+            TransactionType::Transfer,
+        ] {
+            assert!(
+                !make(transaction_type, None).is_withdrawal(),
+                "{transaction_type:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_withdrawal_label_names_a_hold_and_a_voided_one() {
+        for (status, label) in [
+            (TransactionStatus::Pending, "Withdrawal (Pending)"),
+            (TransactionStatus::Settled, "Withdrawal"),
+            (TransactionStatus::Voided, "Withdrawal (Voided)"),
+        ] {
+            let row = TransactionRecord {
+                status,
+                ..make(TransactionType::Withdrawal, None)
+            };
+            assert_eq!(row.type_label(), label, "{status:?}");
+        }
     }
 }

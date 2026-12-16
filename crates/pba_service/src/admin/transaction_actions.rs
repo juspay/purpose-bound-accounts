@@ -56,6 +56,26 @@ async fn resolve(
             .void_refund(account_id, id)
             .await
             .map(drop),
+        (HoldKind::PbWithdrawal, HoldAction::Post) => state
+            .pb_withdrawal_service
+            .post_withdrawal(account_id, id)
+            .await
+            .map(drop),
+        (HoldKind::PbWithdrawal, HoldAction::Void) => state
+            .pb_withdrawal_service
+            .void_withdrawal(account_id, id)
+            .await
+            .map(drop),
+        (HoldKind::NormalWithdrawal, HoldAction::Post) => state
+            .normal_withdrawal_service
+            .post_withdrawal(account_id, id)
+            .await
+            .map(drop),
+        (HoldKind::NormalWithdrawal, HoldAction::Void) => state
+            .normal_withdrawal_service
+            .void_withdrawal(account_id, id)
+            .await
+            .map(drop),
     }
 }
 
