@@ -392,6 +392,48 @@ async fn normal_balance_eq(world: &mut PbaWorld, expected: i64) {
     );
 }
 
+#[then(regex = r#"^the normal account pending debits are (\d+)$"#)]
+async fn normal_pending_debits_eq(world: &mut PbaWorld, expected: i64) {
+    let account_id = world
+        .last_normal_account_id
+        .as_ref()
+        .expect("No normal account ID")
+        .clone();
+    let output = world
+        .client
+        .get_normal_account_balance()
+        .account_id(&account_id)
+        .send()
+        .await
+        .expect("Failed to get normal account balance");
+    assert_eq!(
+        output.pending_debits(),
+        expected,
+        "normal account pending debits mismatch"
+    );
+}
+
+#[then(regex = r#"^the normal account available balance is (\d+)$"#)]
+async fn normal_available_eq(world: &mut PbaWorld, expected: i64) {
+    let account_id = world
+        .last_normal_account_id
+        .as_ref()
+        .expect("No normal account ID")
+        .clone();
+    let output = world
+        .client
+        .get_normal_account_balance()
+        .account_id(&account_id)
+        .send()
+        .await
+        .expect("Failed to get normal account balance");
+    assert_eq!(
+        output.available(),
+        expected,
+        "normal account available balance mismatch"
+    );
+}
+
 #[given(regex = r#"^the normal account has balance (\d+)$"#)]
 async fn given_normal_balance(world: &mut PbaWorld, amount: i64) {
     let account_id = world

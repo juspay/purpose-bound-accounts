@@ -101,7 +101,11 @@ pub(crate) fn or_empty_doc(data: &[u8]) -> &[u8] {
                     }
                 }
 
+pub(crate) mod shape_account_has_pending_transactions_error;
+
 pub(crate) mod shape_account_not_active_error;
+
+pub(crate) mod shape_account_not_empty_error;
 
 pub(crate) mod shape_account_not_found_error;
 
@@ -130,6 +134,8 @@ pub(crate) mod shape_insufficient_funds_error;
 pub(crate) mod shape_internal_server_error;
 
 pub(crate) mod shape_invalid_mcc_error;
+
+pub(crate) mod shape_invalid_status_transition_error;
 
 pub(crate) mod shape_make_payment_input;
 

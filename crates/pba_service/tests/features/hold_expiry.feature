@@ -156,3 +156,65 @@ Feature: Expired holds
     Then the refund is successful
     And the refund status is "voided"
     And the remaining refundable amount is 50000
+
+  # A refund split across both pools posts or voids as one linked batch: both
+  # legs or neither.
+
+  @api
+  Scenario: A split refund with one leg voided in TigerBeetle is voided as a whole on post
+    Given a "health" account exists for holder "hx-s12-lea" with origin IFSC "HDFC0093012" and account number "9093012001"
+    And the account has 30000 in self-pool and 20000 in others-pool
+    When I pay 50000 to merchant "HOSP43" with MCC "8062" described as "half-voided-split-refund"
+    And I initiate a pending refund of 40000 paisa from the last payment with timeout 120 seconds
+    Then the refund credited 30000 to self and 10000 to others
+    When TigerBeetle voids the others leg of the refund hold on its own
+    And I post the pending refund
+    Then the refund fails with "TransactionNotPending"
+    And the refund hold has 2 rows, all "voided"
+    And the self contribution should be 0
+    And the others contribution should be 0
+    And the pending self should be 0
+
+  # In the scenarios below TigerBeetle posted the hold but the PG write of the
+  # post was lost: the rows are back to `pending` with a timeout that has
+  # passed, so the poller finds them. It must record what TigerBeetle did.
+
+  @api
+  Scenario: The poller records a PB deposit TigerBeetle posted as posted
+    Given a "health" account exists for holder "hx-s13-max" with origin IFSC "HDFC0093013" and account number "9093013001"
+    When I create a pending deposit of 2000 from IFSC "HDFC0093013" account "9093013001" with timeout 120 seconds
+    And I attempt to post the pending deposit
+    Then the response is successful
+    When the deposit hold's rows are put back to pending with timeout 1 second
+    And I wait 3 seconds for the timeout poller
+    Then the deposit hold has 1 row, all "posted"
+    And the self contribution should be 2000
+    And the pending self should be 0
+
+  @api
+  Scenario: The poller records a transfer TigerBeetle posted as posted
+    Given a normal account exists for holder "hx-s14-ned"
+    And the normal account has balance 5000
+    And a "health" account exists for holder "hx-s14-ned" with origin IFSC "HDFC0093014" and account number "9093014001"
+    When I create a pending transfer of 1500 paisa from the normal account to the PB account with timeout 120
+    And I post the pending transfer
+    Then the transfer status field is "posted"
+    When the transfer hold's rows are put back to pending with timeout 1 second
+    And I wait 3 seconds for the timeout poller
+    Then the transfer hold has 2 rows, all "posted"
+    And the normal account balance is 3500
+    And the PB account others-pool balance is 1500
+
+  @api
+  Scenario: The poller records a split refund TigerBeetle posted as settled
+    Given a "health" account exists for holder "hx-s15-ola" with origin IFSC "HDFC0093015" and account number "9093015001"
+    And the account has 30000 in self-pool and 20000 in others-pool
+    When I pay 50000 to merchant "HOSP42" with MCC "8062" described as "lost-post-split-refund"
+    And I initiate a pending refund of 40000 paisa from the last payment with timeout 120 seconds
+    And I post the pending refund
+    Then the refund is successful
+    When the refund hold's rows are put back to pending with timeout 1 second
+    And I wait 3 seconds for the timeout poller
+    Then the refund hold has 2 rows, all "settled"
+    And the self contribution should be 30000
+    And the others contribution should be 10000

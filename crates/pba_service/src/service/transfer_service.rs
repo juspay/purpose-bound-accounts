@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use uuid::Uuid;
 
+use crate::domain::account::AccountUse;
 use crate::domain::account_kind::AccountKind;
 use crate::domain::transaction::{
     TransactionDirection, TransactionRecord, TransactionStatus, TransactionType,
@@ -168,14 +169,14 @@ impl TransferService {
             .await?;
         let destination = self.pb_account_repo.get_account(destination_pb_id).await?;
 
-        if !source.status.is_active() {
-            return Err(AppError::NormalAccountNotActive(
-                source_normal_id.to_string(),
-            ));
-        }
-        if !destination.status.is_active() {
-            return Err(AppError::PbAccountNotActive(destination_pb_id.to_string()));
-        }
+        source
+            .status
+            .check(source_normal_id, AccountUse::Spending)
+            .map_err(AppError::NormalAccountNotActive)?;
+        destination
+            .status
+            .check(destination_pb_id, AccountUse::MoneyIn)
+            .map_err(AppError::PbAccountNotActive)?;
 
         let mut last_err = None;
         for attempt in 0..MAX_RETRIES {
@@ -191,10 +192,10 @@ impl TransferService {
                 .ledger_repo
                 .get_single_balance(source.tb_account_id)
                 .await?;
-            if balance.posted < amount {
+            if balance.available() < amount {
                 return Err(AppError::InsufficientFunds {
                     requested: amount,
-                    available: balance.posted,
+                    available: balance.available(),
                 });
             }
 
@@ -345,6 +346,7 @@ impl TransferService {
     /// TigerBeetle transfer, so both rows take the state TigerBeetle reports.
     /// A row on this account that isn't a transfer is reported as not found,
     /// the same rule the deposit routes apply to rows that aren't deposits.
+    /// The accounts' status is checked only while the hold is still pending.
     async fn resolve_transfer(
         &self,
         source_normal_id: Uuid,
@@ -362,6 +364,7 @@ impl TransferService {
             AppError::DatabaseError("transfer source row missing correlation_id".to_string())
         })?;
 
+        // The row first: a repeat answers whatever the accounts' status now.
         match check_row(source_row.status, action, TransactionStatus::Posted) {
             RowCheck::AlreadyDone => {
                 return self
@@ -373,6 +376,11 @@ impl TransferService {
             }
             RowCheck::Pending => {}
         }
+        let legs = self
+            .transaction_repo
+            .find_by_correlation_id(correlation_id)
+            .await?;
+        self.check_hold_accounts(&legs).await?;
 
         let resolution = resolve_hold(&self.ledger_repo, source_row.tb_transfer_id, action).await?;
         let update = plan_hold_update(action, resolution, TransactionStatus::Posted);
@@ -384,6 +392,30 @@ impl TransferService {
         }
         self.transfer_result_for(correlation_id, source_normal_id)
             .await
+    }
+
+    /// Post and void of a pending transfer hold need both its accounts to
+    /// allow them: a closed account on either side refuses.
+    async fn check_hold_accounts(&self, legs: &[TransactionRecord]) -> Result<(), AppError> {
+        for leg in legs {
+            match leg.account_kind {
+                AccountKind::Normal => {
+                    let account = self.normal_account_repo.get_account(leg.account_id).await?;
+                    account
+                        .status
+                        .check(leg.account_id, AccountUse::HoldResolution)
+                        .map_err(AppError::NormalAccountNotActive)?;
+                }
+                AccountKind::Pb => {
+                    let account = self.pb_account_repo.get_account(leg.account_id).await?;
+                    account
+                        .status
+                        .check(leg.account_id, AccountUse::HoldResolution)
+                        .map_err(AppError::PbAccountNotActive)?;
+                }
+            }
+        }
+        Ok(())
     }
 
     async fn transfer_result_for(
@@ -579,19 +611,19 @@ impl TransferService {
         let destination_pb_id = dst_leg.account_id;
         let destination = self.pb_account_repo.get_account(destination_pb_id).await?;
 
-        // Step 6: Active checks on both sides.
+        // Step 6: the normal account must allow refunds in, the PB account money out.
         let source = self
             .normal_account_repo
             .get_account(source_normal_id)
             .await?;
-        if !source.status.is_active() {
-            return Err(AppError::NormalAccountNotActive(
-                source_normal_id.to_string(),
-            ));
-        }
-        if !destination.status.is_active() {
-            return Err(AppError::PbAccountNotActive(destination_pb_id.to_string()));
-        }
+        source
+            .status
+            .check(source_normal_id, AccountUse::RefundIn)
+            .map_err(AppError::NormalAccountNotActive)?;
+        destination
+            .status
+            .check(destination_pb_id, AccountUse::MoneyOut)
+            .map_err(AppError::PbAccountNotActive)?;
 
         // Step 7: Insert the two reversal rows under a fresh correlation_id.
         let legs = TransferLegs::new();
@@ -721,13 +753,10 @@ impl TransferService {
                     .ledger_repo
                     .get_single_balance(destination.tb_others_account_id)
                     .await
-                    .unwrap_or(crate::repository::ledger_repo::SingleBalance {
-                        posted: 0,
-                        pending: 0,
-                    });
+                    .unwrap_or_default();
                 Err(AppError::InsufficientFunds {
                     requested: amount,
-                    available: balance.posted,
+                    available: balance.available(),
                 })
             }
             Err(e) => Err(e),

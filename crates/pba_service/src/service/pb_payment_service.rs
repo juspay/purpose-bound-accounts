@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use uuid::Uuid;
 
+use crate::domain::account::AccountUse;
 use crate::domain::account_kind::AccountKind;
 use crate::domain::pool::PaymentSplit;
 use crate::domain::transaction::{
@@ -10,7 +11,7 @@ use crate::error::AppError;
 use crate::repository::ledger_repo::{LedgerRepo, MERCHANT_SETTLEMENT_TB_ID};
 use crate::repository::pb_account_repo::PbAccountRepo;
 use crate::repository::transaction_repo::TransactionRepo;
-use crate::service::hold::{check_row, plan_hold_update, resolve_hold, HoldAction, RowCheck};
+use crate::service::hold::{check_rows, plan_hold_update, resolve_holds, HoldAction, RowCheck};
 use crate::service::idempotency::{
     check_replay, committed_row_or, ensure_refund_row, ReplayFingerprint,
 };
@@ -161,9 +162,10 @@ impl PbPaymentService {
     ) -> Result<PaymentResult, AppError> {
         let account = self.account_repo.get_account(account_id).await?;
 
-        if !account.status.is_active() {
-            return Err(AppError::PbAccountNotActive(account_id.to_string()));
-        }
+        account
+            .status
+            .check(account_id, AccountUse::Spending)
+            .map_err(AppError::PbAccountNotActive)?;
 
         // Validate MCC
         let mcc_allowed = self
@@ -194,7 +196,7 @@ impl PbPaymentService {
                 None => {
                     return Err(AppError::InsufficientFunds {
                         requested: amount,
-                        available: balance.total(),
+                        available: balance.available_total(),
                     });
                 }
             };
@@ -310,7 +312,7 @@ impl PbPaymentService {
 
         Err(last_err.unwrap_or(AppError::InsufficientFunds {
             requested: amount,
-            available: balance.total(),
+            available: balance.available_total(),
         }))
     }
 
@@ -449,11 +451,12 @@ impl PbPaymentService {
             });
         }
 
-        // Step 8: PB account active check (loaded in step 2).
+        // Step 8: the PB account must allow refunds in (loaded in step 2).
         let account = account?;
-        if !account.status.is_active() {
-            return Err(AppError::PbAccountNotActive(pb_account_id.to_string()));
-        }
+        account
+            .status
+            .check(pb_account_id, AccountUse::RefundIn)
+            .map_err(AppError::PbAccountNotActive)?;
 
         // Step 9: compute row status and timeout once.
         let row_status = if pending {
@@ -684,12 +687,13 @@ impl PbPaymentService {
     /// so each row takes the state TigerBeetle reports for its leg. Posted
     /// refunds are `settled`, like the payments they undo.
     ///
-    /// Known limitation: a refund split across the self and others pools has
-    /// two legs, posted or voided in separate TigerBeetle calls, so the refund
-    /// as a whole is not atomic. The legs can end in different states, e.g. a
-    /// post that straddles the timeout settles one leg and finds the other
-    /// expired (rows `settled` and `voided`, answer 409). Each row still
-    /// matches TigerBeetle; a warning is logged when the legs disagree.
+    /// The pending legs go to TigerBeetle as one linked batch, so they end in
+    /// the same state. Legs left half resolved before this rule existed can
+    /// still disagree; a warning is logged when they do.
+    ///
+    /// The rows are checked before the account: a repeat of what was already
+    /// applied answers with the refund, and legs that went the other way
+    /// answer 409, whatever the account's status now.
     async fn resolve_refund(
         &self,
         pb_account_id: Uuid,
@@ -705,23 +709,16 @@ impl PbPaymentService {
         if rows.is_empty() || !rows.iter().all(|r| is_refund_leg_of(r, pb_account_id)) {
             return Err(AppError::TransactionNotFound(refund_id.to_string()));
         }
-
-        let checks: Vec<RowCheck> = rows
-            .iter()
-            .map(|r| check_row(r.status, action, TransactionStatus::Settled))
-            .collect();
-        if checks.iter().all(|c| *c == RowCheck::AlreadyDone) {
-            tx.commit().await?;
-            let current = self
-                .transaction_repo
-                .find_by_correlation_id(refund_id)
-                .await?;
-            return self
-                .build_refund_result_from_rows(pb_account_id, refund_id, &current)
-                .await;
-        }
-        if checks.contains(&RowCheck::Conflict) {
-            return Err(AppError::TransactionNotPending(refund_id.to_string()));
+        let statuses: Vec<TransactionStatus> = rows.iter().map(|r| r.status).collect();
+        match check_rows(&statuses, action, TransactionStatus::Settled) {
+            RowCheck::AlreadyDone => {
+                tx.commit().await?;
+                return self.current_refund(pb_account_id, refund_id).await;
+            }
+            RowCheck::Conflict => {
+                return Err(AppError::TransactionNotPending(refund_id.to_string()))
+            }
+            RowCheck::Pending => self.check_hold_resolution(pb_account_id).await?,
         }
 
         let outcome = self.resolve_refund_legs(&mut tx, &rows, action).await?;
@@ -737,16 +734,37 @@ impl PbPaymentService {
         if outcome.conflict {
             return Err(AppError::TransactionNotPending(refund_id.to_string()));
         }
-        let updated = self
+        self.current_refund(pb_account_id, refund_id).await
+    }
+
+    /// Post and void of a refund still pending need a PB account that allows
+    /// them (not closed).
+    async fn check_hold_resolution(&self, pb_account_id: Uuid) -> Result<(), AppError> {
+        self.account_repo
+            .get_account(pb_account_id)
+            .await?
+            .status
+            .check(pb_account_id, AccountUse::HoldResolution)
+            .map_err(AppError::PbAccountNotActive)
+    }
+
+    /// The refund `refund_id` as its rows stand now.
+    async fn current_refund(
+        &self,
+        pb_account_id: Uuid,
+        refund_id: Uuid,
+    ) -> Result<RefundResult, AppError> {
+        let rows = self
             .transaction_repo
             .find_by_correlation_id(refund_id)
             .await?;
-        self.build_refund_result_from_rows(pb_account_id, refund_id, &updated)
+        self.build_refund_result_from_rows(pb_account_id, refund_id, &rows)
             .await
     }
 
-    /// Asks TigerBeetle to post or void each pending leg of a refund, one call
-    /// per leg, and writes the state it reports to that leg's row in `tx`.
+    /// Posts or voids a refund's pending legs as one linked TigerBeetle batch
+    /// (`resolve_holds`) and writes the state TigerBeetle reports to each
+    /// leg's row in `tx`.
     async fn resolve_refund_legs(
         &self,
         tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
@@ -766,21 +784,32 @@ impl PbPaymentService {
             )));
         }
 
+        let pending: Vec<&TransactionRecord> = rows
+            .iter()
+            .filter(|r| r.status == TransactionStatus::Pending)
+            .collect();
+        let tb_ids: Vec<u128> = pending.iter().map(|r| r.tb_transfer_id).collect();
+        let resolutions = resolve_holds(&self.ledger_repo, &tb_ids, action).await?;
+
         let mut conflict = false;
-        let mut statuses = Vec::with_capacity(rows.len());
-        for r in rows {
-            if r.status != TransactionStatus::Pending {
-                statuses.push(r.status);
-                continue;
-            }
-            let resolution = resolve_hold(&self.ledger_repo, r.tb_transfer_id, action).await?;
+        let mut written: Vec<(Uuid, TransactionStatus)> = Vec::with_capacity(pending.len());
+        for (row, resolution) in pending.iter().zip(resolutions) {
             let update = plan_hold_update(action, resolution, TransactionStatus::Settled);
             self.transaction_repo
-                .update_status_in_tx(tx, r.id, update.row_status)
+                .update_status_in_tx(tx, row.id, update.row_status)
                 .await?;
             conflict |= update.conflict;
-            statuses.push(update.row_status);
+            written.push((row.id, update.row_status));
         }
+        let statuses = rows
+            .iter()
+            .map(|r| {
+                written
+                    .iter()
+                    .find(|(id, _)| *id == r.id)
+                    .map_or(r.status, |(_, status)| *status)
+            })
+            .collect();
         Ok(RefundLegsOutcome { statuses, conflict })
     }
 

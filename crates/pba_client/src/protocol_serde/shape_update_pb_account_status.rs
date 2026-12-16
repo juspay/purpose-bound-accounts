@@ -37,6 +37,58 @@ pub fn de_update_pb_account_status_http_error(_response_status: u16, _response_h
             ;
             tmp
         }),
+        "ValidationError" => crate::operation::update_pb_account_status::UpdatePBAccountStatusError::ValidationError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::ValidationErrorBuilder::default();
+                    output = crate::protocol_serde::shape_validation_error::de_validation_error_json_err(_response_body, output).map_err(crate::operation::update_pb_account_status::UpdatePBAccountStatusError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::validation_error_correct_errors(output).build().map_err(crate::operation::update_pb_account_status::UpdatePBAccountStatusError::unhandled)?
+                }
+            ;
+            tmp
+        }),
+        "InvalidStatusTransitionError" => crate::operation::update_pb_account_status::UpdatePBAccountStatusError::InvalidStatusTransitionError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::InvalidStatusTransitionErrorBuilder::default();
+                    output = crate::protocol_serde::shape_invalid_status_transition_error::de_invalid_status_transition_error_json_err(_response_body, output).map_err(crate::operation::update_pb_account_status::UpdatePBAccountStatusError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::invalid_status_transition_error_correct_errors(output).build().map_err(crate::operation::update_pb_account_status::UpdatePBAccountStatusError::unhandled)?
+                }
+            ;
+            tmp
+        }),
+        "AccountNotEmptyError" => crate::operation::update_pb_account_status::UpdatePBAccountStatusError::AccountNotEmptyError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::AccountNotEmptyErrorBuilder::default();
+                    output = crate::protocol_serde::shape_account_not_empty_error::de_account_not_empty_error_json_err(_response_body, output).map_err(crate::operation::update_pb_account_status::UpdatePBAccountStatusError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::account_not_empty_error_correct_errors(output).build().map_err(crate::operation::update_pb_account_status::UpdatePBAccountStatusError::unhandled)?
+                }
+            ;
+            tmp
+        }),
+        "AccountHasPendingTransactionsError" => crate::operation::update_pb_account_status::UpdatePBAccountStatusError::AccountHasPendingTransactionsError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::AccountHasPendingTransactionsErrorBuilder::default();
+                    output = crate::protocol_serde::shape_account_has_pending_transactions_error::de_account_has_pending_transactions_error_json_err(_response_body, output).map_err(crate::operation::update_pb_account_status::UpdatePBAccountStatusError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::account_has_pending_transactions_error_correct_errors(output).build().map_err(crate::operation::update_pb_account_status::UpdatePBAccountStatusError::unhandled)?
+                }
+            ;
+            tmp
+        }),
         "InternalServerError" => crate::operation::update_pb_account_status::UpdatePBAccountStatusError::InternalServerError({
             #[allow(unused_mut)]
             let mut tmp =

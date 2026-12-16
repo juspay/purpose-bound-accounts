@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use uuid::Uuid;
 
+use crate::domain::account::AccountUse;
 use crate::domain::account_kind::AccountKind;
 use crate::domain::transaction::{
     TransactionDirection, TransactionRecord, TransactionStatus, TransactionType,
@@ -78,19 +79,20 @@ impl PbWithdrawalService {
     ) -> Result<WithdrawalResult, AppError> {
         let account = self.account_repo.get_account(account_id).await?;
 
-        if !account.status.is_active() {
-            return Err(AppError::PbAccountNotActive(account_id.to_string()));
-        }
+        account
+            .status
+            .check(account_id, AccountUse::MoneyOut)
+            .map_err(AppError::PbAccountNotActive)?;
 
         let balance = self
             .ledger_repo
             .get_balance(account.tb_self_account_id, account.tb_others_account_id)
             .await?;
 
-        if balance.self_contribution < amount {
+        if balance.available_self() < amount {
             return Err(AppError::InsufficientFunds {
                 requested: amount,
-                available: balance.self_contribution,
+                available: balance.available_self(),
             });
         }
 

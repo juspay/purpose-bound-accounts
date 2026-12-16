@@ -77,6 +77,8 @@ pub async fn get_normal_account_balance(
         account_id: id,
         balance: balance.posted,
         pending: balance.pending,
+        pending_debits: balance.pending_debits,
+        available: balance.available(),
     }))
 }
 

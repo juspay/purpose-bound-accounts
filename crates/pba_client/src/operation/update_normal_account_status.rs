@@ -203,6 +203,12 @@ pub enum UpdateNormalAccountStatusError {
     AccountNotFoundError(crate::types::error::AccountNotFoundError),
     /// The request is malformed or a field is out of range.
     ValidationError(crate::types::error::ValidationError),
+    /// The account can't move to the requested status: a closed account stays closed.
+    InvalidStatusTransitionError(crate::types::error::InvalidStatusTransitionError),
+    /// The account can't close: it still holds money. Move it out first.
+    AccountNotEmptyError(crate::types::error::AccountNotEmptyError),
+    /// The account can't close: it has open holds. Post or void them first.
+    AccountHasPendingTransactionsError(crate::types::error::AccountHasPendingTransactionsError),
     /// An unexpected failure in the service, its database or its ledger. Retry with the same idempotency key where the operation takes one.
     InternalServerError(crate::types::error::InternalServerError),
     /// An unexpected error occurred (e.g., invalid JSON returned by the service or an unknown error code).
@@ -233,6 +239,9 @@ impl UpdateNormalAccountStatusError {
             Self::UnauthorizedError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::AccountNotFoundError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::ValidationError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
+            Self::InvalidStatusTransitionError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
+            Self::AccountNotEmptyError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
+            Self::AccountHasPendingTransactionsError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::InternalServerError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::Unhandled(e) => &e.meta,
         }
@@ -249,6 +258,18 @@ impl UpdateNormalAccountStatusError {
     pub fn is_validation_error(&self) -> bool {
         matches!(self, Self::ValidationError(_))
     }
+    /// Returns `true` if the error kind is `UpdateNormalAccountStatusError::InvalidStatusTransitionError`.
+    pub fn is_invalid_status_transition_error(&self) -> bool {
+        matches!(self, Self::InvalidStatusTransitionError(_))
+    }
+    /// Returns `true` if the error kind is `UpdateNormalAccountStatusError::AccountNotEmptyError`.
+    pub fn is_account_not_empty_error(&self) -> bool {
+        matches!(self, Self::AccountNotEmptyError(_))
+    }
+    /// Returns `true` if the error kind is `UpdateNormalAccountStatusError::AccountHasPendingTransactionsError`.
+    pub fn is_account_has_pending_transactions_error(&self) -> bool {
+        matches!(self, Self::AccountHasPendingTransactionsError(_))
+    }
     /// Returns `true` if the error kind is `UpdateNormalAccountStatusError::InternalServerError`.
     pub fn is_internal_server_error(&self) -> bool {
         matches!(self, Self::InternalServerError(_))
@@ -264,6 +285,15 @@ impl ::std::error::Error for UpdateNormalAccountStatusError {
             ::std::option::Option::Some(_inner)
             ,
             Self::ValidationError(_inner) =>
+            ::std::option::Option::Some(_inner)
+            ,
+            Self::InvalidStatusTransitionError(_inner) =>
+            ::std::option::Option::Some(_inner)
+            ,
+            Self::AccountNotEmptyError(_inner) =>
+            ::std::option::Option::Some(_inner)
+            ,
+            Self::AccountHasPendingTransactionsError(_inner) =>
             ::std::option::Option::Some(_inner)
             ,
             Self::InternalServerError(_inner) =>
@@ -285,6 +315,15 @@ impl ::std::fmt::Display for UpdateNormalAccountStatusError {
             _inner.fmt(f)
             ,
             Self::ValidationError(_inner) =>
+            _inner.fmt(f)
+            ,
+            Self::InvalidStatusTransitionError(_inner) =>
+            _inner.fmt(f)
+            ,
+            Self::AccountNotEmptyError(_inner) =>
+            _inner.fmt(f)
+            ,
+            Self::AccountHasPendingTransactionsError(_inner) =>
             _inner.fmt(f)
             ,
             Self::InternalServerError(_inner) =>
@@ -318,6 +357,15 @@ impl ::aws_smithy_types::error::metadata::ProvideErrorMetadata for UpdateNormalA
             ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
             ,
             Self::ValidationError(_inner) =>
+            ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
+            ,
+            Self::InvalidStatusTransitionError(_inner) =>
+            ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
+            ,
+            Self::AccountNotEmptyError(_inner) =>
+            ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
+            ,
+            Self::AccountHasPendingTransactionsError(_inner) =>
             ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
             ,
             Self::InternalServerError(_inner) =>

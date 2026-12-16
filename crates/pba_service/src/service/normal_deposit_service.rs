@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use uuid::Uuid;
 
+use crate::domain::account::AccountUse;
 use crate::domain::account_kind::AccountKind;
 use crate::domain::transaction::{
     TransactionDirection, TransactionRecord, TransactionStatus, TransactionType,
@@ -94,9 +95,10 @@ impl NormalDepositService {
         idempotency_key: Option<&str>,
     ) -> Result<TransactionRecord, AppError> {
         let account = self.normal_account_repo.get_account(account_id).await?;
-        if !account.status.is_active() {
-            return Err(AppError::NormalAccountNotActive(account_id.to_string()));
-        }
+        account
+            .status
+            .check(account_id, AccountUse::MoneyIn)
+            .map_err(AppError::NormalAccountNotActive)?;
 
         let deposit_id = Uuid::now_v7();
         let mut tx = self.transaction_repo.pool().begin().await?;
@@ -216,6 +218,7 @@ impl NormalDepositService {
             txn,
             HoldAction::Post,
             TransactionStatus::Posted,
+            self.check_hold_resolution(account_id),
         )
         .await
     }
@@ -235,7 +238,18 @@ impl NormalDepositService {
             txn,
             HoldAction::Void,
             TransactionStatus::Posted,
+            self.check_hold_resolution(account_id),
         )
         .await
+    }
+
+    /// Post and void of a hold still pending need an account that allows them
+    /// (not closed). A repeat of a post or void already applied skips it.
+    async fn check_hold_resolution(&self, account_id: Uuid) -> Result<(), AppError> {
+        let account = self.normal_account_repo.get_account(account_id).await?;
+        account
+            .status
+            .check(account_id, AccountUse::HoldResolution)
+            .map_err(AppError::NormalAccountNotActive)
     }
 }

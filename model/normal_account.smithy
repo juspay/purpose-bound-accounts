@@ -63,6 +63,9 @@ operation UpdateNormalAccountStatus with [AccountOperation] {
     output := with [NormalAccountMixin] {}
     errors: [
         ValidationError
+        InvalidStatusTransitionError
+        AccountNotEmptyError
+        AccountHasPendingTransactionsError
     ]
 }
 
@@ -84,6 +87,14 @@ operation GetNormalAccountBalance with [AccountOperation] {
 
         @required
         pending: Money
+
+        /// Pending debits: holds that will take money out.
+        @required
+        pending_debits: Money
+
+        /// Money that can be spent now: balance minus pending debits.
+        @required
+        available: Money
     }
 }
 

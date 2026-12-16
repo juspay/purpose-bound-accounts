@@ -55,7 +55,6 @@ Feature: Payments
 
   Scenario: Payment on a closed account is rejected
     Given a "health" account exists for holder "44444444-4444-4444-4444-444444444449" with origin IFSC "HDFC0044449" and account number "4444400099"
-    And the account has 10000 in self-pool and 5000 in others-pool
     And the account is closed
     When I attempt to pay 100 to merchant "PHARMACY001" with MCC "5912" described as "pharmacy"
     Then the payment should be rejected as account not active
@@ -125,3 +124,15 @@ Feature: Payments
     And 500 should come from self-pool
     When I list transactions for the current account
     Then the payment legs share correlation_id equal to the payment_id
+
+  @api
+  Scenario: A payment larger than the others pool's available amount takes the rest from self
+    Given a normal account exists for holder "av-ben-01"
+    And the normal account has balance 5000
+    And a "health" account exists for holder "av-ben-01" with origin IFSC "HDFC0095002" and account number "9095002001"
+    And the account has 4000 in self-pool and 0 in others-pool
+    When I transfer 3000 paisa from the normal account to the PB account
+    And I initiate a pending reversal of 2000 paisa on the last transfer
+    And I pay 2000 to merchant "HOSP50" with MCC "8062" described as "split-around-a-hold"
+    Then 1000 should come from others-pool
+    And 1000 should come from self-pool

@@ -9,6 +9,12 @@ pub use crate::types::error::_validation_error::ValidationError;
 
 pub use crate::types::error::_account_not_found_error::AccountNotFoundError;
 
+pub use crate::types::error::_invalid_status_transition_error::InvalidStatusTransitionError;
+
+pub use crate::types::error::_account_not_empty_error::AccountNotEmptyError;
+
+pub use crate::types::error::_account_has_pending_transactions_error::AccountHasPendingTransactionsError;
+
 pub use crate::types::error::_idempotency_key_conflict_error::IdempotencyKeyConflictError;
 
 pub use crate::types::error::_account_not_active_error::AccountNotActiveError;
@@ -41,7 +47,11 @@ pub use crate::types::error::_transfer_already_reversed_error::TransferAlreadyRe
 
 pub use crate::types::error::_reversal_amount_invalid_error::ReversalAmountInvalidError;
 
+mod _account_has_pending_transactions_error;
+
 mod _account_not_active_error;
+
+mod _account_not_empty_error;
 
 mod _account_not_found_error;
 
@@ -58,6 +68,8 @@ mod _insufficient_funds_error;
 mod _internal_server_error;
 
 mod _invalid_mcc_error;
+
+mod _invalid_status_transition_error;
 
 mod _payment_fully_refunded_error;
 

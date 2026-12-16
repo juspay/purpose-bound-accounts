@@ -2,6 +2,8 @@ use axum::http::{HeaderName, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
 
+use crate::domain::account::AccountStatus;
+
 #[derive(Debug, Serialize)]
 struct ErrorBody {
     error: String,
@@ -12,9 +14,7 @@ struct ErrorBody {
 pub enum AppError {
     PbAccountNotFound(String),
     PbAccountNotActive(String),
-    #[allow(dead_code)]
     NormalAccountNotFound(String),
-    #[allow(dead_code)]
     NormalAccountNotActive(String),
     PurposeTypeNotFound(String),
     InsufficientFunds {
@@ -52,6 +52,27 @@ pub enum AppError {
     /// An idempotency key was reused for a different request. The message
     /// names the key and what differs.
     IdempotencyKeyConflict(String),
+    /// The account can't move from `from` to `to` (nothing leaves Closed).
+    InvalidStatusTransition {
+        from: AccountStatus,
+        to: AccountStatus,
+    },
+    /// Closing refused: the account still holds `posted` across its
+    /// TigerBeetle accounts.
+    AccountNotEmpty {
+        posted: u64,
+    },
+    /// Closing refused: `pending` is held in open holds (pending credits and
+    /// debits) on the account.
+    AccountHasPendingTransactions {
+        pending: u64,
+    },
+    /// A status change waited too long for the account's row lock: another
+    /// status change holds it. A server error the caller retries.
+    StatusChangeInProgress,
+    /// TigerBeetle refused a transfer because an account in it is closed there:
+    /// the transfer raced the account's close.
+    TbAccountClosed,
     /// Transfer rejected by TigerBeetle because debit would exceed credits (overdraft).
     /// This is retryable with a fresh balance read.
     ExceedsBalance,
@@ -120,6 +141,24 @@ impl std::fmt::Display for AppError {
                 write!(f, "Payment {id} has already been fully refunded")
             }
             Self::IdempotencyKeyConflict(msg) => write!(f, "{msg}"),
+            Self::InvalidStatusTransition { from, to } => write!(
+                f,
+                "Cannot change account status from {} to {}",
+                from.as_str(),
+                to.as_str()
+            ),
+            Self::AccountNotEmpty { posted } => {
+                write!(f, "Account still holds {posted}; move it out before closing")
+            }
+            Self::AccountHasPendingTransactions { pending } => write!(
+                f,
+                "Account has {pending} in open holds; post or void them before closing"
+            ),
+            Self::StatusChangeInProgress => write!(
+                f,
+                "another status change on this account is in progress; retry"
+            ),
+            Self::TbAccountClosed => write!(f, "Account is closed in the ledger"),
             Self::ExceedsBalance => write!(f, "Transfer exceeds available balance"),
             Self::TbPendingAlreadyPosted => write!(f, "Pending TB transfer already posted"),
             Self::TbPendingAlreadyVoided => write!(f, "Pending TB transfer already voided"),
@@ -141,9 +180,9 @@ impl AppError {
     pub fn smithy_error_type(&self) -> &'static str {
         match self {
             Self::PbAccountNotFound(_) | Self::NormalAccountNotFound(_) => "AccountNotFoundError",
-            Self::PbAccountNotActive(_) | Self::NormalAccountNotActive(_) => {
-                "AccountNotActiveError"
-            }
+            Self::PbAccountNotActive(_)
+            | Self::NormalAccountNotActive(_)
+            | Self::TbAccountClosed => "AccountNotActiveError",
             Self::PurposeTypeNotFound(_) => "PurposeTypeNotFoundError",
             Self::InsufficientFunds { .. } | Self::ExceedsBalance => "InsufficientFundsError",
             Self::InvalidMcc { .. } => "InvalidMccError",
@@ -161,10 +200,15 @@ impl AppError {
             Self::RefundAmountInvalid { .. } => "RefundAmountInvalidError",
             Self::PaymentFullyRefunded(_) => "PaymentFullyRefundedError",
             Self::IdempotencyKeyConflict(_) => "IdempotencyKeyConflictError",
+            Self::InvalidStatusTransition { .. } => "InvalidStatusTransitionError",
+            Self::AccountNotEmpty { .. } => "AccountNotEmptyError",
+            Self::AccountHasPendingTransactions { .. } => "AccountHasPendingTransactionsError",
             Self::Validation(_) => "ValidationError",
             Self::Unauthorized(_) => "UnauthorizedError",
             Self::Forbidden(_) => "ForbiddenError",
-            Self::TigerBeetleError(_) | Self::DatabaseError(_) => "InternalServerError",
+            Self::StatusChangeInProgress | Self::TigerBeetleError(_) | Self::DatabaseError(_) => {
+                "InternalServerError"
+            }
         }
     }
 }
@@ -202,6 +246,17 @@ impl IntoResponse for AppError {
             }
             AppError::PaymentFullyRefunded(_) => (StatusCode::CONFLICT, "PaymentFullyRefunded"),
             AppError::IdempotencyKeyConflict(_) => (StatusCode::CONFLICT, "IdempotencyKeyConflict"),
+            AppError::InvalidStatusTransition { .. } => {
+                (StatusCode::CONFLICT, "InvalidStatusTransition")
+            }
+            AppError::AccountNotEmpty { .. } => (StatusCode::CONFLICT, "AccountNotEmpty"),
+            AppError::AccountHasPendingTransactions { .. } => {
+                (StatusCode::CONFLICT, "AccountHasPendingTransactions")
+            }
+            AppError::StatusChangeInProgress => {
+                (StatusCode::INTERNAL_SERVER_ERROR, "StatusChangeInProgress")
+            }
+            AppError::TbAccountClosed => (StatusCode::CONFLICT, "AccountNotActive"),
             AppError::ExceedsBalance => (StatusCode::UNPROCESSABLE_ENTITY, "InsufficientFunds"),
             AppError::TbPendingAlreadyPosted
             | AppError::TbPendingAlreadyVoided
@@ -369,6 +424,22 @@ mod smithy_error_type_tests {
     }
 
     #[tokio::test]
+    async fn a_status_change_that_waited_too_long_for_the_account_is_a_retryable_server_error() {
+        let resp = AppError::StatusChangeInProgress.into_response();
+        assert_eq!(resp.status(), axum::http::StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(
+            resp.headers().get("x-amzn-errortype").unwrap(),
+            "InternalServerError"
+        );
+        let body = body_json(resp).await;
+        assert_eq!(body["error"], "StatusChangeInProgress");
+        assert_eq!(
+            body["message"],
+            "another status change on this account is in progress; retry"
+        );
+    }
+
+    #[tokio::test]
     async fn response_names_the_shape_in_the_errortype_header() {
         let resp = AppError::PbAccountNotActive("acc-1".into()).into_response();
         assert_eq!(resp.status(), axum::http::StatusCode::CONFLICT);
@@ -433,6 +504,14 @@ mod smithy_error_type_tests {
             },
             AppError::PaymentFullyRefunded("t".into()),
             AppError::IdempotencyKeyConflict("k".into()),
+            AppError::InvalidStatusTransition {
+                from: AccountStatus::Closed,
+                to: AccountStatus::Active,
+            },
+            AppError::AccountNotEmpty { posted: 1 },
+            AppError::AccountHasPendingTransactions { pending: 1 },
+            AppError::StatusChangeInProgress,
+            AppError::TbAccountClosed,
             AppError::ExceedsBalance,
             AppError::TbPendingAlreadyPosted,
             AppError::TbPendingAlreadyVoided,

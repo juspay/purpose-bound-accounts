@@ -1,9 +1,17 @@
-use std::time::{Duration, SystemTime};
+//! TigerBeetle access. The methods are split by concern across `impl
+//! LedgerRepo` blocks: this file (accounts, balances, transfers, single
+//! holds), `linked_chains` (holds posted or voided as one linked chain),
+//! `account_closing` (account state, close and reopen) and `explorer`
+//! (read-only queries for the admin explorer).
 
-use chrono::{DateTime, Utc};
+mod account_closing;
+mod explorer;
+mod linked_chains;
+
+pub use account_closing::LedgerAccountState;
+pub use linked_chains::LinkedEventOutcome;
 
 use crate::domain::pool::PoolBalance;
-use crate::domain::tb_explorer::{TbAccountView, TbBalanceView, TbTransferView};
 use crate::error::AppError;
 use tb::account::Flags as AccountFlags;
 use tb::error::CreateTransferErrorKind;
@@ -31,15 +39,35 @@ const INTERNAL_TRANSFER_CODE: u16 = 400;
 const PENDING_INTERNAL_TRANSFER_CODE: u16 = 401;
 pub const INTERNAL_TRANSFER_REVERSAL_CODE: u16 = 410;
 pub const PAYMENT_REFUND_CODE: u16 = 210;
+/// Counterparty of the zero-amount pending transfers that close accounts.
+pub const ACCOUNT_CLOSING_TB_ID: u128 = u128::MAX - 15;
+/// Transfer code of those closing transfers.
+pub const ACCOUNT_CLOSING_CODE: u16 = 900;
 
-#[allow(dead_code)]
-#[derive(Debug, Clone, Copy)]
+/// One TigerBeetle account's balance.
+#[derive(Debug, Clone, Copy, Default)]
 pub struct SingleBalance {
+    /// Posted credits minus posted debits.
     pub posted: u64,
+    /// Pending credits.
     pub pending: u64,
+    /// Pending debits: holds that will take money out.
+    pub pending_debits: u64,
 }
 
-fn generate_transfer_id() -> u128 {
+impl SingleBalance {
+    /// Money that can be spent now: posted minus pending debits.
+    pub fn available(&self) -> u64 {
+        self.posted.saturating_sub(self.pending_debits)
+    }
+}
+
+/// A TigerBeetle amount as `u64`, saturating.
+fn to_u64(amount: u128) -> u64 {
+    u64::try_from(amount).unwrap_or(u64::MAX)
+}
+
+pub(crate) fn generate_transfer_id() -> u128 {
     u128::from_be_bytes(*Uuid::now_v7().as_bytes())
 }
 
@@ -87,6 +115,13 @@ impl LedgerRepo {
             Err(e) => {
                 tracing::warn!("Sentinel account creation returned: {e:?} (may already exist)");
             }
+        }
+        // Created on its own: the chain above fails as a whole when any of
+        // its accounts already exists, so a sentinel added to it would never
+        // be created on an existing ledger.
+        let closing = tb::Account::new(ACCOUNT_CLOSING_TB_ID, LEDGER_INR_PAISA, CODE_SENTINEL);
+        if let Err(e) = self.client.create_accounts(vec![closing]).await {
+            tracing::warn!("Account-closing sentinel creation returned: {e:?} (may already exist)");
         }
         Ok(())
     }
@@ -174,33 +209,26 @@ impl LedgerRepo {
             .await
             .map_err(|e| AppError::TigerBeetleError(format!("lookup_accounts failed: {e:?}")))?;
 
-        let mut self_balance: u64 = 0;
-        let mut others_balance: u64 = 0;
-        let mut pending_self: u64 = 0;
-        let mut pending_others: u64 = 0;
-
+        let mut balance = PoolBalance::default();
         for account in &accounts {
-            let posted = account
-                .credits_posted()
-                .saturating_sub(account.debits_posted());
-            let posted_u64 = u64::try_from(posted).unwrap_or(u64::MAX);
-            let pending = u64::try_from(account.credits_pending()).unwrap_or(u64::MAX);
-
+            let posted = to_u64(
+                account
+                    .credits_posted()
+                    .saturating_sub(account.debits_posted()),
+            );
+            let pending = to_u64(account.credits_pending());
+            let pending_debits = to_u64(account.debits_pending());
             if account.id() == self_id {
-                self_balance = posted_u64;
-                pending_self = pending;
+                balance.self_contribution = posted;
+                balance.pending_self = pending;
+                balance.pending_debits_self = pending_debits;
             } else if account.id() == others_id {
-                others_balance = posted_u64;
-                pending_others = pending;
+                balance.others_contribution = posted;
+                balance.pending_others = pending;
+                balance.pending_debits_others = pending_debits;
             }
         }
-
-        Ok(PoolBalance {
-            self_contribution: self_balance,
-            others_contribution: others_balance,
-            pending_self,
-            pending_others,
-        })
+        Ok(balance)
     }
 
     pub async fn create_transfer(
@@ -534,7 +562,6 @@ impl LedgerRepo {
         Ok((id_self, id_others))
     }
 
-    #[allow(dead_code)]
     pub async fn get_single_balance(&self, tb_account_id: u128) -> Result<SingleBalance, AppError> {
         let accounts = self
             .client
@@ -542,199 +569,20 @@ impl LedgerRepo {
             .await
             .map_err(|e| AppError::TigerBeetleError(format!("lookup_accounts failed: {e:?}")))?;
 
-        let mut posted: u64 = 0;
-        let mut pending: u64 = 0;
-
-        for account in &accounts {
-            if account.id() == tb_account_id {
-                let net = account
-                    .credits_posted()
-                    .saturating_sub(account.debits_posted());
-                posted = u64::try_from(net).unwrap_or(u64::MAX);
-                pending = u64::try_from(account.credits_pending()).unwrap_or(u64::MAX);
-            }
-        }
-
-        Ok(SingleBalance { posted, pending })
-    }
-
-    // ----- Explorer methods (read-only queries for /admin/tb) -----
-
-    pub async fn explorer_lookup_accounts(
-        &self,
-        ids: Vec<u128>,
-    ) -> Result<Vec<TbAccountView>, AppError> {
-        if ids.is_empty() {
-            return Ok(Vec::new());
-        }
-        let accounts =
-            self.client.lookup_accounts(ids).await.map_err(|e| {
-                AppError::TigerBeetleError(format!("lookup_accounts failed: {e:?}"))
-            })?;
-        Ok(accounts.iter().map(TbAccountView::from_account).collect())
-    }
-
-    pub async fn explorer_lookup_transfers(
-        &self,
-        ids: Vec<u128>,
-    ) -> Result<Vec<TbTransferView>, AppError> {
-        if ids.is_empty() {
-            return Ok(Vec::new());
-        }
-        let transfers =
-            self.client.lookup_transfers(ids).await.map_err(|e| {
-                AppError::TigerBeetleError(format!("lookup_transfers failed: {e:?}"))
-            })?;
-        Ok(transfers
+        Ok(accounts
             .iter()
-            .map(TbTransferView::from_transfer)
-            .collect())
+            .find(|account| account.id() == tb_account_id)
+            .map(|account| SingleBalance {
+                posted: to_u64(
+                    account
+                        .credits_posted()
+                        .saturating_sub(account.debits_posted()),
+                ),
+                pending: to_u64(account.credits_pending()),
+                pending_debits: to_u64(account.debits_pending()),
+            })
+            .unwrap_or_default())
     }
-
-    #[allow(clippy::too_many_arguments)]
-    pub async fn explorer_query_accounts(
-        &self,
-        ledger: u32,
-        code: u16,
-        timestamp_min: Option<DateTime<Utc>>,
-        timestamp_max: Option<DateTime<Utc>>,
-        limit: u32,
-        reversed: bool,
-    ) -> Result<Vec<TbAccountView>, AppError> {
-        let limit = limit.clamp(1, 8190);
-        let mut filter = tb::core::query_filter::QueryFilter::new(limit)
-            .with_ledger(ledger)
-            .with_code(code);
-        if let Some(ts) = timestamp_min.and_then(datetime_to_system_time) {
-            filter = filter.with_timestamp_min(ts);
-        }
-        if let Some(ts) = timestamp_max.and_then(datetime_to_system_time) {
-            filter = filter.with_timestamp_max(ts);
-        }
-        if reversed {
-            filter = filter.with_flags(tb::core::query_filter::Flags::REVERSED);
-        }
-        let accounts = self
-            .client
-            .query_accounts(Box::new(filter))
-            .await
-            .map_err(|e| AppError::TigerBeetleError(format!("query_accounts failed: {e:?}")))?;
-        Ok(accounts.iter().map(TbAccountView::from_account).collect())
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub async fn explorer_query_transfers(
-        &self,
-        ledger: u32,
-        code: u16,
-        timestamp_min: Option<DateTime<Utc>>,
-        timestamp_max: Option<DateTime<Utc>>,
-        limit: u32,
-        reversed: bool,
-    ) -> Result<Vec<TbTransferView>, AppError> {
-        let limit = limit.clamp(1, 8190);
-        let mut filter = tb::core::query_filter::QueryFilter::new(limit)
-            .with_ledger(ledger)
-            .with_code(code);
-        if let Some(ts) = timestamp_min.and_then(datetime_to_system_time) {
-            filter = filter.with_timestamp_min(ts);
-        }
-        if let Some(ts) = timestamp_max.and_then(datetime_to_system_time) {
-            filter = filter.with_timestamp_max(ts);
-        }
-        if reversed {
-            filter = filter.with_flags(tb::core::query_filter::Flags::REVERSED);
-        }
-        let transfers = self
-            .client
-            .query_transfers(Box::new(filter))
-            .await
-            .map_err(|e| AppError::TigerBeetleError(format!("query_transfers failed: {e:?}")))?;
-        Ok(transfers
-            .iter()
-            .map(TbTransferView::from_transfer)
-            .collect())
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub async fn explorer_account_transfers(
-        &self,
-        account_id: u128,
-        include_debits: bool,
-        include_credits: bool,
-        reversed: bool,
-        timestamp_min: Option<DateTime<Utc>>,
-        timestamp_max: Option<DateTime<Utc>>,
-        limit: u32,
-    ) -> Result<Vec<TbTransferView>, AppError> {
-        let limit = limit.clamp(1, 8190);
-        let mut flags = tb::account::FilterFlags::empty();
-        if include_debits {
-            flags |= tb::account::FilterFlags::DEBITS;
-        }
-        if include_credits {
-            flags |= tb::account::FilterFlags::CREDITS;
-        }
-        if reversed {
-            flags |= tb::account::FilterFlags::REVERSED;
-        }
-        let mut filter = tb::account::Filter::new(account_id, limit).with_flags(flags);
-        if let Some(ts) = timestamp_min.and_then(datetime_to_system_time) {
-            filter = filter.with_timestamp_min(ts);
-        }
-        if let Some(ts) = timestamp_max.and_then(datetime_to_system_time) {
-            filter = filter.with_timestamp_max(ts);
-        }
-        let transfers = self
-            .client
-            .get_account_transfers(Box::new(filter))
-            .await
-            .map_err(|e| {
-                AppError::TigerBeetleError(format!("get_account_transfers failed: {e:?}"))
-            })?;
-        Ok(transfers
-            .iter()
-            .map(TbTransferView::from_transfer)
-            .collect())
-    }
-
-    pub async fn explorer_account_balances(
-        &self,
-        account_id: u128,
-        reversed: bool,
-        timestamp_min: Option<DateTime<Utc>>,
-        timestamp_max: Option<DateTime<Utc>>,
-        limit: u32,
-    ) -> Result<Vec<TbBalanceView>, AppError> {
-        let limit = limit.clamp(1, 8190);
-        let mut flags = tb::account::FilterFlags::DEBITS | tb::account::FilterFlags::CREDITS;
-        if reversed {
-            flags |= tb::account::FilterFlags::REVERSED;
-        }
-        let mut filter = tb::account::Filter::new(account_id, limit).with_flags(flags);
-        if let Some(ts) = timestamp_min.and_then(datetime_to_system_time) {
-            filter = filter.with_timestamp_min(ts);
-        }
-        if let Some(ts) = timestamp_max.and_then(datetime_to_system_time) {
-            filter = filter.with_timestamp_max(ts);
-        }
-        let balances = self
-            .client
-            .get_account_balances(Box::new(filter))
-            .await
-            .map_err(|e| {
-                AppError::TigerBeetleError(format!("get_account_balances failed: {e:?}"))
-            })?;
-        Ok(balances.iter().map(TbBalanceView::from_balance).collect())
-    }
-}
-
-fn datetime_to_system_time(dt: DateTime<Utc>) -> Option<SystemTime> {
-    let nanos: u128 = (dt.timestamp() as i128 * 1_000_000_000
-        + dt.timestamp_subsec_nanos() as i128)
-        .try_into()
-        .ok()?;
-    Some(SystemTime::UNIX_EPOCH + Duration::from_nanos(nanos.try_into().ok()?))
 }
 
 /// Classify a TigerBeetle error from post/void pending into an AppError: the
@@ -772,23 +620,42 @@ fn map_pending_resolution_kind(kind: CreateTransferErrorKind) -> Option<AppError
     }
 }
 
-/// Classify a TigerBeetle transfer error into an appropriate AppError.
-/// Returns `ExceedsBalance` for overdraft rejections (retryable), generic error otherwise.
+/// Classify a TigerBeetle transfer error into an AppError: a closed account
+/// (the transfer raced a close) is `TbAccountClosed`; an overdraft is
+/// `ExceedsBalance` (retryable); anything else the generic error.
 fn classify_transfer_error(e: tb::error::CreateTransfersError, context: &str) -> AppError {
     if let tb::error::CreateTransfersError::Api(ref api_err) = e {
-        let is_balance_exceeded = api_err.as_slice().iter().any(|individual| {
-            matches!(
-                individual.kind(),
-                CreateTransferErrorKind::ExceedsCredits
-                    | CreateTransferErrorKind::ExceedsDebits
-                    | CreateTransferErrorKind::LinkedEventFailed
-            )
-        });
-        if is_balance_exceeded {
-            return AppError::ExceedsBalance;
+        let kinds: Vec<CreateTransferErrorKind> =
+            api_err.as_slice().iter().map(|i| i.kind()).collect();
+        if let Some(mapped) = classify_transfer_kinds(&kinds) {
+            return mapped;
         }
     }
     AppError::TigerBeetleError(format!("{context} failed: {e:?}"))
+}
+
+/// Pure part of `classify_transfer_error`. A closed account wins over the
+/// `LinkedEventFailed` the other events of its chain report.
+fn classify_transfer_kinds(kinds: &[CreateTransferErrorKind]) -> Option<AppError> {
+    let closed = kinds.iter().any(|kind| {
+        matches!(
+            kind,
+            CreateTransferErrorKind::DebitAccountAlreadyClosed
+                | CreateTransferErrorKind::CreditAccountAlreadyClosed
+        )
+    });
+    if closed {
+        return Some(AppError::TbAccountClosed);
+    }
+    let short = kinds.iter().any(|kind| {
+        matches!(
+            kind,
+            CreateTransferErrorKind::ExceedsCredits
+                | CreateTransferErrorKind::ExceedsDebits
+                | CreateTransferErrorKind::LinkedEventFailed
+        )
+    });
+    short.then_some(AppError::ExceedsBalance)
 }
 
 #[cfg(test)]
@@ -822,5 +689,58 @@ mod pending_resolution_tests {
     #[test]
     fn other_kinds_are_left_to_the_generic_error() {
         assert!(map_pending_resolution_kind(CreateTransferErrorKind::ExceedsCredits).is_none());
+    }
+}
+
+#[cfg(test)]
+mod single_balance_tests {
+    use super::*;
+
+    #[test]
+    fn available_is_posted_minus_pending_debits_and_never_negative() {
+        let balance = SingleBalance {
+            posted: 5000,
+            pending: 700,
+            pending_debits: 4000,
+        };
+        assert_eq!(balance.available(), 1000);
+        let overdrawn = SingleBalance {
+            posted: 100,
+            pending: 0,
+            pending_debits: 500,
+        };
+        assert_eq!(overdrawn.available(), 0);
+    }
+}
+
+#[cfg(test)]
+mod transfer_error_tests {
+    use super::*;
+
+    #[test]
+    fn a_closed_account_is_its_own_error_even_inside_a_chain() {
+        let kinds = [
+            CreateTransferErrorKind::LinkedEventFailed,
+            CreateTransferErrorKind::CreditAccountAlreadyClosed,
+        ];
+        assert!(matches!(
+            classify_transfer_kinds(&kinds),
+            Some(AppError::TbAccountClosed)
+        ));
+    }
+
+    #[test]
+    fn an_overdraft_is_exceeds_balance() {
+        assert!(matches!(
+            classify_transfer_kinds(&[CreateTransferErrorKind::ExceedsCredits]),
+            Some(AppError::ExceedsBalance)
+        ));
+    }
+
+    #[test]
+    fn anything_else_is_left_to_the_generic_error() {
+        assert!(
+            classify_transfer_kinds(&[CreateTransferErrorKind::DebitAccountNotFound]).is_none()
+        );
     }
 }

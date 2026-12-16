@@ -94,6 +94,26 @@ operation GetPBAccountBalance with [AccountOperation] {
 
         @required
         pending_others: Money
+
+        /// Pending debits on the self pool: holds that will take money out.
+        @required
+        pending_debits_self: Money
+
+        /// Pending debits on the others pool.
+        @required
+        pending_debits_others: Money
+
+        /// Self-pool money that can be spent now: posted minus pending debits.
+        @required
+        available_self: Money
+
+        /// Others-pool money that can be spent now.
+        @required
+        available_others: Money
+
+        /// available_self + available_others.
+        @required
+        available_total: Money
     }
 }
 
@@ -124,6 +144,26 @@ operation GetBalance with [AccountOperation] {
 
         @required
         pending_others: Money
+
+        /// Pending debits on the self pool: holds that will take money out.
+        @required
+        pending_debits_self: Money
+
+        /// Pending debits on the others pool.
+        @required
+        pending_debits_others: Money
+
+        /// Self-pool money that can be spent now: posted minus pending debits.
+        @required
+        available_self: Money
+
+        /// Others-pool money that can be spent now.
+        @required
+        available_others: Money
+
+        /// available_self + available_others.
+        @required
+        available_total: Money
     }
 }
 
@@ -139,6 +179,12 @@ operation UpdatePBAccountStatus with [AccountOperation] {
         status: Status
     }
     output := with [AccountMixin] {}
+    errors: [
+        ValidationError
+        InvalidStatusTransitionError
+        AccountNotEmptyError
+        AccountHasPendingTransactionsError
+    ]
 }
 
 @deprecated(message: "Use UpdatePBAccountStatus.", since: "2026-05-08")
@@ -153,6 +199,12 @@ operation UpdateAccountStatus with [AccountOperation] {
         status: Status
     }
     output := with [AccountMixin] {}
+    errors: [
+        ValidationError
+        InvalidStatusTransitionError
+        AccountNotEmptyError
+        AccountHasPendingTransactionsError
+    ]
 }
 
 /// Shared account fields.
@@ -200,6 +252,37 @@ structure AccountNotFoundError {
 @error("client")
 @httpError(409)
 structure AccountNotActiveError {
+    @required
+    error: String
+    @required
+    message: String
+}
+
+/// The account can't move to the requested status: a closed account stays
+/// closed.
+@error("client")
+@httpError(409)
+structure InvalidStatusTransitionError {
+    @required
+    error: String
+    @required
+    message: String
+}
+
+/// The account can't close: it still holds money. Move it out first.
+@error("client")
+@httpError(409)
+structure AccountNotEmptyError {
+    @required
+    error: String
+    @required
+    message: String
+}
+
+/// The account can't close: it has open holds. Post or void them first.
+@error("client")
+@httpError(409)
+structure AccountHasPendingTransactionsError {
     @required
     error: String
     @required

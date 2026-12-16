@@ -131,6 +131,11 @@ if builder.others_contribution.is_none() { builder.others_contribution = Some(De
 if builder.total.is_none() { builder.total = Some(Default::default()) }
 if builder.pending_self.is_none() { builder.pending_self = Some(Default::default()) }
 if builder.pending_others.is_none() { builder.pending_others = Some(Default::default()) }
+if builder.pending_debits_self.is_none() { builder.pending_debits_self = Some(Default::default()) }
+if builder.pending_debits_others.is_none() { builder.pending_debits_others = Some(Default::default()) }
+if builder.available_self.is_none() { builder.available_self = Some(Default::default()) }
+if builder.available_others.is_none() { builder.available_others = Some(Default::default()) }
+if builder.available_total.is_none() { builder.available_total = Some(Default::default()) }
                 builder
             }
 
@@ -148,6 +153,8 @@ pub(crate) fn get_normal_account_balance_output_output_correct_errors(mut builde
                 if builder.account_id.is_none() { builder.account_id = Some(Default::default()) }
 if builder.balance.is_none() { builder.balance = Some(Default::default()) }
 if builder.pending.is_none() { builder.pending = Some(Default::default()) }
+if builder.pending_debits.is_none() { builder.pending_debits = Some(Default::default()) }
+if builder.available.is_none() { builder.available = Some(Default::default()) }
                 builder
             }
 
@@ -169,6 +176,11 @@ if builder.others_contribution.is_none() { builder.others_contribution = Some(De
 if builder.total.is_none() { builder.total = Some(Default::default()) }
 if builder.pending_self.is_none() { builder.pending_self = Some(Default::default()) }
 if builder.pending_others.is_none() { builder.pending_others = Some(Default::default()) }
+if builder.pending_debits_self.is_none() { builder.pending_debits_self = Some(Default::default()) }
+if builder.pending_debits_others.is_none() { builder.pending_debits_others = Some(Default::default()) }
+if builder.available_self.is_none() { builder.available_self = Some(Default::default()) }
+if builder.available_others.is_none() { builder.available_others = Some(Default::default()) }
+if builder.available_total.is_none() { builder.available_total = Some(Default::default()) }
                 builder
             }
 
@@ -405,6 +417,24 @@ if builder.amount.is_none() { builder.amount = Some(Default::default()) }
 if builder.status.is_none() { builder.status = Some(Default::default()) }
 if builder.correlation_id.is_none() { builder.correlation_id = Some(Default::default()) }
 if builder.created_at.is_none() { builder.created_at = Some(::aws_smithy_types::DateTime::from_fractional_secs(0, 0_f64)) }
+                builder
+            }
+
+pub(crate) fn invalid_status_transition_error_correct_errors(mut builder: crate::types::error::builders::InvalidStatusTransitionErrorBuilder) -> crate::types::error::builders::InvalidStatusTransitionErrorBuilder {
+                if builder.error.is_none() { builder.error = Some(Default::default()) }
+if builder.message.is_none() { builder.message = Some(Default::default()) }
+                builder
+            }
+
+pub(crate) fn account_not_empty_error_correct_errors(mut builder: crate::types::error::builders::AccountNotEmptyErrorBuilder) -> crate::types::error::builders::AccountNotEmptyErrorBuilder {
+                if builder.error.is_none() { builder.error = Some(Default::default()) }
+if builder.message.is_none() { builder.message = Some(Default::default()) }
+                builder
+            }
+
+pub(crate) fn account_has_pending_transactions_error_correct_errors(mut builder: crate::types::error::builders::AccountHasPendingTransactionsErrorBuilder) -> crate::types::error::builders::AccountHasPendingTransactionsErrorBuilder {
+                if builder.error.is_none() { builder.error = Some(Default::default()) }
+if builder.message.is_none() { builder.message = Some(Default::default()) }
                 builder
             }
 
