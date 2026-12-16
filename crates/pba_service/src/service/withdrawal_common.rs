@@ -20,7 +20,7 @@ mod record;
 mod replay;
 mod resolve;
 
-pub use record::{check_available, record_or_replay, Debit};
+pub use record::{record_or_replay, Debit};
 pub use replay::replay;
 pub use resolve::{resolve_withdrawal, WithdrawalAccounts};
 

@@ -1,6 +1,7 @@
-//! Recording a withdrawal: its row, its destination and its TigerBeetle
-//! transfer, at once or behind a hold, in one PG transaction; or, when a
-//! concurrent request with the same key committed first, replaying it.
+//! Recording a withdrawal: the balance check, then its row, its destination
+//! and its TigerBeetle transfer, at once or behind a hold, in one PG
+//! transaction; or, when a concurrent request with the same key committed
+//! first, replaying it.
 
 use sqlx::{Postgres, Transaction as PgTransaction};
 use uuid::Uuid;
@@ -13,6 +14,7 @@ use crate::domain::transaction::{
 use crate::error::AppError;
 use crate::repository::ledger_repo::{LedgerRepo, WITHDRAWAL_SETTLEMENT_TB_ID};
 use crate::repository::transaction_repo::TransactionRepo;
+use crate::service::idempotency::committed_row_or;
 
 /// The account a withdrawal debits.
 #[derive(Debug, Clone, Copy)]
@@ -29,11 +31,7 @@ pub struct Debit {
 
 /// Refuses a withdrawal larger than what the account can give now: its
 /// posted balance minus open holds. TigerBeetle stays the final guard.
-pub async fn check_available(
-    ledger: &LedgerRepo,
-    debit: &Debit,
-    amount: u64,
-) -> Result<(), AppError> {
+async fn check_available(ledger: &LedgerRepo, debit: &Debit, amount: u64) -> Result<(), AppError> {
     let available = ledger
         .get_single_balance(debit.tb_account_id)
         .await?
@@ -47,16 +45,18 @@ pub async fn check_available(
     Ok(())
 }
 
-/// Records the withdrawal `request` asks for (`record_withdrawal`), or
-/// replays the one a concurrent request with the same key committed first.
+/// Checks the balance and records the withdrawal `request` asks for
+/// (`record_withdrawal`), or replays the one a concurrent request with the
+/// same key committed first.
 ///
-/// Both requests can find the key unused before either commits. The unique
-/// index on the key then makes the later insert wait for the first request
-/// and refuse its row once that request commits, before any money moves.
-/// That request's transaction is rolled back by then, so the key's row is
-/// read on the pool, with no connection or lock held, and replayed: the
-/// first withdrawal when the requests match, `IdempotencyKeyConflict` when
-/// they don't.
+/// Both requests can find the key unused before either commits. Once the
+/// first commits, the later one fails before any money moves: the unique
+/// index on the key makes its insert wait and then refuses it, or the
+/// balance check sees what the first one took. Its transaction is rolled
+/// back by then, so the key is looked up again on the pool, with no
+/// connection or lock held (`committed_row_or`), and the row it finds is
+/// replayed: the first withdrawal when the requests match,
+/// `IdempotencyKeyConflict` when they don't. With no row, the error stands.
 pub async fn record_or_replay(
     ledger: &LedgerRepo,
     transactions: &TransactionRepo,
@@ -64,8 +64,12 @@ pub async fn record_or_replay(
     request: &NewWithdrawal<'_>,
     timeout: Option<u32>,
 ) -> Result<WithdrawalResult, AppError> {
-    match record_withdrawal(ledger, transactions, debit, request, timeout).await {
-        Ok(row) => {
+    let recorded = match check_available(ledger, debit, request.amount).await {
+        Ok(()) => record_withdrawal(ledger, transactions, debit, request, timeout).await,
+        Err(error) => Err(error),
+    };
+    match (recorded, request.idempotency_key) {
+        (Ok(row), _) => {
             tracing::info!(
                 withdrawal_id = %row.id,
                 account_kind = debit.account_kind.as_str(),
@@ -76,45 +80,26 @@ pub async fn record_or_replay(
             );
             Ok(WithdrawalResult::from_row(&row))
         }
-        Err(AppError::IdempotencyKeyConflict(message)) => match request.idempotency_key {
-            Some(key) => replay_committed(transactions, debit, request, key).await,
-            None => Err(AppError::IdempotencyKeyConflict(message)),
-        },
-        Err(e) => Err(e),
+        (Err(error), Some(key)) => {
+            let existing = committed_row_or(
+                transactions,
+                debit.account_kind,
+                debit.account_id,
+                key,
+                error,
+            )
+            .await?;
+            replay(
+                &existing,
+                debit.account_kind,
+                debit.account_id,
+                debit.pool,
+                request,
+                key,
+            )
+        }
+        (Err(error), None) => Err(error),
     }
-}
-
-/// Replays `request` against the row a concurrent request committed with
-/// `key`. A key the unique index refused but no row has is a
-/// `DatabaseError`.
-async fn replay_committed(
-    transactions: &TransactionRepo,
-    debit: &Debit,
-    request: &NewWithdrawal<'_>,
-    key: &str,
-) -> Result<WithdrawalResult, AppError> {
-    let existing = transactions
-        .find_by_idempotency_key(debit.account_kind, debit.account_id, key)
-        .await?
-        .ok_or_else(|| {
-            AppError::DatabaseError(format!(
-                "idempotency key '{key}' was refused as used, but no withdrawal has it"
-            ))
-        })?;
-    tracing::info!(
-        withdrawal_id = %existing.id,
-        account_kind = debit.account_kind.as_str(),
-        account_id = %debit.account_id,
-        "A concurrent request committed the withdrawal's key first; replaying it"
-    );
-    replay(
-        &existing,
-        debit.account_kind,
-        debit.account_id,
-        debit.pool,
-        request,
-        key,
-    )
 }
 
 /// Records a withdrawal: its row, its destination and its TigerBeetle

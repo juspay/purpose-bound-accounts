@@ -14,8 +14,8 @@ use crate::repository::normal_account_repo::NormalAccountRepo;
 use crate::repository::transaction_repo::TransactionRepo;
 use crate::service::hold::HoldAction;
 use crate::service::withdrawal_common::{
-    check_available, record_or_replay, replay, resolve_withdrawal, Debit, NewWithdrawal,
-    WithdrawalAccounts, WithdrawalResult,
+    record_or_replay, replay, resolve_withdrawal, Debit, NewWithdrawal, WithdrawalAccounts,
+    WithdrawalResult,
 };
 
 /// TigerBeetle transfer code of normal-account withdrawals, holds and
@@ -87,7 +87,6 @@ impl NormalWithdrawalService {
             tb_account_id: account.tb_account_id,
             code: NORMAL_WITHDRAWAL_TRANSFER_CODE,
         };
-        check_available(&self.ledger_repo, &debit, request.amount).await?;
         record_or_replay(
             &self.ledger_repo,
             &self.transaction_repo,

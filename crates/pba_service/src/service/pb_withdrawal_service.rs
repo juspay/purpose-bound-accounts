@@ -15,8 +15,8 @@ use crate::repository::pb_account_repo::PbAccountRepo;
 use crate::repository::transaction_repo::TransactionRepo;
 use crate::service::hold::HoldAction;
 use crate::service::withdrawal_common::{
-    check_available, record_or_replay, replay, resolve_withdrawal, Debit, NewWithdrawal,
-    WithdrawalAccounts, WithdrawalResult,
+    record_or_replay, replay, resolve_withdrawal, Debit, NewWithdrawal, WithdrawalAccounts,
+    WithdrawalResult,
 };
 
 /// TigerBeetle transfer code of PB withdrawals, holds and withdrawals made
@@ -90,7 +90,6 @@ impl PbWithdrawalService {
             tb_account_id: account.tb_self_account_id,
             code: WITHDRAWAL_TRANSFER_CODE,
         };
-        check_available(&self.ledger_repo, &debit, request.amount).await?;
         record_or_replay(
             &self.ledger_repo,
             &self.transaction_repo,
