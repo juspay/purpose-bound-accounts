@@ -2,10 +2,28 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[allow(dead_code)]
 pub enum PoolType {
     SelfContribution,
     OthersContribution,
+}
+
+impl PoolType {
+    /// The pool's name in requests and rows: `self` or `others`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::SelfContribution => "self",
+            Self::OthersContribution => "others",
+        }
+    }
+
+    /// The pool a request or a row names; `None` for any other name.
+    pub fn parse(name: &str) -> Option<Self> {
+        match name {
+            "self" => Some(Self::SelfContribution),
+            "others" => Some(Self::OthersContribution),
+            _ => None,
+        }
+    }
 }
 
 /// The balances of both pools of an account, from TigerBeetle.
@@ -78,6 +96,22 @@ impl PaymentSplit {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pool_names_round_trip() {
+        for pool in [PoolType::SelfContribution, PoolType::OthersContribution] {
+            assert_eq!(PoolType::parse(pool.as_str()), Some(pool));
+        }
+        assert_eq!(PoolType::SelfContribution.as_str(), "self");
+        assert_eq!(PoolType::OthersContribution.as_str(), "others");
+    }
+
+    #[test]
+    fn an_unknown_pool_name_is_none() {
+        for name in ["both", "Self", ""] {
+            assert_eq!(PoolType::parse(name), None, "{name:?}");
+        }
+    }
 
     fn posted(self_contribution: u64, others_contribution: u64) -> PoolBalance {
         PoolBalance {

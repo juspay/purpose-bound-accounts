@@ -33,9 +33,15 @@
 
 use std::future::Future;
 
+use sqlx::{Postgres, Transaction as PgTransaction};
+
+use crate::domain::account::AccountUse;
+use crate::domain::account_kind::AccountKind;
 use crate::domain::transaction::{TransactionRecord, TransactionStatus};
 use crate::error::AppError;
 use crate::repository::ledger_repo::{LedgerRepo, LinkedEventOutcome};
+use crate::repository::normal_account_repo::NormalAccountRepo;
+use crate::repository::pb_account_repo::PbAccountRepo;
 use crate::repository::transaction_repo::TransactionRepo;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -356,6 +362,35 @@ pub async fn resolve_single_row_hold(
         return Err(AppError::TransactionNotPending(row.id.to_string()));
     }
     Ok(updated)
+}
+
+/// Post and void of a hold recorded on two accounts (a transfer's legs)
+/// need each leg's account to allow them: a closed account on either side
+/// refuses. Reads the accounts on `tx`'s connection, so a caller that holds
+/// the legs' row locks takes no second pool connection.
+pub async fn legs_allow_hold_resolution(
+    tx: &mut PgTransaction<'_, Postgres>,
+    pb_accounts: &PbAccountRepo,
+    normal_accounts: &NormalAccountRepo,
+    legs: &[TransactionRecord],
+) -> Result<(), AppError> {
+    for leg in legs {
+        match leg.account_kind {
+            AccountKind::Normal => normal_accounts
+                .get_account_in_tx(tx, leg.account_id)
+                .await?
+                .status
+                .check(leg.account_id, AccountUse::HoldResolution)
+                .map_err(AppError::NormalAccountNotActive)?,
+            AccountKind::Pb => pb_accounts
+                .get_account_in_tx(tx, leg.account_id)
+                .await?
+                .status
+                .check(leg.account_id, AccountUse::HoldResolution)
+                .map_err(AppError::PbAccountNotActive)?,
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

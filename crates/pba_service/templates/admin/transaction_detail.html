@@ -11,6 +11,9 @@
     </div>
     <div class="page-actions">
         <a href="{{ prefix }}/admin/transactions" role="button" class="outline">← All transactions</a>
+        {% if let Some(transfer_id) = transfer_page %}
+        <a href="{{ prefix }}/admin/transfers/{{ transfer_id }}" role="button" id="open-transfer">Open transfer</a>
+        {% endif %}
         {% if can_post_or_void %}
         <form method="post" action="{{ prefix }}/admin/transactions/{{ id }}/post" class="inline-form" onsubmit="return confirm('Post this pending transaction? Funds will be committed.');">
             <button type="submit">Post</button>

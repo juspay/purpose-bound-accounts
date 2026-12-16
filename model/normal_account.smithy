@@ -2,19 +2,33 @@ $version: "2"
 namespace com.ppi.pba
 
 /// Create a new normal (non-purpose-bound) account.
+///
+/// With an `idempotency_key`, repeating the request returns the account the
+/// key first made, and completes it if an earlier attempt stopped part way.
+/// The same key with a different holder, origin or label returns
+/// IdempotencyKeyConflict. Without a key, every request makes a new account.
 @http(method: "POST", uri: "/normal-accounts", code: 201)
 operation CreateNormalAccount with [AuthenticatedOperation] {
     input := {
+        /// 1 to 255 characters, not blank.
         @required
         holder_id: String
 
         origin_ifsc: String
 
         origin_account_number: String
+
+        /// Free text stored with the account and returned; PBA never
+        /// interprets it. At most 256 characters.
+        label: String
+
+        /// 1 to 255 characters, unique across normal accounts.
+        idempotency_key: String
     }
     output := with [NormalAccountMixin] {}
     errors: [
         ValidationError
+        IdempotencyKeyConflictError
     ]
 }
 
@@ -30,14 +44,33 @@ operation GetNormalAccount with [AccountOperation] {
     output := with [NormalAccountMixin] {}
 }
 
-/// List all normal accounts.
+/// List normal accounts, newest first, a page at a time. With `holder_id`,
+/// only that holder's accounts; a holder may have several. A page holds at
+/// most 100 accounts: to read them all, page with `offset` until `total`.
+/// A negative `offset` or `limit` returns ValidationError.
 @readonly
 @http(method: "GET", uri: "/normal-accounts")
 operation ListNormalAccounts with [AuthenticatedOperation] {
+    input := {
+        /// Only this holder's accounts (exact match).
+        @httpQuery("holder_id")
+        holder_id: String
+
+        /// Accounts to skip; default 0.
+        @httpQuery("offset")
+        offset: Long
+
+        /// Accounts to return at most: default 50, read as 1 to 100 as the
+        /// transaction lists read theirs (0 as 1, more than 100 as 100). The
+        /// output's `limit` is the one applied.
+        @httpQuery("limit")
+        limit: Long
+    }
     output := {
         @required
         accounts: NormalAccountList
 
+        /// All the accounts that match, over every page.
         @required
         total: Long
 
@@ -47,6 +80,9 @@ operation ListNormalAccounts with [AuthenticatedOperation] {
         @required
         limit: Long
     }
+    errors: [
+        ValidationError
+    ]
 }
 
 /// Update normal account status (freeze, close, reactivate).
@@ -357,6 +393,9 @@ structure NormalAccountMixin {
     virtual_ifsc: String
 
     virtual_account_number: String
+
+    /// Free text given at create; PBA never interprets it.
+    label: String
 
     @required
     kyc_tier: String

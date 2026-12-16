@@ -797,8 +797,37 @@
         },
         "/normal-accounts": {
             "get": {
-                "description": "List all normal accounts.",
+                "description": "List normal accounts, newest first, a page at a time. With `holder_id`,\nonly that holder's accounts; a holder may have several. A page holds at\nmost 100 accounts: to read them all, page with `offset` until `total`.\nA negative `offset` or `limit` returns ValidationError.",
                 "operationId": "ListNormalAccounts",
+                "parameters": [
+                    {
+                        "name": "holder_id",
+                        "in": "query",
+                        "description": "Only this holder's accounts (exact match).",
+                        "schema": {
+                            "type": "string",
+                            "description": "Only this holder's accounts (exact match)."
+                        }
+                    },
+                    {
+                        "name": "offset",
+                        "in": "query",
+                        "description": "Accounts to skip; default 0.",
+                        "schema": {
+                            "type": "number",
+                            "description": "Accounts to skip; default 0."
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "description": "Accounts to return at most: default 50, read as 1 to 100 as the\ntransaction lists read theirs (0 as 1, more than 100 as 100). The\noutput's `limit` is the one applied.",
+                        "schema": {
+                            "type": "number",
+                            "description": "Accounts to return at most: default 50, read as 1 to 100 as the\ntransaction lists read theirs (0 as 1, more than 100 as 100). The\noutput's `limit` is the one applied."
+                        }
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "ListNormalAccounts 200 response",
@@ -806,6 +835,16 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/ListNormalAccountsResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "ValidationError 400 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponseContent"
                                 }
                             }
                         }
@@ -833,7 +872,7 @@
                 }
             },
             "post": {
-                "description": "Create a new normal (non-purpose-bound) account.",
+                "description": "Create a new normal (non-purpose-bound) account.\n\nWith an `idempotency_key`, repeating the request returns the account the\nkey first made, and completes it if an earlier attempt stopped part way.\nThe same key with a different holder, origin or label returns\nIdempotencyKeyConflict. Without a key, every request makes a new account.",
                 "operationId": "CreateNormalAccount",
                 "requestBody": {
                     "content": {
@@ -872,6 +911,16 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "IdempotencyKeyConflictError 409 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/IdempotencyKeyConflictErrorResponseContent"
                                 }
                             }
                         }
@@ -3236,6 +3285,256 @@
                 }
             }
         },
+        "/pb-accounts/{account_id}/transfers": {
+            "post": {
+                "description": "Transfer money from one pool of a PB account to a normal account.\n\nThe caller picks the pool (`self` or `others`) and the amount; PBA\ndoesn't know why the money moves and checks no link between the\nholders. Debits the pool and credits the normal account. Others-pool\nmoney can leave PBA this way: moved to a normal account, then withdrawn\nfrom it.\n\nThe PB account must allow money out (active or settling); the normal\naccount must allow money in (active). If the pool can give less than the\namount now (its balance minus open holds), returns InsufficientFunds with\nthe available amount.\n\nWithout `pending`, the transfer is made at once and is `posted`. With\n`pending`, it is a hold that reserves the money in the pool: post it with\nPostPBAccountTransfer, void it with VoidPBAccountTransfer. A hold neither\nposted nor voided within `timeout_seconds` (default: the service's hold\ntimeout) expires and is voided. A transfer to a normal account is never\nreversed.\n\n`category` is free text stored with the transfer; PBA never interprets\nit. Repeating a request with the same `idempotency_key` returns the first\ntransfer as it is now, whatever `pending`, `timeout_seconds`,\n`description` and `gateway_ref` the repeat sends. The same key with a\ndifferent destination, pool, amount or category returns\nIdempotencyKeyConflict.",
+                "operationId": "TransferFromPBAccount",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/TransferFromPBAccountRequestContent"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "parameters": [
+                    {
+                        "name": "account_id",
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "TransferFromPBAccount 201 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TransferFromPBAccountResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "ValidationError 400 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "UnauthorizedError 401 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "AccountNotFoundError 404 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AccountNotFoundErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "AccountNotActiveError 409 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AccountNotActiveErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "InsufficientFundsError 422 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InsufficientFundsErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "InternalServerError 500 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/pb-accounts/{account_id}/transfers/{transfer_id}/post": {
+            "post": {
+                "description": "Post a pending transfer to a normal account: the money leaves the pool\nand reaches the normal account. Posting a posted transfer returns it\nunchanged; posting a voided or expired one returns TransactionNotPending.",
+                "operationId": "PostPBAccountTransfer",
+                "parameters": [
+                    {
+                        "name": "account_id",
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    },
+                    {
+                        "name": "transfer_id",
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "PostPBAccountTransfer 200 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PostPBAccountTransferResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "UnauthorizedError 401 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "TransactionNotFoundError 404 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TransactionNotFoundErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "TransactionNotPendingError 409 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TransactionNotPendingErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "InternalServerError 500 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/pb-accounts/{account_id}/transfers/{transfer_id}/void": {
+            "post": {
+                "description": "Void a pending transfer to a normal account: the hold is released and\nthe money stays in the pool. Voiding a voided or expired transfer returns\nit voided; voiding a posted one returns TransactionNotPending.",
+                "operationId": "VoidPBAccountTransfer",
+                "parameters": [
+                    {
+                        "name": "account_id",
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    },
+                    {
+                        "name": "transfer_id",
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "VoidPBAccountTransfer 200 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/VoidPBAccountTransferResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "UnauthorizedError 401 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "TransactionNotFoundError 404 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TransactionNotFoundErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "TransactionNotPendingError 409 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TransactionNotPendingErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "InternalServerError 500 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/pb-accounts/{account_id}/withdrawals": {
             "post": {
                 "description": "Withdraw money from the self pool to a bank account outside PBA.\n\nOnly the self pool can be withdrawn. Debits the self pool and credits the\nwithdrawal settlement account. The account must allow money out (active\nor settling). If the self pool can give less than the amount now (its\nbalance minus open holds), returns InsufficientFunds with the available\namount.\n\nWithout `pending`, the withdrawal is made at once and is `settled`. With\n`pending`, it is a hold that reserves the money: post it with\nPostPBAccountWithdrawal when the payout succeeds, void it with\nVoidPBAccountWithdrawal when it fails. A hold neither posted nor voided\nwithin `timeout_seconds` (default: the service's hold timeout) expires\nand is voided.\n\nThe destination fields record where the money goes; PBA stores and\nreturns them and moves no real money. Put the payout reference in\n`gateway_ref`.\n\nRepeating a request with the same `idempotency_key` returns the first\nwithdrawal as it is now, whatever `pending`, `timeout_seconds` and\n`gateway_ref` the repeat sends. A hold may since have been posted,\nvoided or expired, so read `status`. The same key with a different\namount or destination returns IdempotencyKeyConflict.",
@@ -3767,13 +4066,22 @@
                 "type": "object",
                 "properties": {
                     "holder_id": {
-                        "type": "string"
+                        "type": "string",
+                        "description": "1 to 255 characters, not blank."
                     },
                     "origin_ifsc": {
                         "type": "string"
                     },
                     "origin_account_number": {
                         "type": "string"
+                    },
+                    "label": {
+                        "type": "string",
+                        "description": "Free text stored with the account and returned; PBA never\ninterprets it. At most 256 characters."
+                    },
+                    "idempotency_key": {
+                        "type": "string",
+                        "description": "1 to 255 characters, unique across normal accounts."
                     }
                 },
                 "required": [
@@ -3804,6 +4112,10 @@
                     },
                     "virtual_account_number": {
                         "type": "string"
+                    },
+                    "label": {
+                        "type": "string",
+                        "description": "Free text given at create; PBA never interprets it."
                     },
                     "kyc_tier": {
                         "type": "string"
@@ -4304,6 +4616,10 @@
                     "virtual_account_number": {
                         "type": "string"
                     },
+                    "label": {
+                        "type": "string",
+                        "description": "Free text given at create; PBA never interprets it."
+                    },
                     "kyc_tier": {
                         "type": "string"
                     },
@@ -4464,6 +4780,22 @@
                     "purpose_code"
                 ]
             },
+            "IdempotencyKeyConflictErrorResponseContent": {
+                "type": "object",
+                "description": "The idempotency key was already used for a different request; the message\nnames what differs. Also returned when a concurrent request with the same\nkey commits first: retrying with the same key returns that request's\nresult if the two requests match. Use a new key for a new request.",
+                "properties": {
+                    "error": {
+                        "type": "string"
+                    },
+                    "message": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "error",
+                    "message"
+                ]
+            },
             "InsufficientFundsErrorResponseContent": {
                 "type": "object",
                 "properties": {
@@ -4557,7 +4889,8 @@
                         }
                     },
                     "total": {
-                        "type": "number"
+                        "type": "number",
+                        "description": "All the accounts that match, over every page."
                     },
                     "offset": {
                         "type": "number"
@@ -4821,6 +5154,10 @@
                     },
                     "virtual_account_number": {
                         "type": "string"
+                    },
+                    "label": {
+                        "type": "string",
+                        "description": "Free text given at create; PBA never interprets it."
                     },
                     "kyc_tier": {
                         "type": "string"
@@ -5175,6 +5512,56 @@
                     "status"
                 ]
             },
+            "PostPBAccountTransferResponseContent": {
+                "type": "object",
+                "description": "A transfer from a PB account's pool to a normal account.",
+                "properties": {
+                    "transfer_id": {
+                        "type": "string",
+                        "description": "The PB-side row: post or void the transfer with this id."
+                    },
+                    "source_account_id": {
+                        "type": "string",
+                        "description": "The PB account."
+                    },
+                    "destination_account_id": {
+                        "type": "string",
+                        "description": "The normal account."
+                    },
+                    "pool": {
+                        "$ref": "#/components/schemas/PoolType"
+                    },
+                    "amount": {
+                        "type": "number",
+                        "description": "Monetary amount in the smallest currency unit (e.g., paise for INR)."
+                    },
+                    "category": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string",
+                        "description": "`pending`, `posted` or `voided`."
+                    },
+                    "correlation_id": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "description": "ISO 8601 date-time.",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "amount",
+                    "correlation_id",
+                    "created_at",
+                    "destination_account_id",
+                    "pool",
+                    "source_account_id",
+                    "status",
+                    "transfer_id"
+                ]
+            },
             "PostPBAccountWithdrawalResponseContent": {
                 "type": "object",
                 "description": "A withdrawal, from a PB account's self pool or a normal account.",
@@ -5522,7 +5909,7 @@
             },
             "Status": {
                 "type": "string",
-                "description": "Account status.\n- ACTIVE: every operation allowed.\n- SETTLING: money is being moved out. Refunds in, money out (withdrawals,\n  reversals) and post or void of holds are allowed; deposits, transfers in,\n  payments and transfers out are refused.\n- FROZEN: only post or void of existing holds.\n- CLOSED: nothing. Final.",
+                "description": "Account status.\n- ACTIVE: every operation allowed.\n- SETTLING: money is being moved out. Refunds in, money out (withdrawals,\n  reversals, deposit refunds, transfers from a PB account to a normal\n  account) and post or void of holds are allowed; deposits, transfers in,\n  payments and transfers from a normal account to a PB account are\n  refused.\n- FROZEN: only post or void of existing holds.\n- CLOSED: nothing. Final.",
                 "enum": [
                     "ACTIVE",
                     "SETTLING",
@@ -5658,6 +6045,99 @@
                     "deposit",
                     "payment",
                     "withdrawal"
+                ]
+            },
+            "TransferFromPBAccountRequestContent": {
+                "type": "object",
+                "properties": {
+                    "destination_normal_account_id": {
+                        "type": "string"
+                    },
+                    "pool": {
+                        "$ref": "#/components/schemas/PoolType"
+                    },
+                    "amount": {
+                        "type": "number",
+                        "description": "More than 0."
+                    },
+                    "category": {
+                        "type": "string",
+                        "description": "Free text, at most 256 characters."
+                    },
+                    "pending": {
+                        "type": "boolean",
+                        "description": "Place a hold instead of transferring at once."
+                    },
+                    "timeout_seconds": {
+                        "type": "number",
+                        "description": "Seconds until the hold expires, from 1 to 2147483647; only with\n`pending: true`. Defaults to the service's hold timeout."
+                    },
+                    "description": {
+                        "type": "string",
+                        "description": "At most 256 characters."
+                    },
+                    "gateway_ref": {
+                        "type": "string"
+                    },
+                    "idempotency_key": {
+                        "type": "string",
+                        "description": "1 to 255 characters."
+                    }
+                },
+                "required": [
+                    "amount",
+                    "destination_normal_account_id",
+                    "pool"
+                ]
+            },
+            "TransferFromPBAccountResponseContent": {
+                "type": "object",
+                "description": "A transfer from a PB account's pool to a normal account.",
+                "properties": {
+                    "transfer_id": {
+                        "type": "string",
+                        "description": "The PB-side row: post or void the transfer with this id."
+                    },
+                    "source_account_id": {
+                        "type": "string",
+                        "description": "The PB account."
+                    },
+                    "destination_account_id": {
+                        "type": "string",
+                        "description": "The normal account."
+                    },
+                    "pool": {
+                        "$ref": "#/components/schemas/PoolType"
+                    },
+                    "amount": {
+                        "type": "number",
+                        "description": "Monetary amount in the smallest currency unit (e.g., paise for INR)."
+                    },
+                    "category": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string",
+                        "description": "`pending`, `posted` or `voided`."
+                    },
+                    "correlation_id": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "description": "ISO 8601 date-time.",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "amount",
+                    "correlation_id",
+                    "created_at",
+                    "destination_account_id",
+                    "pool",
+                    "source_account_id",
+                    "status",
+                    "transfer_id"
                 ]
             },
             "TransferFullyReversedErrorResponseContent": {
@@ -5878,6 +6358,10 @@
                     },
                     "virtual_account_number": {
                         "type": "string"
+                    },
+                    "label": {
+                        "type": "string",
+                        "description": "Free text given at create; PBA never interprets it."
                     },
                     "kyc_tier": {
                         "type": "string"
@@ -6305,6 +6789,56 @@
                     "refund_id",
                     "remaining_refundable",
                     "status"
+                ]
+            },
+            "VoidPBAccountTransferResponseContent": {
+                "type": "object",
+                "description": "A transfer from a PB account's pool to a normal account.",
+                "properties": {
+                    "transfer_id": {
+                        "type": "string",
+                        "description": "The PB-side row: post or void the transfer with this id."
+                    },
+                    "source_account_id": {
+                        "type": "string",
+                        "description": "The PB account."
+                    },
+                    "destination_account_id": {
+                        "type": "string",
+                        "description": "The normal account."
+                    },
+                    "pool": {
+                        "$ref": "#/components/schemas/PoolType"
+                    },
+                    "amount": {
+                        "type": "number",
+                        "description": "Monetary amount in the smallest currency unit (e.g., paise for INR)."
+                    },
+                    "category": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string",
+                        "description": "`pending`, `posted` or `voided`."
+                    },
+                    "correlation_id": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "description": "ISO 8601 date-time.",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "amount",
+                    "correlation_id",
+                    "created_at",
+                    "destination_account_id",
+                    "pool",
+                    "source_account_id",
+                    "status",
+                    "transfer_id"
                 ]
             },
             "VoidPBAccountWithdrawalResponseContent": {

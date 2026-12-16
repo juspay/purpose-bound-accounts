@@ -8,6 +8,7 @@ mod auth;
 mod config;
 mod domain;
 mod error;
+mod input;
 mod repository;
 pub mod secrets;
 mod secrets_kms;
@@ -26,6 +27,7 @@ use service::normal_withdrawal_service::NormalWithdrawalService;
 use service::pb_account_service::PbAccountService;
 use service::pb_deposit_service::PbDepositService;
 use service::pb_payment_service::PbPaymentService;
+use service::pb_transfer_service::PbTransferService;
 use service::pb_withdrawal_service::PbWithdrawalService;
 use service::transfer_service::TransferService;
 
@@ -42,6 +44,7 @@ pub struct AppState {
     pub normal_withdrawal_service: Arc<NormalWithdrawalService>,
     pub normal_account_repo: Arc<NormalAccountRepo>,
     pub transfer_service: Arc<TransferService>,
+    pub pb_transfer_service: Arc<PbTransferService>,
     pub ledger_repo: Arc<LedgerRepo>,
     pub transaction_repo: Arc<TransactionRepo>,
     // TigerBeetle explorer (branch-only feature)
@@ -289,6 +292,13 @@ async fn main() {
         Arc::clone(&transaction_repo),
         config.default_pending_timeout_seconds,
     ));
+    let pb_transfer_service = Arc::new(PbTransferService::new(
+        Arc::clone(&pb_account_repo),
+        Arc::clone(&normal_account_repo),
+        Arc::clone(&ledger_repo),
+        Arc::clone(&transaction_repo),
+        config.default_pending_timeout_seconds,
+    ));
 
     let path_prefix = config.path_prefix.clone();
 
@@ -304,6 +314,7 @@ async fn main() {
         normal_withdrawal_service,
         normal_account_repo,
         transfer_service,
+        pb_transfer_service,
         ledger_repo,
         transaction_repo: Arc::clone(&transaction_repo),
         tb_cluster_id: config.tigerbeetle_cluster_id,

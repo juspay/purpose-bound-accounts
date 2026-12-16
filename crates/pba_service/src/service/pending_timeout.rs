@@ -11,9 +11,10 @@
 //!   write of the post was lost, or a post request is still writing it.
 //!   Logged at `warn`; the rows end right either way.
 //!
-//! Post and void of payment refunds, deposit refunds and withdrawals lock
-//! their rows, so such a request makes the poller leave the hold for the
-//! next cycle (`SKIP LOCKED`). Deposit and transfer post and void write
+//! Post and void of payment refunds, deposit refunds, withdrawals and
+//! transfers to normal accounts lock their rows, so such a request makes
+//! the poller leave the hold for the next cycle (`SKIP LOCKED`). Post and
+//! void of deposits, of transfers into PB accounts and of reversals write
 //! their rows without a lock: the poller can void such a hold through
 //! TigerBeetle while a request is posting it, hear "already posted", and
 //! write what the request is about to write.
@@ -258,6 +259,7 @@ mod tests {
             destination_ifsc: None,
             destination_account_masked: None,
             destination_vpa: None,
+            category: None,
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
         }

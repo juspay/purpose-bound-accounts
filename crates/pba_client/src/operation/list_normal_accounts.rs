@@ -133,6 +133,25 @@ impl ::aws_smithy_runtime_api::client::runtime_plugin::RuntimePlugin for ListNor
     ::std::write!(output, "/normal-accounts").expect("formatting should succeed");
     ::std::result::Result::Ok(())
 }
+fn uri_query(_input: &crate::operation::list_normal_accounts::ListNormalAccountsInput, mut output: &mut ::std::string::String) -> ::std::result::Result<(), ::aws_smithy_types::error::operation::BuildError> {
+    let mut query = ::aws_smithy_http::query::Writer::new(output);
+    if let ::std::option::Option::Some(inner_1) = &_input.holder_id {
+         {
+            query.push_kv("holder_id", &::aws_smithy_http::query::fmt_string(inner_1));
+        }
+    }
+    if let ::std::option::Option::Some(inner_2) = &_input.offset {
+         {
+            query.push_kv("offset", ::aws_smithy_types::primitive::Encoder::from(*inner_2).encode());
+        }
+    }
+    if let ::std::option::Option::Some(inner_3) = &_input.limit {
+         {
+            query.push_kv("limit", ::aws_smithy_types::primitive::Encoder::from(*inner_3).encode());
+        }
+    }
+    ::std::result::Result::Ok(())
+}
 #[allow(clippy::unnecessary_wraps)]
 fn update_http_builder(
                 input: &crate::operation::list_normal_accounts::ListNormalAccountsInput,
@@ -140,6 +159,7 @@ fn update_http_builder(
             ) -> ::std::result::Result<::http::request::Builder, ::aws_smithy_types::error::operation::BuildError> {
     let mut uri = ::std::string::String::new();
     uri_base(input, &mut uri)?;
+    uri_query(input, &mut uri)?;
     ::std::result::Result::Ok(builder.method("GET").uri(uri))
 }
 let mut builder = update_http_builder(&input, ::http::request::Builder::new())?;
@@ -189,6 +209,8 @@ builder
 pub enum ListNormalAccountsError {
     /// Missing or invalid credentials.
     UnauthorizedError(crate::types::error::UnauthorizedError),
+    /// The request is malformed or a field is out of range.
+    ValidationError(crate::types::error::ValidationError),
     /// An unexpected failure in the service, its database or its ledger. Retry with the same idempotency key where the operation takes one.
     InternalServerError(crate::types::error::InternalServerError),
     /// An unexpected error occurred (e.g., invalid JSON returned by the service or an unknown error code).
@@ -217,6 +239,7 @@ impl ListNormalAccountsError {
     pub fn meta(&self) -> &::aws_smithy_types::error::ErrorMetadata {
         match self {
             Self::UnauthorizedError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
+            Self::ValidationError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::InternalServerError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::Unhandled(e) => &e.meta,
         }
@@ -224,6 +247,10 @@ impl ListNormalAccountsError {
     /// Returns `true` if the error kind is `ListNormalAccountsError::UnauthorizedError`.
     pub fn is_unauthorized_error(&self) -> bool {
         matches!(self, Self::UnauthorizedError(_))
+    }
+    /// Returns `true` if the error kind is `ListNormalAccountsError::ValidationError`.
+    pub fn is_validation_error(&self) -> bool {
+        matches!(self, Self::ValidationError(_))
     }
     /// Returns `true` if the error kind is `ListNormalAccountsError::InternalServerError`.
     pub fn is_internal_server_error(&self) -> bool {
@@ -234,6 +261,9 @@ impl ::std::error::Error for ListNormalAccountsError {
     fn source(&self) -> ::std::option::Option<&(dyn ::std::error::Error + 'static)> {
         match self {
             Self::UnauthorizedError(_inner) =>
+            ::std::option::Option::Some(_inner)
+            ,
+            Self::ValidationError(_inner) =>
             ::std::option::Option::Some(_inner)
             ,
             Self::InternalServerError(_inner) =>
@@ -249,6 +279,9 @@ impl ::std::fmt::Display for ListNormalAccountsError {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         match self {
             Self::UnauthorizedError(_inner) =>
+            _inner.fmt(f)
+            ,
+            Self::ValidationError(_inner) =>
             _inner.fmt(f)
             ,
             Self::InternalServerError(_inner) =>
@@ -276,6 +309,9 @@ impl ::aws_smithy_types::error::metadata::ProvideErrorMetadata for ListNormalAcc
     fn meta(&self) -> &::aws_smithy_types::error::ErrorMetadata {
         match self {
             Self::UnauthorizedError(_inner) =>
+            ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
+            ,
+            Self::ValidationError(_inner) =>
             ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
             ,
             Self::InternalServerError(_inner) =>

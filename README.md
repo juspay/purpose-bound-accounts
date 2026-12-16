@@ -6,10 +6,11 @@ Purpose-Bound Account Service — dual-pool accounts with purpose-based MCC vali
 
 A Rust service that manages purpose-restricted financial accounts (e.g., health, education, food, transport). Each account has two internal pools:
 
-- **Self-contribution** — funds deposited from the account holder's own bank account. Can be used for payments and withdrawals.
-- **Others-contribution** — funds deposited from third parties (employer, family, etc.). Can only be used for purpose-restricted payments; the holder never withdraws it. It leaves the account only:
+- **Self-contribution** — funds deposited from the account holder's own bank account. Can be used for payments, withdrawals and transfers to normal accounts.
+- **Others-contribution** — funds deposited from third parties (employer, family, etc.). Used first for purpose-restricted payments; it is never withdrawn from the PB account directly. It leaves the account only:
   - as a payment to a merchant the account's purpose allows;
-  - back to where it came from: a deposit refund returns it to its funding source, a transfer reversal to the normal account that sent it.
+  - back to where it came from: a deposit refund returns it to its funding source, a transfer reversal to the normal account that sent it;
+  - as a transfer to a normal account the caller names, from where a normal-account withdrawal can take it out of PBA.
 
 Payments are validated against allowed Merchant Category Codes (MCCs) for the account's purpose, and funds are drawn from the others-pool first before falling back to the self-pool.
 
@@ -44,11 +45,16 @@ PostgreSQL (account metadata)  +  TigerBeetle (ledger / balances)
 | `POST` | `/normal-accounts/{id}/withdrawals` | Withdraw from a normal account, at once or with `pending` behind a hold; stores the destination |
 | `POST` | `/normal-accounts/{id}/withdrawals/{id}/post` | Post a pending normal-account withdrawal (the payout succeeded) |
 | `POST` | `/normal-accounts/{id}/withdrawals/{id}/void` | Void a pending normal-account withdrawal (the payout failed) |
+| `POST` | `/pb-accounts/{id}/transfers` | Transfer from the self or others pool to any normal account, at once or with `pending` behind a hold; optional free-text `category` |
+| `POST` | `/pb-accounts/{id}/transfers/{id}/post` | Post a pending transfer to a normal account |
+| `POST` | `/pb-accounts/{id}/transfers/{id}/void` | Void a pending transfer to a normal account |
 | `POST` | `/normal-accounts/{id}/transfers/{id}/reverse` | Reverse a posted transfer in whole or in part; multiple partials allowed (admin) |
 | `POST` | `/pb-accounts/{id}/payments/{id}/refund` | Refund a settled PB payment in whole or in part; multiple partials allowed (admin) |
 | `POST` | `/pb-accounts/{id}/deposits/{id}/refund` | Refund a posted deposit to its funding source, in whole or in part; multiple partials allowed; `pending` places a hold |
 | `POST` | `/pb-accounts/{id}/deposit-refunds/{id}/post` | Post a pending deposit refund |
 | `POST` | `/pb-accounts/{id}/deposit-refunds/{id}/void` | Void a pending deposit refund |
+| `POST` | `/normal-accounts` | Create a normal account; with `idempotency_key` a retry returns the same account; optional free-text `label` |
+| `GET` | `/normal-accounts` | List normal accounts, newest first: `holder_id` filters by holder; `offset` and `limit` (default 50, at most 100) page; returns `accounts` and `total` |
 
 **Errors.** Every error returns `{"error": "<code>", "message": "<text>"}` and an `x-amzn-errortype` header naming its Smithy error shape (for example `AccountNotActiveError`). The generated SDK uses the header to return typed errors, and the Smithy model lists every error each operation can return.
 
@@ -60,13 +66,13 @@ PostgreSQL (account metadata)  +  TigerBeetle (ledger / balances)
 - A refund split across both pools posts or voids as one: both legs or neither.
 - When a hold times out, the service voids it through TigerBeetle and records what TigerBeetle reports. While TigerBeetle can't be reached the hold stays `pending`.
 
-**Idempotency keys.** Repeating a refund, reversal or withdrawal with the same key and the same request returns the first result. The same key with a different request returns `409 IdempotencyKeyConflict`. Requests sent at the same moment with the same key make one transaction, and each gets the answer a retry sent afterwards would get.
+**Idempotency keys.** Repeating a refund, reversal, withdrawal, transfer to a normal account or normal-account create with the same key and the same request returns the first result. The same key with a different request returns `409 IdempotencyKeyConflict`. Requests sent at the same moment with the same key make one transaction, and each gets the answer a retry sent afterwards would get.
 
 **Transaction lists.** A row's `type` names its kind of transaction, not which way the money went. A deposit refund is listed as `type: deposit` with `direction: outbound`, so a total of money in must count `direction: inbound` rows, not every `deposit` row. Refund and reversal rows name the row they undo in `reverses_transaction_id`.
 
 **Account status.** An account is `active`, `settling`, `frozen` or `closed`. Each leg of an operation checks its own account:
 
-| Status | Money in (deposits, transfers in) | Spending (payments, transfers out) | Refunds in | Money out (withdrawals, reversals, deposit refunds) | Post or void holds |
+| Status | Money in (deposits, transfers in) | Spending (payments, transfers from a normal account to a PB account) | Refunds in | Money out (withdrawals, reversals, deposit refunds, transfers to normal accounts) | Post or void holds |
 |---|---|---|---|---|---|
 | `active` | yes | yes | yes | yes | yes |
 | `settling` | no | no | yes | yes | yes |
@@ -150,7 +156,7 @@ The service starts on `http://localhost:3030`. Open the **Admin Dashboard** at:
 http://localhost:3030/admin
 ```
 
-From there you can browse accounts, create new ones, make deposits/payments/withdrawals, and view purpose types with their allowed MCCs. A withdrawal can be held as pending, with where the money goes; its transaction page then has Post and Void.
+From there you can browse accounts, create new ones, make deposits/payments/withdrawals, and view purpose types with their allowed MCCs. A withdrawal can be held as pending, with where the money goes; its transaction page then has Post and Void. A PB account's page also transfers money from either pool to a normal account; a pending transfer is posted or voided from the transfer's page. Normal accounts take an optional label, shown on their pages.
 
 **Start in background:**
 

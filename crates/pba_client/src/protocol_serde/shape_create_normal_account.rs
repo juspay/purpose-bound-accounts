@@ -37,6 +37,19 @@ pub fn de_create_normal_account_http_error(_response_status: u16, _response_head
             ;
             tmp
         }),
+        "IdempotencyKeyConflictError" => crate::operation::create_normal_account::CreateNormalAccountError::IdempotencyKeyConflictError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::IdempotencyKeyConflictErrorBuilder::default();
+                    output = crate::protocol_serde::shape_idempotency_key_conflict_error::de_idempotency_key_conflict_error_json_err(_response_body, output).map_err(crate::operation::create_normal_account::CreateNormalAccountError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::idempotency_key_conflict_error_correct_errors(output).build().map_err(crate::operation::create_normal_account::CreateNormalAccountError::unhandled)?
+                }
+            ;
+            tmp
+        }),
         "InternalServerError" => crate::operation::create_normal_account::CreateNormalAccountError::InternalServerError({
             #[allow(unused_mut)]
             let mut tmp =
@@ -106,6 +119,15 @@ pub(crate) fn de_create_normal_account(value: &[u8], mut builder: crate::operati
                     }
                     "kyc_tier" => {
                         builder = builder.set_kyc_tier(
+                            ::aws_smithy_json::deserialize::token::expect_string_or_null(tokens.next())?.map(|s|
+                                s.to_unescaped().map(|u|
+                                    u.into_owned()
+                                )
+                            ).transpose()?
+                        );
+                    }
+                    "label" => {
+                        builder = builder.set_label(
                             ::aws_smithy_json::deserialize::token::expect_string_or_null(tokens.next())?.map(|s|
                                 s.to_unescaped().map(|u|
                                     u.into_owned()

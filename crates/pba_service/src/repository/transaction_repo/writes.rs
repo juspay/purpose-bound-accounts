@@ -1,5 +1,5 @@
-//! Writes: new rows, and changes to a row's status, TigerBeetle id or
-//! withdrawal destination.
+//! Writes: new rows, and changes to a row's status, TigerBeetle id,
+//! withdrawal destination or transfer category.
 
 use sqlx::{Postgres, Transaction as PgTransaction};
 use uuid::Uuid;
@@ -51,7 +51,7 @@ impl TransactionRepo {
                       merchant_id, merchant_mcc, description, funding_type,
                       tb_transfer_id::text as tb_transfer_id, idempotency_key, correlation_id,
                       reverses_transaction_id, destination_ifsc, destination_account_masked, destination_vpa,
-                      created_at, updated_at
+                      category, created_at, updated_at
             "#,
         )
         .bind(id)
@@ -121,6 +121,22 @@ impl TransactionRepo {
         Ok(())
     }
 
+    /// Records the free-text `category` of the transfer leg `id`, inside
+    /// `tx`, right after its insert. Stored for reporting; no rule reads it.
+    pub async fn set_category_in_tx(
+        &self,
+        tx: &mut PgTransaction<'_, Postgres>,
+        id: Uuid,
+        category: &str,
+    ) -> Result<(), AppError> {
+        sqlx::query(r#"UPDATE transactions SET category = $2, updated_at = now() WHERE id = $1"#)
+            .bind(id)
+            .bind(category)
+            .execute(tx.as_mut())
+            .await?;
+        Ok(())
+    }
+
     /// Sets one row's status inside `tx`. Callers pass the state TigerBeetle
     /// reported, so there is no status guard.
     pub async fn update_status_in_tx(
@@ -169,7 +185,7 @@ impl TransactionRepo {
                       merchant_id, merchant_mcc, description, funding_type,
                       tb_transfer_id::text as tb_transfer_id, idempotency_key, correlation_id,
                       reverses_transaction_id, destination_ifsc, destination_account_masked, destination_vpa,
-                      created_at, updated_at
+                      category, created_at, updated_at
             "#,
         )
         .bind(id)

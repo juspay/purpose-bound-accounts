@@ -5,11 +5,13 @@ mod hold_action;
 mod hold_kind;
 mod normal_handlers;
 mod page;
+mod pb_transfer_handlers;
 mod refund_form;
 mod status_error;
 mod tb;
 mod transaction_actions;
 mod transfer_handlers;
+mod transfer_page;
 mod withdrawal_form;
 
 use axum::routing::{get, post};
@@ -62,6 +64,11 @@ pub fn create_router() -> Router<AppState> {
         .route(
             "/admin/accounts/{account_id}/withdrawal",
             get(handlers::withdrawal_form).post(handlers::process_withdrawal),
+        )
+        .route(
+            "/admin/accounts/{account_id}/transfer",
+            get(pb_transfer_handlers::pb_transfer_form)
+                .post(pb_transfer_handlers::process_pb_transfer),
         )
         .route("/admin/transactions", get(handlers::transactions_page))
         .route(

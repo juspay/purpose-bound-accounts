@@ -6,11 +6,17 @@ pub fn ser_create_normal_account_input_input(
     if let Some(var_1) = &input.holder_id {
         object.key("holder_id").string(var_1.as_str());
     }
-    if let Some(var_2) = &input.origin_account_number {
-        object.key("origin_account_number").string(var_2.as_str());
+    if let Some(var_2) = &input.idempotency_key {
+        object.key("idempotency_key").string(var_2.as_str());
     }
-    if let Some(var_3) = &input.origin_ifsc {
-        object.key("origin_ifsc").string(var_3.as_str());
+    if let Some(var_3) = &input.label {
+        object.key("label").string(var_3.as_str());
+    }
+    if let Some(var_4) = &input.origin_account_number {
+        object.key("origin_account_number").string(var_4.as_str());
+    }
+    if let Some(var_5) = &input.origin_ifsc {
+        object.key("origin_ifsc").string(var_5.as_str());
     }
     Ok(())
 }

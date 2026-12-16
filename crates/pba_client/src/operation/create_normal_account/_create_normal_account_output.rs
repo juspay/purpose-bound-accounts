@@ -18,6 +18,8 @@ pub struct CreateNormalAccountOutput  {
     pub virtual_ifsc: ::std::option::Option<::std::string::String>,
     #[allow(missing_docs)] // documentation missing in model
     pub virtual_account_number: ::std::option::Option<::std::string::String>,
+    /// Free text given at create; PBA never interprets it.
+    pub label: ::std::option::Option<::std::string::String>,
     #[allow(missing_docs)] // documentation missing in model
     pub kyc_tier: ::std::string::String,
     #[allow(missing_docs)] // documentation missing in model
@@ -56,6 +58,10 @@ impl  CreateNormalAccountOutput  {
     pub fn virtual_account_number(&self) -> ::std::option::Option<&str> {
         self.virtual_account_number.as_deref()
     }
+    /// Free text given at create; PBA never interprets it.
+    pub fn label(&self) -> ::std::option::Option<&str> {
+        self.label.as_deref()
+    }
     #[allow(missing_docs)] // documentation missing in model
     pub fn kyc_tier(&self) -> &str {
         use std::ops::Deref; self.kyc_tier.deref()
@@ -91,6 +97,7 @@ pub struct CreateNormalAccountOutputBuilder {
     pub(crate) vpa: ::std::option::Option<::std::string::String>,
     pub(crate) virtual_ifsc: ::std::option::Option<::std::string::String>,
     pub(crate) virtual_account_number: ::std::option::Option<::std::string::String>,
+    pub(crate) label: ::std::option::Option<::std::string::String>,
     pub(crate) kyc_tier: ::std::option::Option<::std::string::String>,
     pub(crate) status: ::std::option::Option<::std::string::String>,
     pub(crate) created_at: ::std::option::Option<::aws_smithy_types::DateTime>,
@@ -190,6 +197,19 @@ impl CreateNormalAccountOutputBuilder {
     pub fn get_virtual_account_number(&self) -> &::std::option::Option<::std::string::String> {
         &self.virtual_account_number
     }
+    /// Free text given at create; PBA never interprets it.
+    pub fn label(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
+        self.label = ::std::option::Option::Some(input.into());
+        self
+    }
+    /// Free text given at create; PBA never interprets it.
+    pub fn set_label(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
+        self.label = input; self
+    }
+    /// Free text given at create; PBA never interprets it.
+    pub fn get_label(&self) -> &::std::option::Option<::std::string::String> {
+        &self.label
+    }
     #[allow(missing_docs)] // documentation missing in model
     /// This field is required.
     pub fn kyc_tier(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
@@ -276,6 +296,8 @@ impl CreateNormalAccountOutputBuilder {
                 virtual_ifsc: self.virtual_ifsc
                 ,
                 virtual_account_number: self.virtual_account_number
+                ,
+                label: self.label
                 ,
                 kyc_tier: self.kyc_tier
                     .ok_or_else(||

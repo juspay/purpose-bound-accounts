@@ -24,6 +24,19 @@ pub fn de_list_normal_accounts_http_error(_response_status: u16, _response_heade
             ;
             tmp
         }),
+        "ValidationError" => crate::operation::list_normal_accounts::ListNormalAccountsError::ValidationError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::ValidationErrorBuilder::default();
+                    output = crate::protocol_serde::shape_validation_error::de_validation_error_json_err(_response_body, output).map_err(crate::operation::list_normal_accounts::ListNormalAccountsError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::validation_error_correct_errors(output).build().map_err(crate::operation::list_normal_accounts::ListNormalAccountsError::unhandled)?
+                }
+            ;
+            tmp
+        }),
         "InternalServerError" => crate::operation::list_normal_accounts::ListNormalAccountsError::InternalServerError({
             #[allow(unused_mut)]
             let mut tmp =

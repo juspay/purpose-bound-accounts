@@ -105,6 +105,15 @@ pub(crate) fn de_get_normal_account(value: &[u8], mut builder: crate::operation:
                             ).transpose()?
                         );
                     }
+                    "label" => {
+                        builder = builder.set_label(
+                            ::aws_smithy_json::deserialize::token::expect_string_or_null(tokens.next())?.map(|s|
+                                s.to_unescaped().map(|u|
+                                    u.into_owned()
+                                )
+                            ).transpose()?
+                        );
+                    }
                     "origin_account_number" => {
                         builder = builder.set_origin_account_number(
                             ::aws_smithy_json::deserialize::token::expect_string_or_null(tokens.next())?.map(|s|

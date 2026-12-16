@@ -19,7 +19,7 @@ impl crate::operation::create_normal_account::builders::CreateNormalAccountInput
                 }
 /// Fluent builder constructing a request to `CreateNormalAccount`.
 /// 
-/// Create a new normal (non-purpose-bound) account.
+/// Create a new normal (non-purpose-bound) account. With an `idempotency_key`, repeating the request returns the account the key first made, and completes it if an earlier attempt stopped part way. The same key with a different holder, origin or label returns IdempotencyKeyConflict. Without a key, every request makes a new account.
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct CreateNormalAccountFluentBuilder {
                 handle: ::std::sync::Arc<crate::client::Handle>,
@@ -96,17 +96,17 @@ impl CreateNormalAccountFluentBuilder {
                             self.config_override = config_override;
                             self
                         }
-    #[allow(missing_docs)] // documentation missing in model
+    /// 1 to 255 characters, not blank.
     pub fn holder_id(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
                     self.inner = self.inner.holder_id(input.into());
                     self
                 }
-    #[allow(missing_docs)] // documentation missing in model
+    /// 1 to 255 characters, not blank.
     pub fn set_holder_id(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
                     self.inner = self.inner.set_holder_id(input);
                     self
                 }
-    #[allow(missing_docs)] // documentation missing in model
+    /// 1 to 255 characters, not blank.
     pub fn get_holder_id(&self) -> &::std::option::Option<::std::string::String> {
                     self.inner.get_holder_id()
                 }
@@ -137,6 +137,34 @@ impl CreateNormalAccountFluentBuilder {
     #[allow(missing_docs)] // documentation missing in model
     pub fn get_origin_account_number(&self) -> &::std::option::Option<::std::string::String> {
                     self.inner.get_origin_account_number()
+                }
+    /// Free text stored with the account and returned; PBA never interprets it. At most 256 characters.
+    pub fn label(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
+                    self.inner = self.inner.label(input.into());
+                    self
+                }
+    /// Free text stored with the account and returned; PBA never interprets it. At most 256 characters.
+    pub fn set_label(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
+                    self.inner = self.inner.set_label(input);
+                    self
+                }
+    /// Free text stored with the account and returned; PBA never interprets it. At most 256 characters.
+    pub fn get_label(&self) -> &::std::option::Option<::std::string::String> {
+                    self.inner.get_label()
+                }
+    /// 1 to 255 characters, unique across normal accounts.
+    pub fn idempotency_key(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
+                    self.inner = self.inner.idempotency_key(input.into());
+                    self
+                }
+    /// 1 to 255 characters, unique across normal accounts.
+    pub fn set_idempotency_key(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
+                    self.inner = self.inner.set_idempotency_key(input);
+                    self
+                }
+    /// 1 to 255 characters, unique across normal accounts.
+    pub fn get_idempotency_key(&self) -> &::std::option::Option<::std::string::String> {
+                    self.inner.get_idempotency_key()
                 }
 }
 

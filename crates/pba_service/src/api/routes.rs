@@ -87,6 +87,18 @@ pub fn protected_router() -> Router<AppState> {
             post(handlers::pb::void_withdrawal),
         )
         .route(
+            "/pb-accounts/{account_id}/transfers",
+            post(handlers::transfer::transfer_to_normal),
+        )
+        .route(
+            "/pb-accounts/{account_id}/transfers/{transfer_id}/post",
+            post(handlers::transfer::post_pb_transfer),
+        )
+        .route(
+            "/pb-accounts/{account_id}/transfers/{transfer_id}/void",
+            post(handlers::transfer::void_pb_transfer),
+        )
+        .route(
             "/pb-accounts/{account_id}/transactions",
             get(handlers::pb::list_transactions),
         );

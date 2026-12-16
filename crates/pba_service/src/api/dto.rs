@@ -1,6 +1,14 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+mod normal_account;
+mod pb_transfer;
+
+pub use normal_account::{
+    CreateNormalAccountRequest, ListNormalAccountsQuery, ListNormalAccountsResponse,
+};
+pub use pb_transfer::{PbTransferRequest, PbTransferResponse};
+
 // ── CreateAccount ──
 
 #[derive(Debug, Deserialize)]
@@ -325,13 +333,6 @@ impl From<crate::domain::transaction::TransactionRecord> for TransactionSummaryD
 
 // ── Normal Account ──
 
-#[derive(Debug, Deserialize)]
-pub struct CreateNormalAccountRequest {
-    pub holder_id: String,
-    pub origin_ifsc: Option<String>,
-    pub origin_account_number: Option<String>,
-}
-
 #[derive(Debug, Serialize)]
 pub struct NormalAccountResponse {
     pub id: Uuid,
@@ -348,6 +349,8 @@ pub struct NormalAccountResponse {
     pub virtual_account_number: Option<String>,
     pub kyc_tier: String,
     pub status: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
     pub created_at: chrono::DateTime<chrono::Utc>,
     pub updated_at: chrono::DateTime<chrono::Utc>,
 }
@@ -364,6 +367,7 @@ impl From<crate::domain::normal_account::NormalAccount> for NormalAccountRespons
             virtual_account_number: a.virtual_account_number.map(|v| v.to_string()),
             kyc_tier: a.kyc_tier,
             status: a.status.as_str().to_string(),
+            label: a.label,
             created_at: a.created_at,
             updated_at: a.updated_at,
         }
