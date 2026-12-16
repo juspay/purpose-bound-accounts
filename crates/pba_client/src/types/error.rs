@@ -43,7 +43,7 @@ pub use crate::types::error::_payment_fully_refunded_error::PaymentFullyRefunded
 
 pub use crate::types::error::_transfer_not_reversible_error::TransferNotReversibleError;
 
-pub use crate::types::error::_transfer_already_reversed_error::TransferAlreadyReversedError;
+pub use crate::types::error::_transfer_fully_reversed_error::TransferFullyReversedError;
 
 pub use crate::types::error::_reversal_amount_invalid_error::ReversalAmountInvalidError;
 
@@ -85,7 +85,7 @@ mod _transaction_not_found_error;
 
 mod _transaction_not_pending_error;
 
-mod _transfer_already_reversed_error;
+mod _transfer_fully_reversed_error;
 
 mod _transfer_not_reversible_error;
 

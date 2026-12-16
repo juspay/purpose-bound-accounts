@@ -463,17 +463,25 @@ async fn then_reversed_by_link_visible(world: &mut UiWorld) {
 
     let page = world.ensure_page().await;
     let content = page.content().await.expect("Failed to get page content");
+
+    // The first reversal the page lists, and its link to the reversal's row.
+    let row = Regex::new(r#"data-reversal-id="([0-9a-f-]{36})""#).unwrap();
+    let reversal_id = row
+        .captures(&content)
+        .map(|cap| cap[1].to_string())
+        .unwrap_or_else(|| {
+            panic!(
+                "Expected a reversal row (data-reversal-id) on the detail page. Page snippet: {}",
+                &content[..content.len().min(2000)]
+            )
+        });
+    let link = format!("/admin/transactions/{reversal_id}\"");
     assert!(
-        content.contains("Reversed by") || content.contains("has been reversed"),
-        "Expected 'Reversed by' / reversal section on detail page. Page snippet: {}",
+        content.contains(&link),
+        "Expected a link to the reversal {reversal_id}. Page snippet: {}",
         &content[..content.len().min(2000)]
     );
-
-    // Capture the reversal transaction ID from the /admin/transactions/{id} link.
-    let re = Regex::new(r"/admin/transactions/([0-9a-f-]{36})").unwrap();
-    if let Some(cap) = re.captures(&content) {
-        world.last_reversal_id = Some(cap[1].to_string());
-    }
+    world.last_reversal_id = Some(reversal_id);
 }
 
 #[when(regex = r#"^I follow the "Reversed by" link$"#)]
@@ -694,11 +702,13 @@ async fn when_submit_reverse_form(world: &mut UiWorld) {
         .await
         .expect("Failed to read page after reverse form submit");
 
+    // The page lists reversals oldest first, so the newest is the last link.
     let re_txn = Regex::new(r"/admin/transactions/([0-9a-f-]{36})").unwrap();
     let reversal_id = re_txn
         .captures_iter(&content)
         .map(|c| c[1].to_string())
-        .find(|id| id != &original_id);
+        .filter(|id| id != &original_id)
+        .last();
 
     if let Some(rid) = reversal_id {
         world.last_transfer_id = Some(rid);

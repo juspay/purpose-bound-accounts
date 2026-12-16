@@ -159,7 +159,7 @@ pub(crate) mod shape_transaction_not_found_error;
 
 pub(crate) mod shape_transaction_not_pending_error;
 
-pub(crate) mod shape_transfer_already_reversed_error;
+pub(crate) mod shape_transfer_fully_reversed_error;
 
 pub(crate) mod shape_transfer_not_reversible_error;
 

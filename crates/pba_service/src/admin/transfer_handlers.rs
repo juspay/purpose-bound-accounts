@@ -1,5 +1,6 @@
 use askama::Template;
-use axum::extract::{Path, State};
+use axum::extract::rejection::FormRejection;
+use axum::extract::{Form, Path, State};
 use axum::http::StatusCode;
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use serde::Deserialize;
@@ -7,7 +8,11 @@ use uuid::Uuid;
 
 use crate::domain::account_kind::AccountKind;
 use crate::domain::transaction::{TransactionDirection, TransactionStatus};
+use crate::service::hold::HoldAction;
+use crate::service::reversal::remaining_reversible;
 use crate::AppState;
+
+use super::hold_action::{self, ActionFailure};
 
 fn render<T: Template>(tmpl: T) -> Response {
     match tmpl.render() {
@@ -21,6 +26,15 @@ fn render<T: Template>(tmpl: T) -> Response {
 
 fn prefixed(state: &AppState, path: &str) -> String {
     format!("{}{path}", state.path_prefix)
+}
+
+/// The CSS class the admin pages give a transaction status.
+fn status_css_class(status: TransactionStatus) -> &'static str {
+    match status {
+        TransactionStatus::Pending => "status-frozen",
+        TransactionStatus::Posted | TransactionStatus::Settled => "status-active",
+        TransactionStatus::Voided => "status-closed",
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -171,6 +185,16 @@ async fn render_transfer_form_error(state: &AppState, account_id: Uuid, error: S
 // Transfer detail
 // ---------------------------------------------------------------------------
 
+/// One reversal of a transfer, as the transfer's page lists it.
+struct ReversalRow {
+    id: String,
+    amount: String,
+    status: String,
+    status_class: String,
+    created_at: String,
+    is_pending: bool,
+}
+
 #[derive(Template)]
 #[template(path = "admin/transfer_detail.html")]
 struct TransferDetailTemplate {
@@ -191,12 +215,24 @@ struct TransferDetailTemplate {
     can_post_or_void: bool,
     can_reverse: bool,
     is_reversal: bool,
-    reversed_by_id: Option<String>,
+    reversals: Vec<ReversalRow>,
+    reversals_unavailable: bool,
+    remaining: String,
+    /// Why the last post or void from this page failed.
+    action_error: Option<ActionFailure>,
 }
 
 pub async fn transfer_detail(
     State(state): State<AppState>,
     Path(transfer_id): Path<Uuid>,
+) -> Response {
+    render_transfer_detail(&state, transfer_id, None).await
+}
+
+async fn render_transfer_detail(
+    state: &AppState,
+    transfer_id: Uuid,
+    action_error: Option<ActionFailure>,
 ) -> Response {
     // Look up the source-side transaction (any account — get_transaction doesn't scope by account)
     let source_row = match state.transaction_repo.get_transaction(transfer_id).await {
@@ -265,39 +301,54 @@ pub async fn transfer_detail(
 
     let fmt_amount = |amt: u64| format!("{}.{:02}", amt / 100, amt % 100);
     let status_str = source_leg.status.as_str().to_string();
-    let status_class = match source_leg.status {
-        TransactionStatus::Pending => "status-frozen",
-        TransactionStatus::Posted | TransactionStatus::Settled => "status-active",
-        TransactionStatus::Voided => "status-closed",
-    }
-    .to_string();
+    let status_class = status_css_class(source_leg.status).to_string();
 
     let can_post_or_void = source_leg.status == TransactionStatus::Pending;
 
     let is_reversal = source_leg.reverses_transaction_id.is_some();
+    // The normal-side leg of an original transfer, not of a reversal.
+    let is_original = source_leg.direction == TransactionDirection::Outbound && !is_reversal;
 
-    // Single lookup: if a row points at this source_leg.id, it's the reversal.
-    let existing_reversal = if !is_reversal {
-        state
+    // Every reversal of an original transfer, oldest first. If they can't be
+    // read, what is left to reverse is unknown, so Reverse is hidden.
+    let (reversal_rows, reversals_unavailable) = if is_original {
+        match state
             .transaction_repo
-            .find_reversal_of(source_leg.id)
+            .find_reversals_of(source_leg.id)
             .await
-            .ok()
-            .flatten()
+        {
+            Ok(rows) => (rows, false),
+            Err(e) => {
+                tracing::warn!(
+                    transfer_id = %transfer_id,
+                    error = %e,
+                    "Failed to load the reversals of a transfer"
+                );
+                (Vec::new(), true)
+            }
+        }
     } else {
-        None
+        (Vec::new(), false)
     };
+    let remaining = remaining_reversible(source_leg.amount, &reversal_rows);
 
-    // A row is reversible when:
-    // - It is the original transfer's source-side row (kind=Normal, direction=Outbound, status=Posted)
-    // - It is not itself a reversal (reverses_transaction_id IS NULL)
-    // - No reversal of this row exists yet
+    // Reversible while the transfer is posted and some of it is left.
     let can_reverse = source_leg.status == TransactionStatus::Posted
-        && source_leg.direction == TransactionDirection::Outbound
-        && !is_reversal
-        && existing_reversal.is_none();
+        && is_original
+        && !reversals_unavailable
+        && remaining > 0;
 
-    let reversed_by_id = existing_reversal.map(|r| r.id.to_string());
+    let reversals: Vec<ReversalRow> = reversal_rows
+        .iter()
+        .map(|r| ReversalRow {
+            id: r.id.to_string(),
+            amount: r.amount_display(),
+            status: r.status.as_str().to_string(),
+            status_class: status_css_class(r.status).to_string(),
+            created_at: r.created_at.format("%Y-%m-%d %H:%M:%S").to_string(),
+            is_pending: r.status == TransactionStatus::Pending,
+        })
+        .collect();
 
     render(TransferDetailTemplate {
         prefix: state.path_prefix.clone(),
@@ -326,81 +377,85 @@ pub async fn transfer_detail(
         can_post_or_void,
         can_reverse,
         is_reversal,
-        reversed_by_id,
+        reversals,
+        reversals_unavailable,
+        remaining: fmt_amount(remaining),
+        action_error,
     })
 }
 
 // ---------------------------------------------------------------------------
-// Post transfer
+// Post and void a transfer hold
 // ---------------------------------------------------------------------------
+
+#[derive(Deserialize, Default)]
+pub struct HoldActionForm {
+    /// The admin page the action was sent from, to go back to: the original
+    /// transfer's page when a reversal listed there is posted or voided.
+    #[serde(default)]
+    return_to: Option<String>,
+}
 
 pub async fn post_transfer(
     State(state): State<AppState>,
     Path(transfer_id): Path<Uuid>,
+    form: Result<Form<HoldActionForm>, FormRejection>,
 ) -> Response {
-    // Look up the source row to find the source normal account ID
-    let source_row = match state.transaction_repo.get_transaction(transfer_id).await {
-        Ok(row) => row,
-        Err(e) => {
-            tracing::error!("Transfer source row not found for post: {e}");
-            return (StatusCode::NOT_FOUND, "Transfer not found").into_response();
-        }
-    };
-
-    match state
-        .transfer_service
-        .post_transfer(source_row.account_id, transfer_id)
-        .await
-    {
-        Ok(_) => Redirect::to(&prefixed(
-            &state,
-            &format!("/admin/transfers/{transfer_id}"),
-        ))
-        .into_response(),
-        Err(e) => {
-            tracing::error!("Failed to post transfer {transfer_id}: {e}");
-            Redirect::to(&prefixed(
-                &state,
-                &format!("/admin/transfers/{transfer_id}"),
-            ))
-            .into_response()
-        }
-    }
+    resolve_from_page(&state, transfer_id, HoldAction::Post, form).await
 }
-
-// ---------------------------------------------------------------------------
-// Void transfer
-// ---------------------------------------------------------------------------
 
 pub async fn void_transfer(
     State(state): State<AppState>,
     Path(transfer_id): Path<Uuid>,
+    form: Result<Form<HoldActionForm>, FormRejection>,
 ) -> Response {
+    resolve_from_page(&state, transfer_id, HoldAction::Void, form).await
+}
+
+/// Posts or voids the pending transfer or reversal `transfer_id`, then goes
+/// back to the page the action came from (`return_to`, when it is a valid
+/// admin path) or to the transfer's own page. A failure is shown on that
+/// page, as the account pages show a refused status change.
+async fn resolve_from_page(
+    state: &AppState,
+    transfer_id: Uuid,
+    action: HoldAction,
+    form: Result<Form<HoldActionForm>, FormRejection>,
+) -> Response {
+    let form = form.map(|Form(form)| form).unwrap_or_default();
+    let return_to = hold_action::return_path(form.return_to.as_deref());
     let source_row = match state.transaction_repo.get_transaction(transfer_id).await {
         Ok(row) => row,
         Err(e) => {
-            tracing::error!("Transfer source row not found for void: {e}");
+            tracing::error!("Transfer source row not found for {action:?}: {e}");
             return (StatusCode::NOT_FOUND, "Transfer not found").into_response();
         }
     };
-
-    match state
-        .transfer_service
-        .void_transfer(source_row.account_id, transfer_id)
-        .await
-    {
-        Ok(_) => Redirect::to(&prefixed(
-            &state,
-            &format!("/admin/transfers/{transfer_id}"),
-        ))
-        .into_response(),
+    let result = match action {
+        HoldAction::Post => {
+            state
+                .transfer_service
+                .post_transfer(source_row.account_id, transfer_id)
+                .await
+        }
+        HoldAction::Void => {
+            state
+                .transfer_service
+                .void_transfer(source_row.account_id, transfer_id)
+                .await
+        }
+    };
+    match result {
+        Ok(_) => {
+            let own_page = format!("/admin/transfers/{transfer_id}");
+            Redirect::to(&prefixed(state, return_to.unwrap_or(&own_page))).into_response()
+        }
         Err(e) => {
-            tracing::error!("Failed to void transfer {transfer_id}: {e}");
-            Redirect::to(&prefixed(
-                &state,
-                &format!("/admin/transfers/{transfer_id}"),
-            ))
-            .into_response()
+            let failure = hold_action::action_failure(action, transfer_id, &e);
+            let page = return_to
+                .and_then(hold_action::transfer_page)
+                .unwrap_or(transfer_id);
+            render_transfer_detail(state, page, Some(failure)).await
         }
     }
 }
@@ -417,7 +472,10 @@ struct TransferReverseTemplate {
     source_account_id: String,
     destination_account_id: String,
     original_amount: String,
-    original_amount_paisa: u64,
+    remaining: String,
+    remaining_paisa: u64,
+    /// Sent back with the form, so a resubmit replays the first reversal.
+    idempotency_key: String,
     error: Option<String>,
 }
 
@@ -432,6 +490,8 @@ pub struct ReverseTransferForm {
     // "cannot parse integer from empty string". Parsed in the handler.
     #[serde(default)]
     pub timeout_seconds: Option<String>,
+    #[serde(default)]
+    pub idempotency_key: Option<String>,
 }
 
 async fn build_reverse_template(
@@ -465,6 +525,15 @@ async fn build_reverse_template(
         .ok_or_else(|| {
             (StatusCode::INTERNAL_SERVER_ERROR, "Destination leg missing").into_response()
         })?;
+    let reversals = state
+        .transaction_repo
+        .find_reversals_of(source_row.id)
+        .await
+        .map_err(|e| {
+            tracing::error!("Failed to load the reversals of transfer {transfer_id}: {e}");
+            (StatusCode::INTERNAL_SERVER_ERROR, "Database error").into_response()
+        })?;
+    let remaining = remaining_reversible(source_row.amount, &reversals);
 
     let fmt_amount = |amt: u64| format!("{}.{:02}", amt / 100, amt % 100);
 
@@ -474,7 +543,9 @@ async fn build_reverse_template(
         source_account_id: source_row.account_id.to_string(),
         destination_account_id: dest_leg.account_id.to_string(),
         original_amount: fmt_amount(source_row.amount),
-        original_amount_paisa: source_row.amount,
+        remaining: fmt_amount(remaining),
+        remaining_paisa: remaining,
+        idempotency_key: super::form_key::fresh(),
         error,
     })
 }
@@ -515,7 +586,7 @@ pub async fn process_reverse_transfer(
             timeout_seconds,
             None,
             form.description.as_deref(),
-            None,
+            super::form_key::submitted(form.idempotency_key.as_deref()),
         )
         .await
     {

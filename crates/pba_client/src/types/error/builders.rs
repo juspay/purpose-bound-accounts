@@ -43,7 +43,7 @@ pub use crate::types::error::_payment_fully_refunded_error::PaymentFullyRefunded
 
 pub use crate::types::error::_transfer_not_reversible_error::TransferNotReversibleErrorBuilder;
 
-pub use crate::types::error::_transfer_already_reversed_error::TransferAlreadyReversedErrorBuilder;
+pub use crate::types::error::_transfer_fully_reversed_error::TransferFullyReversedErrorBuilder;
 
 pub use crate::types::error::_reversal_amount_invalid_error::ReversalAmountInvalidErrorBuilder;
 

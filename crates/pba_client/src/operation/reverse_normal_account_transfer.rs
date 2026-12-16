@@ -215,9 +215,9 @@ pub enum ReverseNormalAccountTransferError {
     TransactionNotFoundError(crate::types::error::TransactionNotFoundError),
     /// The transfer can't be reversed in its current state. The message names the reason: `not_posted`, `is_itself_a_reversal` or `wrong_type`.
     TransferNotReversibleError(crate::types::error::TransferNotReversibleError),
-    /// The transfer has already been reversed.
-    TransferAlreadyReversedError(crate::types::error::TransferAlreadyReversedError),
-    /// The reversal amount is zero or larger than the transfer.
+    /// The whole amount of the transfer has been reversed: its pending and posted reversals add up to it. Voiding a pending reversal frees its amount.
+    TransferFullyReversedError(crate::types::error::TransferFullyReversedError),
+    /// The reversal amount is zero or more than what is left to reverse. The message names what is left.
     ReversalAmountInvalidError(crate::types::error::ReversalAmountInvalidError),
     #[allow(missing_docs)] // documentation missing in model
     InsufficientFundsError(crate::types::error::InsufficientFundsError),
@@ -256,7 +256,7 @@ impl ReverseNormalAccountTransferError {
             Self::AccountNotActiveError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::TransactionNotFoundError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::TransferNotReversibleError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
-            Self::TransferAlreadyReversedError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
+            Self::TransferFullyReversedError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::ReversalAmountInvalidError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::InsufficientFundsError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::ValidationError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
@@ -288,9 +288,9 @@ impl ReverseNormalAccountTransferError {
     pub fn is_transfer_not_reversible_error(&self) -> bool {
         matches!(self, Self::TransferNotReversibleError(_))
     }
-    /// Returns `true` if the error kind is `ReverseNormalAccountTransferError::TransferAlreadyReversedError`.
-    pub fn is_transfer_already_reversed_error(&self) -> bool {
-        matches!(self, Self::TransferAlreadyReversedError(_))
+    /// Returns `true` if the error kind is `ReverseNormalAccountTransferError::TransferFullyReversedError`.
+    pub fn is_transfer_fully_reversed_error(&self) -> bool {
+        matches!(self, Self::TransferFullyReversedError(_))
     }
     /// Returns `true` if the error kind is `ReverseNormalAccountTransferError::ReversalAmountInvalidError`.
     pub fn is_reversal_amount_invalid_error(&self) -> bool {
@@ -330,7 +330,7 @@ impl ::std::error::Error for ReverseNormalAccountTransferError {
             Self::TransferNotReversibleError(_inner) =>
             ::std::option::Option::Some(_inner)
             ,
-            Self::TransferAlreadyReversedError(_inner) =>
+            Self::TransferFullyReversedError(_inner) =>
             ::std::option::Option::Some(_inner)
             ,
             Self::ReversalAmountInvalidError(_inner) =>
@@ -372,7 +372,7 @@ impl ::std::fmt::Display for ReverseNormalAccountTransferError {
             Self::TransferNotReversibleError(_inner) =>
             _inner.fmt(f)
             ,
-            Self::TransferAlreadyReversedError(_inner) =>
+            Self::TransferFullyReversedError(_inner) =>
             _inner.fmt(f)
             ,
             Self::ReversalAmountInvalidError(_inner) =>
@@ -426,7 +426,7 @@ impl ::aws_smithy_types::error::metadata::ProvideErrorMetadata for ReverseNormal
             Self::TransferNotReversibleError(_inner) =>
             ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
             ,
-            Self::TransferAlreadyReversedError(_inner) =>
+            Self::TransferFullyReversedError(_inner) =>
             ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
             ,
             Self::ReversalAmountInvalidError(_inner) =>
