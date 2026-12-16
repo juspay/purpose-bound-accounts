@@ -23,7 +23,6 @@ use crate::repository::normal_account_repo::NormalAccountRepo;
 use crate::repository::pb_account_repo::PbAccountRepo;
 use crate::repository::transaction_repo::TransactionRepo;
 use crate::service::hold::HoldAction;
-use crate::service::money_out::check_available;
 use crate::service::pb_transfer::{replay, NewPbTransfer, PbTransferResult};
 
 /// The accounts a transfer moves money between, checked.
@@ -86,7 +85,6 @@ impl PbTransferService {
             }
         }
         let route = self.route(pb_account_id, &request).await?;
-        check_available(&self.ledger_repo, route.debit_tb_id, request.amount).await?;
         self.record_or_replay(route, &request, timeout).await
     }
 

@@ -1,7 +1,7 @@
-//! Recording a transfer to a normal account: both legs, the category and
-//! the TigerBeetle transfer, at once or behind a hold, in one PG
-//! transaction; or, when a concurrent request with the same key committed
-//! first, replaying it.
+//! Recording a transfer to a normal account: the balance check, then both
+//! legs, the category and the TigerBeetle transfer, at once or behind a
+//! hold, in one PG transaction; or, when a concurrent request with the same
+//! key committed first, replaying it.
 
 use sqlx::{Postgres, Transaction as PgTransaction};
 use uuid::Uuid;
@@ -14,7 +14,8 @@ use crate::domain::transaction::{
 use crate::domain::transfer::TransferLegs;
 use crate::error::AppError;
 use crate::repository::ledger_repo::PB_TO_NORMAL_TRANSFER_CODE;
-use crate::service::money_out::{available, roll_back};
+use crate::service::idempotency::committed_row_or;
+use crate::service::money_out::{available, check_available, roll_back};
 use crate::service::pb_transfer::{replay, NewPbTransfer, PbTransferResult};
 
 /// What both legs of a new transfer share.
@@ -27,23 +28,29 @@ struct NewLegs<'a> {
 }
 
 impl PbTransferService {
-    /// Records the transfer (`record`), or replays the one a concurrent
-    /// request with the same key committed first.
+    /// Checks the balance and records the transfer (`record`), or replays
+    /// the one a concurrent request with the same key committed first.
     ///
-    /// Both requests can find the key unused before either commits. The
-    /// unique index on the key then makes the later insert wait for the
-    /// first request and refuse its row once that request commits, before
-    /// any money moves. That request's transaction is rolled back by then,
-    /// so the key's row is read on the pool, with no connection or lock
-    /// held, and replayed.
+    /// Both requests can find the key unused before either commits. Once
+    /// the first commits, the later one fails before any money moves: the
+    /// unique index on the key makes its insert wait and then refuses it, or
+    /// the balance check sees what the first one took. Its transaction is
+    /// rolled back by then, so the key is looked up again on the pool, with
+    /// no connection or lock held (`committed_row_or`), and the row it finds
+    /// is replayed. With no row, the error stands.
     pub(super) async fn record_or_replay(
         &self,
         route: Route,
         request: &NewPbTransfer<'_>,
         timeout: Option<u32>,
     ) -> Result<PbTransferResult, AppError> {
-        match self.record(route, request, timeout).await {
-            Ok(legs) => {
+        let recorded =
+            match check_available(&self.ledger_repo, route.debit_tb_id, request.amount).await {
+                Ok(()) => self.record(route, request, timeout).await,
+                Err(error) => Err(error),
+            };
+        match (recorded, request.idempotency_key) {
+            (Ok(legs), _) => {
                 let result = PbTransferResult::from_legs(&legs)?;
                 tracing::info!(
                     transfer_id = %result.transfer_id,
@@ -56,40 +63,32 @@ impl PbTransferService {
                 );
                 Ok(result)
             }
-            Err(AppError::IdempotencyKeyConflict(message)) => match request.idempotency_key {
-                Some(key) => {
-                    self.replay_committed(route.pb_account_id, request, key)
-                        .await
-                }
-                None => Err(AppError::IdempotencyKeyConflict(message)),
-            },
-            Err(e) => Err(e),
+            (Err(error), Some(key)) => {
+                self.replay_committed(route.pb_account_id, request, key, error)
+                    .await
+            }
+            (Err(error), None) => Err(error),
         }
     }
 
     /// Replays `request` against the transfer a concurrent request committed
-    /// with `key`. A key the unique index refused but no row has is a
-    /// `DatabaseError`.
+    /// with `key`, or returns `error`, why this request failed, when no row
+    /// has the key.
     async fn replay_committed(
         &self,
         pb_account_id: Uuid,
         request: &NewPbTransfer<'_>,
         key: &str,
+        error: AppError,
     ) -> Result<PbTransferResult, AppError> {
-        let existing = self
-            .transaction_repo
-            .find_by_idempotency_key(AccountKind::Pb, pb_account_id, key)
-            .await?
-            .ok_or_else(|| {
-                AppError::DatabaseError(format!(
-                    "idempotency key '{key}' was refused as used, but no row has it"
-                ))
-            })?;
-        tracing::info!(
-            transfer_id = %existing.id,
-            pb_account_id = %pb_account_id,
-            "A concurrent request committed the transfer's key first; replaying it"
-        );
+        let existing = committed_row_or(
+            &self.transaction_repo,
+            AccountKind::Pb,
+            pb_account_id,
+            key,
+            error,
+        )
+        .await?;
         let legs = self.legs_of(&existing).await?;
         replay(&existing, &legs, pb_account_id, request, key)
     }
