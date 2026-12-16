@@ -18,6 +18,9 @@ service PurposeBoundAccountService {
         DepositToPBAccount
         PostPBAccountDeposit
         VoidPBAccountDeposit
+        RefundPBAccountDeposit
+        PostPBAccountDepositRefund
+        VoidPBAccountDepositRefund
         MakePBAccountPayment
         RefundPBAccountPayment
         PostPBAccountRefund

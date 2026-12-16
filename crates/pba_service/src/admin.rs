@@ -1,9 +1,14 @@
+mod deposit_refund_handlers;
 mod form_key;
 mod handlers;
 mod hold_action;
+mod hold_kind;
 mod normal_handlers;
+mod page;
+mod refund_form;
 mod status_error;
 mod tb;
+mod transaction_actions;
 mod transfer_handlers;
 
 use axum::routing::{get, post};
@@ -64,11 +69,11 @@ pub fn create_router() -> Router<AppState> {
         )
         .route(
             "/admin/transactions/{transaction_id}/post",
-            axum::routing::post(handlers::post_transaction),
+            axum::routing::post(transaction_actions::post_transaction),
         )
         .route(
             "/admin/transactions/{transaction_id}/void",
-            axum::routing::post(handlers::void_transaction),
+            axum::routing::post(transaction_actions::void_transaction),
         )
         .route(
             "/admin/system-accounts",
@@ -142,6 +147,11 @@ pub fn create_router() -> Router<AppState> {
         .route(
             "/admin/accounts/{account_id}/refunds/{refund_id}/void",
             post(handlers::admin_void_refund),
+        )
+        .route(
+            "/admin/accounts/{account_id}/deposits/{deposit_id}/refund",
+            get(deposit_refund_handlers::deposit_refund_form)
+                .post(deposit_refund_handlers::process_deposit_refund),
         )
         // Static assets (self-hosted so admin UI works offline / on locked-down networks).
         .route("/admin/static/htmx.min.js", get(serve_htmx))

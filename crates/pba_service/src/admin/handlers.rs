@@ -1,7 +1,7 @@
 use askama::Template;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::response::{Html, IntoResponse, Redirect, Response};
+use axum::response::{IntoResponse, Redirect, Response};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use uuid::Uuid;
@@ -11,19 +11,11 @@ use crate::domain::purpose::PurposeType;
 use crate::domain::transaction::{TransactionRecord, TransactionStatus};
 use crate::AppState;
 
-fn render<T: Template>(tmpl: T) -> Response {
-    match tmpl.render() {
-        Ok(html) => Html(html).into_response(),
-        Err(e) => {
-            tracing::error!("Template render error: {e}");
-            (StatusCode::INTERNAL_SERVER_ERROR, "Template render error").into_response()
-        }
-    }
-}
-
-fn prefixed(state: &AppState, path: &str) -> String {
-    format!("{}{path}", state.path_prefix)
-}
+use super::deposit_refund_handlers::{deposit_refund_panel, DepositRefundPanel};
+use super::hold_action::ActionFailure;
+use super::hold_kind::HoldKind;
+use super::page::{prefixed, render};
+use super::refund_form::FormValues;
 
 #[derive(Template)]
 #[template(path = "admin/login.html")]
@@ -1112,11 +1104,27 @@ struct TransactionDetailTemplate {
     /// Set when refund-row DB queries fail; the template shows a banner and
     /// hides the Refund button so the admin doesn't act on a wrong remaining.
     refund_load_failed: bool,
+    /// Deposit refunds: on a solo PB deposit, its refunds and the Refund
+    /// deposit button; on a deposit refund, the deposit it refunds. `None`
+    /// for other rows.
+    deposit_refunds: Option<DepositRefundPanel>,
+    /// Why the last post or void from this page failed.
+    action_error: Option<ActionFailure>,
 }
 
 pub async fn transaction_detail(
     State(state): State<AppState>,
     Path(transaction_id): Path<Uuid>,
+) -> Response {
+    render_transaction_detail(&state, transaction_id, None).await
+}
+
+/// The page of the transaction `transaction_id`, with `action_error` shown
+/// when a post or void from it failed.
+pub(super) async fn render_transaction_detail(
+    state: &AppState,
+    transaction_id: Uuid,
+    action_error: Option<ActionFailure>,
 ) -> Response {
     let txn = match state.transaction_repo.get_transaction(transaction_id).await {
         Ok(t) => t,
@@ -1178,10 +1186,12 @@ pub async fn transaction_detail(
         "Others".to_string()
     };
 
-    // Post and Void here go through the deposit service, which only accepts
-    // solo deposits. Pending transfers are posted and voided from their own
-    // page (/admin/transfers/{id}).
-    let can_post_or_void = txn.is_deposit() && txn.status == TransactionStatus::Pending;
+    // Post and Void here go to the service of the row's kind (`HoldKind`):
+    // solo deposits and deposit refunds. Pending transfers and reversals are
+    // posted and voided from their own page (/admin/transfers/{id}); payment
+    // refunds have their own buttons below.
+    let can_post_or_void = HoldKind::of(&txn).is_some() && txn.status == TransactionStatus::Pending;
+    let deposit_refunds = deposit_refund_panel(state, &txn).await;
 
     // Collect all non-ownership-taking fields first
     let transaction_type_label = txn.type_label().to_string();
@@ -1379,68 +1389,9 @@ pub async fn transaction_detail(
         remaining_refundable_display,
         refund_of_payment_id,
         refund_load_failed,
+        deposit_refunds,
+        action_error,
     })
-}
-
-/// Posts a pending deposit from its transaction page, through the deposit
-/// service of the row's account kind (normal or PB).
-pub async fn post_transaction(
-    State(state): State<AppState>,
-    Path(transaction_id): Path<Uuid>,
-) -> Response {
-    let txn = match state.transaction_repo.get_transaction(transaction_id).await {
-        Ok(t) => t,
-        Err(_) => return (StatusCode::NOT_FOUND, "Transaction not found").into_response(),
-    };
-    let posted = if txn.account_kind == crate::domain::account_kind::AccountKind::Normal {
-        state
-            .normal_deposit_service
-            .post_deposit(txn.account_id, transaction_id)
-            .await
-    } else {
-        state
-            .pb_deposit_service
-            .post_deposit(txn.account_id, transaction_id)
-            .await
-    };
-    if let Err(e) = posted {
-        tracing::error!("Failed to post deposit from detail page: {e}");
-    }
-    Redirect::to(&prefixed(
-        &state,
-        &format!("/admin/transactions/{transaction_id}"),
-    ))
-    .into_response()
-}
-
-/// Voids a pending deposit from its transaction page, like `post_transaction`.
-pub async fn void_transaction(
-    State(state): State<AppState>,
-    Path(transaction_id): Path<Uuid>,
-) -> Response {
-    let txn = match state.transaction_repo.get_transaction(transaction_id).await {
-        Ok(t) => t,
-        Err(_) => return (StatusCode::NOT_FOUND, "Transaction not found").into_response(),
-    };
-    let voided = if txn.account_kind == crate::domain::account_kind::AccountKind::Normal {
-        state
-            .normal_deposit_service
-            .void_deposit(txn.account_id, transaction_id)
-            .await
-    } else {
-        state
-            .pb_deposit_service
-            .void_deposit(txn.account_id, transaction_id, None)
-            .await
-    };
-    if let Err(e) = voided {
-        tracing::error!("Failed to void deposit from detail page: {e}");
-    }
-    Redirect::to(&prefixed(
-        &state,
-        &format!("/admin/transactions/{transaction_id}"),
-    ))
-    .into_response()
 }
 
 // ─── Refund payment handlers ──────────────────────────────────────────────────
@@ -1458,6 +1409,8 @@ struct PaymentRefundTemplate {
     /// Sent back with the form, so a resubmit replays the first refund.
     idempotency_key: String,
     error: Option<String>,
+    /// What the fields show: a new form's defaults, or what was entered.
+    values: FormValues,
 }
 
 #[derive(Deserialize)]
@@ -1475,11 +1428,14 @@ pub struct RefundPaymentForm {
     pub idempotency_key: Option<String>,
 }
 
+/// The form for refunding `payment_id`, showing `values`, or a new form's
+/// values when `None`.
 async fn build_refund_template(
     state: &AppState,
     account_id: Uuid,
     payment_id: Uuid,
     error: Option<String>,
+    values: Option<FormValues>,
 ) -> Result<PaymentRefundTemplate, Response> {
     // Load original payment rows.
     let originals = state
@@ -1522,6 +1478,7 @@ async fn build_refund_template(
         remaining_refundable_display: fmt(remaining),
         idempotency_key: super::form_key::fresh(),
         error,
+        values: values.unwrap_or_else(|| FormValues::new_form(remaining)),
     })
 }
 
@@ -1529,7 +1486,7 @@ pub async fn refund_payment_form(
     State(state): State<AppState>,
     Path((account_id, payment_id)): Path<(Uuid, Uuid)>,
 ) -> Response {
-    match build_refund_template(&state, account_id, payment_id, None).await {
+    match build_refund_template(&state, account_id, payment_id, None, None).await {
         Ok(tmpl) => render(tmpl),
         Err(resp) => resp,
     }
@@ -1540,7 +1497,14 @@ pub async fn process_refund_payment(
     Path((account_id, payment_id)): Path<(Uuid, Uuid)>,
     axum::extract::Form(form): axum::extract::Form<RefundPaymentForm>,
 ) -> Response {
-    let is_pending = form.mode.as_deref() == Some("pending");
+    let values = FormValues::entered(
+        form.amount_paisa,
+        form.description.as_deref(),
+        None,
+        form.mode.as_deref(),
+        form.timeout_seconds.as_deref(),
+    );
+    let is_pending = values.pending;
     let timeout_seconds: Option<u32> = form
         .timeout_seconds
         .as_deref()
@@ -1567,7 +1531,8 @@ pub async fn process_refund_payment(
         .into_response(),
         Err(e) => {
             tracing::error!("Failed to refund payment {payment_id}: {e}");
-            match build_refund_template(&state, account_id, payment_id, Some(e.to_string())).await {
+            let error = Some(e.to_string());
+            match build_refund_template(&state, account_id, payment_id, error, Some(values)).await {
                 Ok(tmpl) => render(tmpl),
                 Err(resp) => resp,
             }
@@ -1612,6 +1577,7 @@ pub async fn admin_void_refund(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::admin::deposit_refund_handlers::DepositRefundRow;
     use askama::Template;
 
     fn deposit_pending_fixture() -> TransactionDetailTemplate {
@@ -1654,6 +1620,8 @@ mod tests {
             remaining_refundable_display: "0.00".to_string(),
             refund_of_payment_id: String::new(),
             refund_load_failed: false,
+            deposit_refunds: None,
+            action_error: None,
         }
     }
 
@@ -1697,6 +1665,8 @@ mod tests {
             remaining_refundable_display: "12.34".to_string(),
             refund_of_payment_id: String::new(),
             refund_load_failed: false,
+            deposit_refunds: None,
+            action_error: None,
         }
     }
 
@@ -1740,6 +1710,8 @@ mod tests {
             remaining_refundable_display: "0.00".to_string(),
             refund_of_payment_id: String::new(),
             refund_load_failed: false,
+            deposit_refunds: None,
+            action_error: None,
         }
     }
 
@@ -1877,6 +1849,59 @@ mod tests {
             snippet.contains("—"),
             "expected `—` after Gateway Ref label, got: {}",
             snippet
+        );
+    }
+
+    #[test]
+    fn renders_the_refunds_of_a_deposit_with_their_actions() {
+        let mut f = deposit_pending_fixture();
+        f.status = "posted".to_string();
+        f.can_post_or_void = false;
+        f.deposit_refunds = Some(DepositRefundPanel {
+            refund_of: String::new(),
+            refunds: vec![DepositRefundRow {
+                id: "55555555-5555-5555-5555-555555555555".to_string(),
+                amount: "20.00".to_string(),
+                status: "pending".to_string(),
+                status_class: "status-frozen",
+                created_at: "2026-12-14 10:00:00".to_string(),
+                is_pending: true,
+            }],
+            remaining: "30.00".to_string(),
+            can_refund: true,
+            load_failed: false,
+        });
+        let html = f.render().expect("render");
+        for needle in [
+            "/admin/accounts/22222222-2222-2222-2222-222222222222/deposits/11111111-1111-1111-1111-111111111111/refund",
+            "data-deposit-refund-id=\"55555555-5555-5555-5555-555555555555\"",
+            "/admin/transactions/55555555-5555-5555-5555-555555555555/post",
+            "/admin/transactions/55555555-5555-5555-5555-555555555555/void",
+            "id=\"remaining-refundable\">30.00<",
+        ] {
+            assert!(html.contains(needle), "expected `{needle}` in:\n{html}");
+        }
+    }
+
+    #[test]
+    fn a_deposit_refund_links_to_its_deposit_and_offers_no_refund() {
+        let mut f = deposit_pending_fixture();
+        f.deposit_refunds = Some(DepositRefundPanel {
+            refund_of: "66666666-6666-6666-6666-666666666666".to_string(),
+            refunds: vec![],
+            remaining: String::new(),
+            can_refund: false,
+            load_failed: false,
+        });
+        let html = f.render().expect("render");
+        assert!(html.contains("Refund of deposit"), "{html}");
+        assert!(
+            html.contains("/admin/transactions/66666666-6666-6666-6666-666666666666"),
+            "{html}"
+        );
+        assert!(
+            !html.contains("/deposits/11111111-1111-1111-1111-111111111111/refund"),
+            "{html}"
         );
     }
 

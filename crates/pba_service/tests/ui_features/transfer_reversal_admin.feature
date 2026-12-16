@@ -117,3 +117,18 @@ Feature: Transfer reversal admin UI
     Then I am back on the original transfer's page
     And the page shows the action error "Post failed" with "not in pending state"
     And the reversal listed on the original transfer is "voided"
+
+  Scenario: A refused reverse form keeps what the operator entered
+    Given a normal account exists for holder "rev-ui-jon-01"
+    And the normal account has balance 5000
+    And a "health" account exists for holder "rev-ui-jon-01" with origin IFSC "HDFC0046005" and account number "9046005001"
+    When I navigate to the transfer form for the normal account
+    And I select the PB account as destination and submit a transfer of 3000 paisa
+    Then I land on the transfer detail page
+    When I open the reverse form for that transfer
+    And I select "Hold as pending" mode
+    And I fill the refund form with amount 3001, description "kept after an error" and timeout "90"
+    And I submit the form, expecting a refusal
+    Then the reverse form shows an error containing "is left to reverse"
+    And the refund form keeps amount 3001, description "kept after an error", timeout "90" and "Hold as pending" selected
+    And the transfer detail page lists 0 reversals

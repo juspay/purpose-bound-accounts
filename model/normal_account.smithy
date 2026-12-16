@@ -232,6 +232,10 @@ operation WithdrawFromNormalAccount with [MoneyMovementOperation] {
 }
 
 /// List transactions for a normal account with offset/limit pagination.
+///
+/// Read `direction` with `type`: a `transfer` row is money out (a transfer to
+/// a PB account) or money in (a reversal of one, which names the transfer in
+/// `reverses_transaction_id`).
 @readonly
 @http(method: "GET", uri: "/normal-accounts/{account_id}/transactions")
 operation ListNormalAccountTransactions with [AccountOperation] {

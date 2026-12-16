@@ -19,6 +19,7 @@ use repository::ledger_repo::LedgerRepo;
 use repository::normal_account_repo::NormalAccountRepo;
 use repository::pb_account_repo::PbAccountRepo;
 use repository::transaction_repo::TransactionRepo;
+use service::deposit_refund_service::DepositRefundService;
 use service::normal_account_service::NormalAccountService;
 use service::normal_deposit_service::NormalDepositService;
 use service::normal_withdrawal_service::NormalWithdrawalService;
@@ -32,6 +33,7 @@ use service::transfer_service::TransferService;
 pub struct AppState {
     pub pb_account_service: Arc<PbAccountService>,
     pub pb_deposit_service: Arc<PbDepositService>,
+    pub deposit_refund_service: Arc<DepositRefundService>,
     pub pb_payment_service: Arc<PbPaymentService>,
     pub pb_withdrawal_service: Arc<PbWithdrawalService>,
     pub pb_account_repo: Arc<PbAccountRepo>,
@@ -243,6 +245,12 @@ async fn main() {
         config.default_pending_timeout_seconds,
         config.optional_origin_enabled,
     ));
+    let deposit_refund_service = Arc::new(DepositRefundService::new(
+        Arc::clone(&pb_account_repo),
+        Arc::clone(&ledger_repo),
+        Arc::clone(&transaction_repo),
+        config.default_pending_timeout_seconds,
+    ));
     let pb_payment_service = Arc::new(PbPaymentService::new(
         Arc::clone(&pb_account_repo),
         Arc::clone(&ledger_repo),
@@ -285,6 +293,7 @@ async fn main() {
     let state = AppState {
         pb_account_service,
         pb_deposit_service,
+        deposit_refund_service,
         pb_payment_service,
         pb_withdrawal_service,
         pb_account_repo,

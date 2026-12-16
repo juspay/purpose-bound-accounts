@@ -31,13 +31,17 @@ pub use crate::types::error::_transaction_not_found_error::TransactionNotFoundEr
 
 pub use crate::types::error::_transaction_not_pending_error::TransactionNotPendingError;
 
-pub use crate::types::error::_invalid_mcc_error::InvalidMccError;
+pub use crate::types::error::_deposit_not_refundable_error::DepositNotRefundableError;
+
+pub use crate::types::error::_deposit_fully_refunded_error::DepositFullyRefundedError;
+
+pub use crate::types::error::_refund_amount_invalid_error::RefundAmountInvalidError;
 
 pub use crate::types::error::_insufficient_funds_error::InsufficientFundsError;
 
-pub use crate::types::error::_refund_not_refundable_error::RefundNotRefundableError;
+pub use crate::types::error::_invalid_mcc_error::InvalidMccError;
 
-pub use crate::types::error::_refund_amount_invalid_error::RefundAmountInvalidError;
+pub use crate::types::error::_refund_not_refundable_error::RefundNotRefundableError;
 
 pub use crate::types::error::_payment_fully_refunded_error::PaymentFullyRefundedError;
 
@@ -55,9 +59,13 @@ mod _account_not_empty_error;
 
 mod _account_not_found_error;
 
+mod _deposit_fully_refunded_error;
+
 mod _deposit_not_found_error;
 
 mod _deposit_not_pending_error;
+
+mod _deposit_not_refundable_error;
 
 mod _funding_type_required_error;
 

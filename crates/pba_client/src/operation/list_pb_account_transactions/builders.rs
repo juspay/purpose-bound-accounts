@@ -19,7 +19,7 @@ impl crate::operation::list_pb_account_transactions::builders::ListPbAccountTran
                 }
 /// Fluent builder constructing a request to `ListPBAccountTransactions`.
 /// 
-/// List transactions for a purpose-bound account with offset/limit pagination.
+/// List transactions for a purpose-bound account with offset/limit pagination. A row's `type` names its kind of transaction, not which way the money went: a deposit refund is a `deposit` row with `direction: outbound`. To total the money that came in, count `inbound` rows only. Refund and reversal rows name the row they undo in `reverses_transaction_id`.
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct ListPBAccountTransactionsFluentBuilder {
                 handle: ::std::sync::Arc<crate::client::Handle>,
