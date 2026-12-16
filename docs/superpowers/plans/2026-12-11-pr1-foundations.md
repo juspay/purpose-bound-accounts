@@ -31,6 +31,7 @@
 | Posting or voiding a non-transfer row through a transfer endpoint | 409 `TransactionNotPending`. | 404 `TransactionNotFound`. |
 | Payment refund or reversal with a reused key and a different request | Returns the earlier row, or 500 if the key belongs to another operation (K2). | 409 `IdempotencyKeyConflict` naming the field that differs. |
 | Two concurrent payment refunds with the same key | The second gets 500 (unique index). | Both get the same refund. |
+| Requests sent at the same moment with the same key, on deposits, payments, withdrawals, normal → PB transfers and reversals | The second gets 500, with raw Postgres text in the message. | One transaction is made; every request gets the answer a retry sent afterwards would get. |
 
 **D13 (new, follows from D3).** Repeating a deposit post or void returns 200 with the row, the same as transfers and refunds. Without it, a void after expiry would return 200 or 409 depending on whether the timeout poller had already voided the row.
 
@@ -2768,7 +2769,7 @@ Push with `git push -u origin pba-stack/1-foundations` and open the PR against `
 
 - **Status checks on post and void.** PR 2.
 - **Idempotency checks on deposits, payments, normal → PB transfers and withdrawals (D7).** Payments and transfers keep today's replay. Withdrawals get the check in PR 5.
-- **Concurrent reversals with the same key.** The loser of the race hits the unique index and gets `409 IdempotencyKeyConflict` instead of the first result (it was a 500 before review). PR 3 adds the row lock on the original transfer and moves the replay under it, the same way Task 10 does for refunds.
+- **Concurrent reversals of one transfer with different keys.** Both pass the "already reversed" check before either commits; the unique index on `reverses_transaction_id` refuses the second before any money moves, but it gets 500 with the Postgres text. PR 3 adds the row lock on the original transfer.
 - **The poller still voids from the clock rather than asking TigerBeetle.** Both of its paths now only touch rows still `pending` (fixed during review), so it never overwrites a posted row.
 
 ## Found during research, not fixed here
@@ -2816,3 +2817,16 @@ On `main` each error had two names: the body's `error` code, set by the server (
 ## Changed after review: hold outcomes convert with `TryFrom`
 
 `map_pending_resolution_kind` is now `impl TryFrom<CreateTransferErrorKind> for AppError`, in `ledger_repo.rs`. "Already posted", "already voided" and "expired" convert to `PendingAlreadyPosted`, `PendingAlreadyVoided` and `PendingExpired`; any other kind comes back as the `Err`, for the caller to classify. Code in this plan and later plans that calls `map_pending_resolution_kind(kind)` means `AppError::try_from(kind).ok()`.
+
+## Changed after review: same-key requests sent at once
+
+The review of the raised PR asked that requests sent at the same moment with the same key get the first request's result on every keyed operation, as payment refunds already did.
+
+- **How it works.** Each create checks the key, finds it unused, then runs its own checks and inserts its row inside a Postgres transaction before calling TigerBeetle. Once the first same-key request commits, the others fail: the unique index on the key makes their insert wait and then refuses it, so no money moves, or one of their checks sees the balance or state the first request changed (`InsufficientFunds`, `TransferAlreadyReversed`). Whatever the error, a request with a key then looks the key up again (`committed_row_or` in `service/idempotency.rs`, after its transaction is dropped) and replays the row it finds, the same way it replays a retry sent afterwards. With no row, the original error stands.
+- **Where.** PB and normal-account deposits, PB and normal-account withdrawals, payments, normal → PB transfers and transfer reversals. Each splits into its replay check and a `record_*` step, and wraps `record_*` with the second lookup.
+- **Reversals.** The reversal row holding the key also links to the original transfer, which has its own unique index, so a same-key race can be refused on either index. Both end in the second lookup and replay. PR 3 adds the row lock on the original transfer.
+- **Payment refunds are unchanged.** Same-key refunds of one payment already serialise on the payment's row lock and replay under it. Every other same-key race on a refund is a different request, which stays 409.
+- **Payment replays now add up both legs.** A payment split across both pools has two rows; the replay used to report only the row holding the key, so `amount`, `from_self` and `from_others` were wrong on a replayed split payment. Both a later retry and a concurrent request use the fixed replay.
+- **Tests.** `concurrent_idempotency.feature`: ten identical requests at once for each operation, each expecting one result and one balance change; the payment and reversal scenarios leave too little for a second one, so a request that loses on a check rather than on the key must also replay. A sequential replay of a split payment checks both legs are reported.
+- **Found by review of this change.** The first version replayed only when the insert was refused on the key, so a request that lost on a balance or state check still got `InsufficientFunds` or `TransferAlreadyReversed`.
+
