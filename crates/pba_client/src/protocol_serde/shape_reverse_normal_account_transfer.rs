@@ -11,6 +11,19 @@ pub fn de_reverse_normal_account_transfer_http_error(_response_status: u16, _res
     
                             let _error_message = generic.message().map(|msg|msg.to_owned());
     Err(match error_code {
+        "UnauthorizedError" => crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::UnauthorizedError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::UnauthorizedErrorBuilder::default();
+                    output = crate::protocol_serde::shape_unauthorized_error::de_unauthorized_error_json_err(_response_body, output).map_err(crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::unauthorized_error_correct_errors(output).build().map_err(crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::unhandled)?
+                }
+            ;
+            tmp
+        }),
         "AccountNotFoundError" => crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::AccountNotFoundError({
             #[allow(unused_mut)]
             let mut tmp =
@@ -20,6 +33,123 @@ pub fn de_reverse_normal_account_transfer_http_error(_response_status: u16, _res
                     output = crate::protocol_serde::shape_account_not_found_error::de_account_not_found_error_json_err(_response_body, output).map_err(crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::unhandled)?;
                     let output = output.meta(generic);
                     crate::serde_util::account_not_found_error_correct_errors(output).build().map_err(crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::unhandled)?
+                }
+            ;
+            tmp
+        }),
+        "IdempotencyKeyConflictError" => crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::IdempotencyKeyConflictError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::IdempotencyKeyConflictErrorBuilder::default();
+                    output = crate::protocol_serde::shape_idempotency_key_conflict_error::de_idempotency_key_conflict_error_json_err(_response_body, output).map_err(crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::idempotency_key_conflict_error_correct_errors(output).build().map_err(crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::unhandled)?
+                }
+            ;
+            tmp
+        }),
+        "AccountNotActiveError" => crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::AccountNotActiveError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::AccountNotActiveErrorBuilder::default();
+                    output = crate::protocol_serde::shape_account_not_active_error::de_account_not_active_error_json_err(_response_body, output).map_err(crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::account_not_active_error_correct_errors(output).build().map_err(crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::unhandled)?
+                }
+            ;
+            tmp
+        }),
+        "TransactionNotFoundError" => crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::TransactionNotFoundError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::TransactionNotFoundErrorBuilder::default();
+                    output = crate::protocol_serde::shape_transaction_not_found_error::de_transaction_not_found_error_json_err(_response_body, output).map_err(crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::transaction_not_found_error_correct_errors(output).build().map_err(crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::unhandled)?
+                }
+            ;
+            tmp
+        }),
+        "TransferNotReversibleError" => crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::TransferNotReversibleError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::TransferNotReversibleErrorBuilder::default();
+                    output = crate::protocol_serde::shape_transfer_not_reversible_error::de_transfer_not_reversible_error_json_err(_response_body, output).map_err(crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::transfer_not_reversible_error_correct_errors(output).build().map_err(crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::unhandled)?
+                }
+            ;
+            tmp
+        }),
+        "TransferAlreadyReversedError" => crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::TransferAlreadyReversedError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::TransferAlreadyReversedErrorBuilder::default();
+                    output = crate::protocol_serde::shape_transfer_already_reversed_error::de_transfer_already_reversed_error_json_err(_response_body, output).map_err(crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::transfer_already_reversed_error_correct_errors(output).build().map_err(crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::unhandled)?
+                }
+            ;
+            tmp
+        }),
+        "ReversalAmountInvalidError" => crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::ReversalAmountInvalidError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::ReversalAmountInvalidErrorBuilder::default();
+                    output = crate::protocol_serde::shape_reversal_amount_invalid_error::de_reversal_amount_invalid_error_json_err(_response_body, output).map_err(crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::reversal_amount_invalid_error_correct_errors(output).build().map_err(crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::unhandled)?
+                }
+            ;
+            tmp
+        }),
+        "InsufficientFundsError" => crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::InsufficientFundsError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::InsufficientFundsErrorBuilder::default();
+                    output = crate::protocol_serde::shape_insufficient_funds_error::de_insufficient_funds_error_json_err(_response_body, output).map_err(crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::insufficient_funds_error_correct_errors(output).build().map_err(crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::unhandled)?
+                }
+            ;
+            tmp
+        }),
+        "ValidationError" => crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::ValidationError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::ValidationErrorBuilder::default();
+                    output = crate::protocol_serde::shape_validation_error::de_validation_error_json_err(_response_body, output).map_err(crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::validation_error_correct_errors(output).build().map_err(crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::unhandled)?
+                }
+            ;
+            tmp
+        }),
+        "InternalServerError" => crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::InternalServerError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::InternalServerErrorBuilder::default();
+                    output = crate::protocol_serde::shape_internal_server_error::de_internal_server_error_json_err(_response_body, output).map_err(crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::internal_server_error_correct_errors(output).build().map_err(crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::unhandled)?
                 }
             ;
             tmp

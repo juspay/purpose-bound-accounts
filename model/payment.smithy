@@ -5,7 +5,7 @@ namespace com.ppi.pba
 /// Validates the merchant's MCC against the account's purpose type.
 /// Uses others-contribution pool first, then self-contribution.
 @http(method: "POST", uri: "/pb-accounts/{account_id}/payments", code: 201)
-operation MakePBAccountPayment {
+operation MakePBAccountPayment with [MoneyMovementOperation] {
     input := {
         @required
         @httpLabel
@@ -54,8 +54,6 @@ operation MakePBAccountPayment {
         gateway_ref: String
     }
     errors: [
-        AccountNotFoundError
-        AccountNotActiveError
         InvalidMccError
         InsufficientFundsError
     ]
@@ -63,7 +61,7 @@ operation MakePBAccountPayment {
 
 @deprecated(message: "Use MakePBAccountPayment.", since: "2026-05-08")
 @http(method: "POST", uri: "/accounts/{account_id}/payments", code: 201)
-operation MakePayment {
+operation MakePayment with [MoneyMovementOperation] {
     input := {
         @required
         @httpLabel
@@ -112,8 +110,6 @@ operation MakePayment {
         gateway_ref: String
     }
     errors: [
-        AccountNotFoundError
-        AccountNotActiveError
         InvalidMccError
         InsufficientFundsError
     ]
@@ -153,7 +149,7 @@ structure InsufficientFundsError {
     uri: "/pb-accounts/{account_id}/payments/{payment_id}/refund",
     code: 201
 )
-operation RefundPBAccountPayment {
+operation RefundPBAccountPayment with [MoneyMovementOperation] {
     input := {
         @required
         @httpLabel
@@ -178,10 +174,10 @@ operation RefundPBAccountPayment {
     }
     output := with [RefundResponseMixin] {}
     errors: [
-        AccountNotFoundError,
-        RefundNotRefundableError,
-        RefundAmountInvalidError,
-        PaymentFullyRefundedError,
+        TransactionNotFoundError
+        RefundNotRefundableError
+        RefundAmountInvalidError
+        PaymentFullyRefundedError
     ]
 }
 
@@ -213,7 +209,7 @@ structure PaymentFullyRefundedError {
 }
 
 @http(method: "POST", uri: "/pb-accounts/{account_id}/refunds/{refund_id}/post", code: 200)
-operation PostPBAccountRefund {
+operation PostPBAccountRefund with [HoldOperation] {
     input := {
         @required
         @httpLabel
@@ -224,11 +220,10 @@ operation PostPBAccountRefund {
         refund_id: String
     }
     output := with [RefundResponseMixin] {}
-    errors: [AccountNotFoundError, TransactionNotFoundError, TransactionNotPendingError]
 }
 
 @http(method: "POST", uri: "/pb-accounts/{account_id}/refunds/{refund_id}/void", code: 200)
-operation VoidPBAccountRefund {
+operation VoidPBAccountRefund with [HoldOperation] {
     input := {
         @required
         @httpLabel
@@ -239,7 +234,6 @@ operation VoidPBAccountRefund {
         refund_id: String
     }
     output := with [RefundResponseMixin] {}
-    errors: [AccountNotFoundError, TransactionNotFoundError, TransactionNotPendingError]
 }
 
 @error("client")

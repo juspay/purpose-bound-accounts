@@ -29,7 +29,9 @@ operation GetPurposeType {
         @required
         allowed_mccs: MccEntryList
     }
-    errors: [PurposeTypeNotFoundError]
+    errors: [
+        PurposeTypeNotFoundError
+    ]
 }
 
 list PurposeTypeList {

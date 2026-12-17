@@ -11,6 +11,19 @@ pub fn de_deposit_to_normal_account_http_error(_response_status: u16, _response_
     
                             let _error_message = generic.message().map(|msg|msg.to_owned());
     Err(match error_code {
+        "UnauthorizedError" => crate::operation::deposit_to_normal_account::DepositToNormalAccountError::UnauthorizedError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::UnauthorizedErrorBuilder::default();
+                    output = crate::protocol_serde::shape_unauthorized_error::de_unauthorized_error_json_err(_response_body, output).map_err(crate::operation::deposit_to_normal_account::DepositToNormalAccountError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::unauthorized_error_correct_errors(output).build().map_err(crate::operation::deposit_to_normal_account::DepositToNormalAccountError::unhandled)?
+                }
+            ;
+            tmp
+        }),
         "AccountNotFoundError" => crate::operation::deposit_to_normal_account::DepositToNormalAccountError::AccountNotFoundError({
             #[allow(unused_mut)]
             let mut tmp =
@@ -24,6 +37,19 @@ pub fn de_deposit_to_normal_account_http_error(_response_status: u16, _response_
             ;
             tmp
         }),
+        "IdempotencyKeyConflictError" => crate::operation::deposit_to_normal_account::DepositToNormalAccountError::IdempotencyKeyConflictError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::IdempotencyKeyConflictErrorBuilder::default();
+                    output = crate::protocol_serde::shape_idempotency_key_conflict_error::de_idempotency_key_conflict_error_json_err(_response_body, output).map_err(crate::operation::deposit_to_normal_account::DepositToNormalAccountError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::idempotency_key_conflict_error_correct_errors(output).build().map_err(crate::operation::deposit_to_normal_account::DepositToNormalAccountError::unhandled)?
+                }
+            ;
+            tmp
+        }),
         "AccountNotActiveError" => crate::operation::deposit_to_normal_account::DepositToNormalAccountError::AccountNotActiveError({
             #[allow(unused_mut)]
             let mut tmp =
@@ -33,6 +59,32 @@ pub fn de_deposit_to_normal_account_http_error(_response_status: u16, _response_
                     output = crate::protocol_serde::shape_account_not_active_error::de_account_not_active_error_json_err(_response_body, output).map_err(crate::operation::deposit_to_normal_account::DepositToNormalAccountError::unhandled)?;
                     let output = output.meta(generic);
                     crate::serde_util::account_not_active_error_correct_errors(output).build().map_err(crate::operation::deposit_to_normal_account::DepositToNormalAccountError::unhandled)?
+                }
+            ;
+            tmp
+        }),
+        "ValidationError" => crate::operation::deposit_to_normal_account::DepositToNormalAccountError::ValidationError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::ValidationErrorBuilder::default();
+                    output = crate::protocol_serde::shape_validation_error::de_validation_error_json_err(_response_body, output).map_err(crate::operation::deposit_to_normal_account::DepositToNormalAccountError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::validation_error_correct_errors(output).build().map_err(crate::operation::deposit_to_normal_account::DepositToNormalAccountError::unhandled)?
+                }
+            ;
+            tmp
+        }),
+        "InternalServerError" => crate::operation::deposit_to_normal_account::DepositToNormalAccountError::InternalServerError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::InternalServerErrorBuilder::default();
+                    output = crate::protocol_serde::shape_internal_server_error::de_internal_server_error_json_err(_response_body, output).map_err(crate::operation::deposit_to_normal_account::DepositToNormalAccountError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::internal_server_error_correct_errors(output).build().map_err(crate::operation::deposit_to_normal_account::DepositToNormalAccountError::unhandled)?
                 }
             ;
             tmp

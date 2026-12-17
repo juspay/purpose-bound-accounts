@@ -11,19 +11,6 @@ pub fn de_void_normal_account_deposit_http_error(_response_status: u16, _respons
     
                             let _error_message = generic.message().map(|msg|msg.to_owned());
     Err(match error_code {
-        "AccountNotFoundError" => crate::operation::void_normal_account_deposit::VoidNormalAccountDepositError::AccountNotFoundError({
-            #[allow(unused_mut)]
-            let mut tmp =
-                 {
-                    #[allow(unused_mut)]
-                    let mut output = crate::types::error::builders::AccountNotFoundErrorBuilder::default();
-                    output = crate::protocol_serde::shape_account_not_found_error::de_account_not_found_error_json_err(_response_body, output).map_err(crate::operation::void_normal_account_deposit::VoidNormalAccountDepositError::unhandled)?;
-                    let output = output.meta(generic);
-                    crate::serde_util::account_not_found_error_correct_errors(output).build().map_err(crate::operation::void_normal_account_deposit::VoidNormalAccountDepositError::unhandled)?
-                }
-            ;
-            tmp
-        }),
         "DepositNotFoundError" => crate::operation::void_normal_account_deposit::VoidNormalAccountDepositError::DepositNotFoundError({
             #[allow(unused_mut)]
             let mut tmp =
@@ -46,6 +33,71 @@ pub fn de_void_normal_account_deposit_http_error(_response_status: u16, _respons
                     output = crate::protocol_serde::shape_deposit_not_pending_error::de_deposit_not_pending_error_json_err(_response_body, output).map_err(crate::operation::void_normal_account_deposit::VoidNormalAccountDepositError::unhandled)?;
                     let output = output.meta(generic);
                     crate::serde_util::deposit_not_pending_error_correct_errors(output).build().map_err(crate::operation::void_normal_account_deposit::VoidNormalAccountDepositError::unhandled)?
+                }
+            ;
+            tmp
+        }),
+        "UnauthorizedError" => crate::operation::void_normal_account_deposit::VoidNormalAccountDepositError::UnauthorizedError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::UnauthorizedErrorBuilder::default();
+                    output = crate::protocol_serde::shape_unauthorized_error::de_unauthorized_error_json_err(_response_body, output).map_err(crate::operation::void_normal_account_deposit::VoidNormalAccountDepositError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::unauthorized_error_correct_errors(output).build().map_err(crate::operation::void_normal_account_deposit::VoidNormalAccountDepositError::unhandled)?
+                }
+            ;
+            tmp
+        }),
+        "AccountNotFoundError" => crate::operation::void_normal_account_deposit::VoidNormalAccountDepositError::AccountNotFoundError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::AccountNotFoundErrorBuilder::default();
+                    output = crate::protocol_serde::shape_account_not_found_error::de_account_not_found_error_json_err(_response_body, output).map_err(crate::operation::void_normal_account_deposit::VoidNormalAccountDepositError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::account_not_found_error_correct_errors(output).build().map_err(crate::operation::void_normal_account_deposit::VoidNormalAccountDepositError::unhandled)?
+                }
+            ;
+            tmp
+        }),
+        "TransactionNotFoundError" => crate::operation::void_normal_account_deposit::VoidNormalAccountDepositError::TransactionNotFoundError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::TransactionNotFoundErrorBuilder::default();
+                    output = crate::protocol_serde::shape_transaction_not_found_error::de_transaction_not_found_error_json_err(_response_body, output).map_err(crate::operation::void_normal_account_deposit::VoidNormalAccountDepositError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::transaction_not_found_error_correct_errors(output).build().map_err(crate::operation::void_normal_account_deposit::VoidNormalAccountDepositError::unhandled)?
+                }
+            ;
+            tmp
+        }),
+        "TransactionNotPendingError" => crate::operation::void_normal_account_deposit::VoidNormalAccountDepositError::TransactionNotPendingError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::TransactionNotPendingErrorBuilder::default();
+                    output = crate::protocol_serde::shape_transaction_not_pending_error::de_transaction_not_pending_error_json_err(_response_body, output).map_err(crate::operation::void_normal_account_deposit::VoidNormalAccountDepositError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::transaction_not_pending_error_correct_errors(output).build().map_err(crate::operation::void_normal_account_deposit::VoidNormalAccountDepositError::unhandled)?
+                }
+            ;
+            tmp
+        }),
+        "InternalServerError" => crate::operation::void_normal_account_deposit::VoidNormalAccountDepositError::InternalServerError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::InternalServerErrorBuilder::default();
+                    output = crate::protocol_serde::shape_internal_server_error::de_internal_server_error_json_err(_response_body, output).map_err(crate::operation::void_normal_account_deposit::VoidNormalAccountDepositError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::internal_server_error_correct_errors(output).build().map_err(crate::operation::void_normal_account_deposit::VoidNormalAccountDepositError::unhandled)?
                 }
             ;
             tmp

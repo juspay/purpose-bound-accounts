@@ -11,6 +11,19 @@ pub fn de_make_pb_account_payment_http_error(_response_status: u16, _response_he
     
                             let _error_message = generic.message().map(|msg|msg.to_owned());
     Err(match error_code {
+        "UnauthorizedError" => crate::operation::make_pb_account_payment::MakePBAccountPaymentError::UnauthorizedError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::UnauthorizedErrorBuilder::default();
+                    output = crate::protocol_serde::shape_unauthorized_error::de_unauthorized_error_json_err(_response_body, output).map_err(crate::operation::make_pb_account_payment::MakePBAccountPaymentError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::unauthorized_error_correct_errors(output).build().map_err(crate::operation::make_pb_account_payment::MakePBAccountPaymentError::unhandled)?
+                }
+            ;
+            tmp
+        }),
         "AccountNotFoundError" => crate::operation::make_pb_account_payment::MakePBAccountPaymentError::AccountNotFoundError({
             #[allow(unused_mut)]
             let mut tmp =
@@ -20,6 +33,19 @@ pub fn de_make_pb_account_payment_http_error(_response_status: u16, _response_he
                     output = crate::protocol_serde::shape_account_not_found_error::de_account_not_found_error_json_err(_response_body, output).map_err(crate::operation::make_pb_account_payment::MakePBAccountPaymentError::unhandled)?;
                     let output = output.meta(generic);
                     crate::serde_util::account_not_found_error_correct_errors(output).build().map_err(crate::operation::make_pb_account_payment::MakePBAccountPaymentError::unhandled)?
+                }
+            ;
+            tmp
+        }),
+        "IdempotencyKeyConflictError" => crate::operation::make_pb_account_payment::MakePBAccountPaymentError::IdempotencyKeyConflictError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::IdempotencyKeyConflictErrorBuilder::default();
+                    output = crate::protocol_serde::shape_idempotency_key_conflict_error::de_idempotency_key_conflict_error_json_err(_response_body, output).map_err(crate::operation::make_pb_account_payment::MakePBAccountPaymentError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::idempotency_key_conflict_error_correct_errors(output).build().map_err(crate::operation::make_pb_account_payment::MakePBAccountPaymentError::unhandled)?
                 }
             ;
             tmp
@@ -59,6 +85,19 @@ pub fn de_make_pb_account_payment_http_error(_response_status: u16, _response_he
                     output = crate::protocol_serde::shape_insufficient_funds_error::de_insufficient_funds_error_json_err(_response_body, output).map_err(crate::operation::make_pb_account_payment::MakePBAccountPaymentError::unhandled)?;
                     let output = output.meta(generic);
                     crate::serde_util::insufficient_funds_error_correct_errors(output).build().map_err(crate::operation::make_pb_account_payment::MakePBAccountPaymentError::unhandled)?
+                }
+            ;
+            tmp
+        }),
+        "InternalServerError" => crate::operation::make_pb_account_payment::MakePBAccountPaymentError::InternalServerError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::InternalServerErrorBuilder::default();
+                    output = crate::protocol_serde::shape_internal_server_error::de_internal_server_error_json_err(_response_body, output).map_err(crate::operation::make_pb_account_payment::MakePBAccountPaymentError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::internal_server_error_correct_errors(output).build().map_err(crate::operation::make_pb_account_payment::MakePBAccountPaymentError::unhandled)?
                 }
             ;
             tmp

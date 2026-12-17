@@ -11,6 +11,19 @@ pub fn de_deposit_to_pb_account_http_error(_response_status: u16, _response_head
     
                             let _error_message = generic.message().map(|msg|msg.to_owned());
     Err(match error_code {
+        "UnauthorizedError" => crate::operation::deposit_to_pb_account::DepositToPBAccountError::UnauthorizedError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::UnauthorizedErrorBuilder::default();
+                    output = crate::protocol_serde::shape_unauthorized_error::de_unauthorized_error_json_err(_response_body, output).map_err(crate::operation::deposit_to_pb_account::DepositToPBAccountError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::unauthorized_error_correct_errors(output).build().map_err(crate::operation::deposit_to_pb_account::DepositToPBAccountError::unhandled)?
+                }
+            ;
+            tmp
+        }),
         "AccountNotFoundError" => crate::operation::deposit_to_pb_account::DepositToPBAccountError::AccountNotFoundError({
             #[allow(unused_mut)]
             let mut tmp =
@@ -24,6 +37,19 @@ pub fn de_deposit_to_pb_account_http_error(_response_status: u16, _response_head
             ;
             tmp
         }),
+        "IdempotencyKeyConflictError" => crate::operation::deposit_to_pb_account::DepositToPBAccountError::IdempotencyKeyConflictError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::IdempotencyKeyConflictErrorBuilder::default();
+                    output = crate::protocol_serde::shape_idempotency_key_conflict_error::de_idempotency_key_conflict_error_json_err(_response_body, output).map_err(crate::operation::deposit_to_pb_account::DepositToPBAccountError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::idempotency_key_conflict_error_correct_errors(output).build().map_err(crate::operation::deposit_to_pb_account::DepositToPBAccountError::unhandled)?
+                }
+            ;
+            tmp
+        }),
         "AccountNotActiveError" => crate::operation::deposit_to_pb_account::DepositToPBAccountError::AccountNotActiveError({
             #[allow(unused_mut)]
             let mut tmp =
@@ -33,6 +59,45 @@ pub fn de_deposit_to_pb_account_http_error(_response_status: u16, _response_head
                     output = crate::protocol_serde::shape_account_not_active_error::de_account_not_active_error_json_err(_response_body, output).map_err(crate::operation::deposit_to_pb_account::DepositToPBAccountError::unhandled)?;
                     let output = output.meta(generic);
                     crate::serde_util::account_not_active_error_correct_errors(output).build().map_err(crate::operation::deposit_to_pb_account::DepositToPBAccountError::unhandled)?
+                }
+            ;
+            tmp
+        }),
+        "FundingTypeRequiredError" => crate::operation::deposit_to_pb_account::DepositToPBAccountError::FundingTypeRequiredError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::FundingTypeRequiredErrorBuilder::default();
+                    output = crate::protocol_serde::shape_funding_type_required_error::de_funding_type_required_error_json_err(_response_body, output).map_err(crate::operation::deposit_to_pb_account::DepositToPBAccountError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::funding_type_required_error_correct_errors(output).build().map_err(crate::operation::deposit_to_pb_account::DepositToPBAccountError::unhandled)?
+                }
+            ;
+            tmp
+        }),
+        "TrustDepositRequiresTransferError" => crate::operation::deposit_to_pb_account::DepositToPBAccountError::TrustDepositRequiresTransferError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::TrustDepositRequiresTransferErrorBuilder::default();
+                    output = crate::protocol_serde::shape_trust_deposit_requires_transfer_error::de_trust_deposit_requires_transfer_error_json_err(_response_body, output).map_err(crate::operation::deposit_to_pb_account::DepositToPBAccountError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::trust_deposit_requires_transfer_error_correct_errors(output).build().map_err(crate::operation::deposit_to_pb_account::DepositToPBAccountError::unhandled)?
+                }
+            ;
+            tmp
+        }),
+        "InternalServerError" => crate::operation::deposit_to_pb_account::DepositToPBAccountError::InternalServerError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::InternalServerErrorBuilder::default();
+                    output = crate::protocol_serde::shape_internal_server_error::de_internal_server_error_json_err(_response_body, output).map_err(crate::operation::deposit_to_pb_account::DepositToPBAccountError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::internal_server_error_correct_errors(output).build().map_err(crate::operation::deposit_to_pb_account::DepositToPBAccountError::unhandled)?
                 }
             ;
             tmp

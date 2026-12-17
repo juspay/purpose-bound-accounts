@@ -197,8 +197,14 @@ builder
 #[non_exhaustive]
 #[derive(::std::fmt::Debug)]
 pub enum UpdateNormalAccountStatusError {
+    /// Missing or invalid credentials.
+    UnauthorizedError(crate::types::error::UnauthorizedError),
     #[allow(missing_docs)] // documentation missing in model
     AccountNotFoundError(crate::types::error::AccountNotFoundError),
+    /// The request is malformed or a field is out of range.
+    ValidationError(crate::types::error::ValidationError),
+    /// An unexpected failure in the service, its database or its ledger. Retry with the same idempotency key where the operation takes one.
+    InternalServerError(crate::types::error::InternalServerError),
     /// An unexpected error occurred (e.g., invalid JSON returned by the service or an unknown error code).
                     #[deprecated(note = "Matching `Unhandled` directly is not forwards compatible. Instead, match using a \
     variable wildcard pattern and check `.code()`:
@@ -224,19 +230,43 @@ impl UpdateNormalAccountStatusError {
     /// 
     pub fn meta(&self) -> &::aws_smithy_types::error::ErrorMetadata {
         match self {
+            Self::UnauthorizedError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::AccountNotFoundError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
+            Self::ValidationError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
+            Self::InternalServerError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::Unhandled(e) => &e.meta,
         }
+    }
+    /// Returns `true` if the error kind is `UpdateNormalAccountStatusError::UnauthorizedError`.
+    pub fn is_unauthorized_error(&self) -> bool {
+        matches!(self, Self::UnauthorizedError(_))
     }
     /// Returns `true` if the error kind is `UpdateNormalAccountStatusError::AccountNotFoundError`.
     pub fn is_account_not_found_error(&self) -> bool {
         matches!(self, Self::AccountNotFoundError(_))
     }
+    /// Returns `true` if the error kind is `UpdateNormalAccountStatusError::ValidationError`.
+    pub fn is_validation_error(&self) -> bool {
+        matches!(self, Self::ValidationError(_))
+    }
+    /// Returns `true` if the error kind is `UpdateNormalAccountStatusError::InternalServerError`.
+    pub fn is_internal_server_error(&self) -> bool {
+        matches!(self, Self::InternalServerError(_))
+    }
 }
 impl ::std::error::Error for UpdateNormalAccountStatusError {
     fn source(&self) -> ::std::option::Option<&(dyn ::std::error::Error + 'static)> {
         match self {
+            Self::UnauthorizedError(_inner) =>
+            ::std::option::Option::Some(_inner)
+            ,
             Self::AccountNotFoundError(_inner) =>
+            ::std::option::Option::Some(_inner)
+            ,
+            Self::ValidationError(_inner) =>
+            ::std::option::Option::Some(_inner)
+            ,
+            Self::InternalServerError(_inner) =>
             ::std::option::Option::Some(_inner)
             ,
             Self::Unhandled(_inner) => {
@@ -248,7 +278,16 @@ impl ::std::error::Error for UpdateNormalAccountStatusError {
 impl ::std::fmt::Display for UpdateNormalAccountStatusError {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         match self {
+            Self::UnauthorizedError(_inner) =>
+            _inner.fmt(f)
+            ,
             Self::AccountNotFoundError(_inner) =>
+            _inner.fmt(f)
+            ,
+            Self::ValidationError(_inner) =>
+            _inner.fmt(f)
+            ,
+            Self::InternalServerError(_inner) =>
             _inner.fmt(f)
             ,
             Self::Unhandled(_inner) => {
@@ -272,7 +311,16 @@ impl ::aws_smithy_types::retry::ProvideErrorKind for UpdateNormalAccountStatusEr
 impl ::aws_smithy_types::error::metadata::ProvideErrorMetadata for UpdateNormalAccountStatusError {
     fn meta(&self) -> &::aws_smithy_types::error::ErrorMetadata {
         match self {
+            Self::UnauthorizedError(_inner) =>
+            ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
+            ,
             Self::AccountNotFoundError(_inner) =>
+            ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
+            ,
+            Self::ValidationError(_inner) =>
+            ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
+            ,
+            Self::InternalServerError(_inner) =>
             ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
             ,
             Self::Unhandled(_inner) => {
@@ -290,9 +338,9 @@ impl ::aws_smithy_runtime_api::client::result::CreateUnhandledError for UpdateNo
     }
 }
 
-pub use crate::operation::update_normal_account_status::_update_normal_account_status_output::UpdateNormalAccountStatusOutput;
-
 pub use crate::operation::update_normal_account_status::_update_normal_account_status_input::UpdateNormalAccountStatusInput;
+
+pub use crate::operation::update_normal_account_status::_update_normal_account_status_output::UpdateNormalAccountStatusOutput;
 
 mod _update_normal_account_status_input;
 

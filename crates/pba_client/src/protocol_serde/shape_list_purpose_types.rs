@@ -4,7 +4,28 @@ pub fn de_list_purpose_types_http_error(_response_status: u16, _response_headers
     #[allow(unused_mut)]
     let mut generic_builder = crate::protocol_serde::parse_http_error_metadata(_response_status, _response_headers, _response_body).map_err(crate::operation::list_purpose_types::ListPurposeTypesError::unhandled)?;
     let generic = generic_builder.build();
-    Err(crate::operation::list_purpose_types::ListPurposeTypesError::generic(generic))
+    let error_code = match generic.code() {
+                                Some(code) => code,
+                                None => return Err(crate::operation::list_purpose_types::ListPurposeTypesError::unhandled(generic))
+                            };
+    
+                            let _error_message = generic.message().map(|msg|msg.to_owned());
+    Err(match error_code {
+        "InternalServerError" => crate::operation::list_purpose_types::ListPurposeTypesError::InternalServerError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::InternalServerErrorBuilder::default();
+                    output = crate::protocol_serde::shape_internal_server_error::de_internal_server_error_json_err(_response_body, output).map_err(crate::operation::list_purpose_types::ListPurposeTypesError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::internal_server_error_correct_errors(output).build().map_err(crate::operation::list_purpose_types::ListPurposeTypesError::unhandled)?
+                }
+            ;
+            tmp
+        }),
+        _ => crate::operation::list_purpose_types::ListPurposeTypesError::generic(generic)
+    })
 }
 
 #[allow(clippy::unnecessary_wraps)]

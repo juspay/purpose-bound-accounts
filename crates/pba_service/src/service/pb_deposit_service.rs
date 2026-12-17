@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use uuid::Uuid;
 
+use crate::domain::account_kind::AccountKind;
 use crate::domain::transaction::{
     TransactionDirection, TransactionRecord, TransactionStatus, TransactionType,
 };
@@ -11,6 +12,8 @@ use crate::repository::ledger_repo::{
 };
 use crate::repository::pb_account_repo::PbAccountRepo;
 use crate::repository::transaction_repo::TransactionRepo;
+use crate::service::hold::{resolve_single_row_hold, HoldAction};
+use crate::service::idempotency::committed_row_or;
 
 const DEPOSIT_TRANSFER_CODE: u16 = 100;
 const PENDING_DEPOSIT_TRANSFER_CODE: u16 = 101;
@@ -70,6 +73,49 @@ impl PbDepositService {
             }
         }
 
+        let recorded = self
+            .record_deposit(
+                account_id,
+                source_ifsc,
+                source_account_number,
+                funding_type,
+                amount,
+                pending,
+                gateway_ref,
+                timeout_seconds,
+                idempotency_key,
+            )
+            .await;
+        match (recorded, idempotency_key) {
+            (Err(error), Some(key)) => {
+                committed_row_or(
+                    &self.transaction_repo,
+                    AccountKind::Pb,
+                    account_id,
+                    key,
+                    error,
+                )
+                .await
+            }
+            (recorded, _) => recorded,
+        }
+    }
+
+    /// Records a new deposit. On an error, the caller looks the idempotency
+    /// key up again: a concurrent request may have committed it meanwhile.
+    #[allow(clippy::too_many_arguments)]
+    async fn record_deposit(
+        &self,
+        account_id: Uuid,
+        source_ifsc: &str,
+        source_account_number: &str,
+        funding_type: Option<&str>,
+        amount: u64,
+        pending: bool,
+        gateway_ref: Option<&str>,
+        timeout_seconds: Option<u32>,
+        idempotency_key: Option<&str>,
+    ) -> Result<TransactionRecord, AppError> {
         if funding_type == Some("trust") {
             return Err(AppError::TrustDepositRequiresTransfer);
         }
@@ -202,25 +248,17 @@ impl PbDepositService {
     ) -> Result<TransactionRecord, AppError> {
         let txn = self
             .transaction_repo
-            .get_by_id(deposit_id, account_id)
+            .get_deposit(deposit_id, account_id)
             .await?;
-
-        if txn.status != TransactionStatus::Pending {
-            return Err(AppError::TransactionNotPending(deposit_id.to_string()));
-        }
-
-        // Post in TigerBeetle
-        self.ledger_repo
-            .post_pending_transfer(txn.tb_transfer_id)
-            .await?;
-
-        // Update PG
-        let updated = self
-            .transaction_repo
-            .update_status(deposit_id, TransactionStatus::Posted)
-            .await?;
-
-        tracing::info!(deposit_id = %deposit_id, account_id = %account_id, amount = txn.amount, "Pending deposit posted");
+        let updated = resolve_single_row_hold(
+            &self.ledger_repo,
+            &self.transaction_repo,
+            txn,
+            HoldAction::Post,
+            TransactionStatus::Posted,
+        )
+        .await?;
+        tracing::info!(deposit_id = %deposit_id, account_id = %account_id, amount = updated.amount, "Deposit posted");
         Ok(updated)
     }
 
@@ -232,25 +270,17 @@ impl PbDepositService {
     ) -> Result<TransactionRecord, AppError> {
         let txn = self
             .transaction_repo
-            .get_by_id(deposit_id, account_id)
+            .get_deposit(deposit_id, account_id)
             .await?;
-
-        if txn.status != TransactionStatus::Pending {
-            return Err(AppError::TransactionNotPending(deposit_id.to_string()));
-        }
-
-        // Void in TigerBeetle
-        self.ledger_repo
-            .void_pending_transfer(txn.tb_transfer_id)
-            .await?;
-
-        // Update PG
-        let updated = self
-            .transaction_repo
-            .update_status(deposit_id, TransactionStatus::Voided)
-            .await?;
-
-        tracing::info!(deposit_id = %deposit_id, account_id = %account_id, amount = txn.amount, "Pending deposit voided");
+        let updated = resolve_single_row_hold(
+            &self.ledger_repo,
+            &self.transaction_repo,
+            txn,
+            HoldAction::Void,
+            TransactionStatus::Posted,
+        )
+        .await?;
+        tracing::info!(deposit_id = %deposit_id, account_id = %account_id, amount = updated.amount, "Deposit voided");
         Ok(updated)
     }
 }
