@@ -129,10 +129,10 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+      # The UI tests drive the Google Chrome that GitHub-hosted runners ship with.
       - uses: $/.github/actions/setup-toolchain
         with:
           with-tigerbeetle: "true"
-          with-chromium: "true"
       - name: Set ZIG_PATH
         run: echo "ZIG_PATH=$(command -v zig)" >> "$GITHUB_ENV"
       - run: just build

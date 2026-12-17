@@ -10,10 +10,6 @@ inputs:
     description: Install TigerBeetle
     required: false
     default: "false"
-  with-chromium:
-    description: Install Chromium for UI tests
-    required: false
-    default: "false"
 
 runs:
   using: composite
@@ -69,9 +65,3 @@ runs:
         install -D -m 0755 tigerbeetle "$HOME/.local/bin/tigerbeetle"
         rm tigerbeetle tigerbeetle.zip
         tigerbeetle version
-
-    - name: Install Chromium
-      if: inputs.with-chromium == 'true'
-      uses: browser-actions/setup-chrome@c785b87e244131f27c9f19c1a33e2ead956ab7ce # v1.7.3
-      with:
-        chrome-version: stable
