@@ -143,3 +143,23 @@ async fn attempt_post_transfer_pb_leg_as_deposit(world: &mut PbaWorld) {
         .await;
     world.last_error = result.err().map(|e| crate::pba_error(&e));
 }
+
+#[when("I attempt to post the normal account deposit through the transfer endpoint")]
+async fn attempt_post_deposit_as_transfer(world: &mut PbaWorld) {
+    let account_id = world
+        .last_normal_account_id
+        .clone()
+        .expect("No normal account ID");
+    let deposit_id = world
+        .last_normal_deposit_id
+        .clone()
+        .expect("No normal deposit ID");
+    let result = world
+        .client
+        .post_normal_account_transfer()
+        .account_id(&account_id)
+        .transfer_id(&deposit_id)
+        .send()
+        .await;
+    world.last_error = result.err().map(|e| crate::pba_error(&e));
+}
