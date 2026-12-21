@@ -23,7 +23,7 @@ Every money-out operation is two-phase (hold, then post or void) and allows mult
    Everything else belongs to the caller: who may be paid, how much each party is owed, the order of operations, holder relationships, per-category limits.
 2. **Two-phase everywhere.** Every money-out operation can be placed as a pending hold and then posted or voided, and allows multiple partial amounts.
 3. **Refunds return money to where it came from.** Payouts send money to the withdrawal sentinel (leaving PBA) or to a normal account (staying in PBA).
-4. **Idempotent.** Same key and same request → same result. Same key and a different request → 409.
+4. **Idempotent.** Same key and same request → same result. Same key and a different request → 422.
 
 ## Non-goals
 
@@ -170,7 +170,7 @@ Applies to every operation in §2.2.
 
 **Idempotency**
 - Same key, same operation, same account(s), same original (for refunds), same amount → return the existing row.
-- Anything else with the same key → 409 `IdempotencyKeyConflict`.
+- Anything else with the same key → 422 `IdempotencyKeyConflict`.
 
 **Recommended caller pattern** when real money moves outside PBA:
 1. Place the hold (`pending=true`). It reserves the funds, so they can't be spent while the external movement runs.
@@ -272,7 +272,7 @@ Implementation: replace `is_active()` with `allows_money_in()`, `allows_spending
 
 ### C7. Idempotent normal-account create and holder lookup
 
-- `CreateNormalAccount` accepts an `idempotency_key`. Same key with the same fields → the existing account; same key with different fields → 409.
+- `CreateNormalAccount` accepts an `idempotency_key`. Same key with the same fields → the existing account; same key with different fields → 422.
 - Optional free-text `label`, stored and returned, never interpreted.
 - `GET /normal-accounts?holder_id=…` with pagination (fixes K9).
 - Make create re-runnable: reuse the PG row and the TigerBeetle account if a previous attempt crashed between the two writes.
@@ -321,7 +321,7 @@ Fix in the payment-refund code, and build the same way into C3–C6:
 | `InsufficientFunds` (existing), now always with `available` | 422 | C3–C6 |
 | `AccountNotEmpty`, `AccountHasPendingTransactions` | 409 | C1 close |
 | `InvalidStatusTransition` | 409 | C1 |
-| `IdempotencyKeyConflict` | 409 | All new and hardened operations |
+| `IdempotencyKeyConflict` | 422 | All new and hardened operations |
 | `TransactionNotPending` (existing) | 409 | Post or void of a resolved or expired hold (C8) |
 | `PbAccountNotActive`, `NormalAccountNotActive` (existing) | 409 | C1 status rules; the message names the status |
 

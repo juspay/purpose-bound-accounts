@@ -46,7 +46,7 @@ PostgreSQL (account metadata)  +  TigerBeetle (ledger / balances)
 - The opposite action returns `409 TransactionNotPending`.
 - An expired hold is voided: posting it returns 409, voiding it returns the voided hold.
 
-**Idempotency keys.** Repeating a refund or reversal with the same key and the same request returns the first result. The same key with a different request returns `409 IdempotencyKeyConflict`. Requests sent at the same moment with the same key make one transaction, and each gets the answer a retry sent afterwards would get.
+**Idempotency keys.** Repeating a refund or reversal with the same key and the same request returns the first result. The same key with a different request returns `422 IdempotencyKeyConflict`. Requests sent at the same moment with the same key make one transaction, and each gets the answer a retry sent afterwards would get.
 
 The API is defined using [Smithy](https://smithy.io/) models under `model/`. A generated Rust client SDK lives at `crates/pba_client/`.
 

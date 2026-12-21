@@ -131,7 +131,7 @@ Paths are relative to `crates/pba_service/` unless they start with `model/`, `RE
 - **Safe retries and timeouts.** Posting, voiding or retrying a hold, refund or reversal is safe:
   - the rows always match TigerBeetle;
   - an expired hold gets a clear answer instead of a 500;
-  - the same key with the same request returns the first result; the same key with a different request gets 409, so a client bug that reuses a key fails loudly.
+  - the same key with the same request returns the first result; the same key with a different request gets 422, so a client bug that reuses a key fails loudly.
 - **Typed errors.** SDK clients get a typed error for every error the server returns, so they can match error types instead of strings.
 
 **Commits, in review order**
@@ -249,7 +249,7 @@ Paths are relative to `crates/pba_service/` unless they start with `model/`, `RE
 - `src/service/transfer_service.rs:443-471`: the reversal replay has the same gap.
 
 **Changes**
-- **`src/error.rs`:** `IdempotencyKeyConflict(String)` → 409, code `IdempotencyKeyConflict`. The message names the key and the field that differs.
+- **`src/error.rs`:** `IdempotencyKeyConflict(String)` → 422, code `IdempotencyKeyConflict`. The message names the key and the field that differs.
 - **New `src/service/idempotency.rs`:**
   ```rust
   pub struct ReplayFingerprint {
@@ -282,8 +282,8 @@ Paths are relative to `crates/pba_service/` unless they start with `model/`, `RE
   - void → 200, row `voided`;
   - the scenarios pass whether the poller or the request voids the row first.
 - **`payment_refund.feature` and `transfer_reversal.feature`**, each:
-  - same key and different amount → 409 `IdempotencyKeyConflict`;
-  - same key and different original → 409;
+  - same key and different amount → 422 `IdempotencyKeyConflict`;
+  - same key and different original → 422;
   - a key already used by a deposit on the account → 409;
   - the existing replay scenario still returns the same row.
 - **Existing features** all stay green, now asserting through `error_kind()`.
@@ -632,7 +632,7 @@ Paths are relative to `crates/pba_service/` unless they start with `model/`, `RE
   - pending → void (balance restored);
   - pending → expiry;
   - id and status returned; destination stored and returned;
-  - replay; same key with a different amount → 409; a key used by a deposit → 409;
+  - replay; same key with a different amount → 422; a key used by a deposit → 422;
   - settling allowed; frozen refused;
   - a pending withdrawal lowers `available_self`, so a payment can't spend it.
 - **New `tests/features/normal_withdrawals.feature`:** the same list for a normal account.
@@ -732,7 +732,7 @@ Paths are relative to `crates/pba_service/` unless they start with `model/`, `RE
 **Tests**
 - **`normal_account_lifecycle.feature`:**
   - the same key twice → the same account;
-  - the same key with a different holder → 409;
+  - the same key with a different holder → 422;
   - create without a key still works;
   - list by holder returns only that holder's accounts;
   - pagination.
