@@ -175,9 +175,10 @@ impl AppError {
                 (StatusCode::BAD_REQUEST, "RefundAmountInvalidError")
             }
             Self::PaymentFullyRefunded(_) => (StatusCode::CONFLICT, "PaymentFullyRefundedError"),
-            Self::IdempotencyKeyConflict(_) => {
-                (StatusCode::CONFLICT, "IdempotencyKeyConflictError")
-            }
+            Self::IdempotencyKeyConflict(_) => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "IdempotencyKeyConflictError",
+            ),
             Self::TigerBeetleError(_) | Self::DatabaseError(_) => {
                 (StatusCode::INTERNAL_SERVER_ERROR, "InternalServerError")
             }

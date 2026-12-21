@@ -110,11 +110,11 @@ structure InternalServerError {
 }
 
 /// The idempotency key was already used for a different request; the message
-/// names what differs. Also returned when a concurrent request with the same
-/// key commits first: retrying with the same key returns that request's
-/// result if the two requests match. Use a new key for a new request.
+/// names what differs. Use a new key for a new request. A request repeated
+/// with the same key gets the first result instead, even when both are sent
+/// at the same moment.
 @error("client")
-@httpError(409)
+@httpError(422)
 structure IdempotencyKeyConflictError {
     @required
     error: String
