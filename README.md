@@ -41,6 +41,11 @@ PostgreSQL (account metadata)  +  TigerBeetle (ledger / balances)
 
 **Errors.** Every error returns `{"error": "<name>", "message": "<text>"}` and an `x-amzn-errortype` header with the same name: its Smithy error shape, for example `AccountNotActiveError`. The generated SDK uses the header to return typed errors, and the Smithy model lists every error each operation can return.
 
+**Holds.** A pending deposit, transfer, reversal or refund is a hold. Posting or voiding it follows TigerBeetle:
+- Repeating the same action returns the hold unchanged.
+- The opposite action returns `409 TransactionNotPending`.
+- An expired hold is voided: posting it returns 409, voiding it returns the voided hold.
+
 The API is defined using [Smithy](https://smithy.io/) models under `model/`. A generated Rust client SDK lives at `crates/pba_client/`.
 
 ## Dev Setup
