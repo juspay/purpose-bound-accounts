@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use cucumber::{given, then, when};
 use pba_client::config::retry::RetryConfig;
+use pba_client::error::{ProvideErrorMetadata, SdkError};
 use pba_client::types::Status;
 use tigerbeetle_unofficial as tb;
 use uuid::Uuid;
@@ -24,9 +25,10 @@ fn fresh_holder() -> String {
     format!("status-{}", Uuid::now_v7())
 }
 
-fn error_of<T, E>(result: Result<T, E>) -> Option<PbaError>
+fn error_of<T, E, R>(result: Result<T, SdkError<E, R>>) -> Option<PbaError>
 where
-    E: pba_client::error::ProvideErrorMetadata + std::fmt::Debug,
+    E: ProvideErrorMetadata + std::error::Error,
+    R: std::fmt::Debug,
 {
     result.err().map(|e| crate::pba_error(&e))
 }
