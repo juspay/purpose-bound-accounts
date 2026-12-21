@@ -287,6 +287,17 @@ git commit -m "feat(api): name the Smithy error shape in the x-amzn-errortype he
 - Modify: `crates/pba_service/src/error.rs` (test)
 - Regenerate: `crates/pba_client/`, `crates/pba_service/src/api/openapi.json`
 
+> **Changed during review: shared error lists use mixins.** `InternalServerError` is declared once, on the service. The common error groups are operation mixins in `model/common.smithy`:
+> - `AuthenticatedOperation`
+> - `AccountOperation`
+> - `MoneyMovementOperation`
+> - `HoldOperation`
+> - `LegacyDepositErrors`
+>
+> Each operation lists only its own errors on top of its mixin. The generated OpenAPI is byte-identical to the flat lists, and the SDK only reorders each operation's error variants. Two rules:
+> - **Order.** OpenAPI keeps the last error listed for each status, so `LegacyDepositErrors` comes before `HoldOperation`.
+> - **Comments.** Mixins carry `//` comments, not `///`, because a doc comment on a mixin is inherited by every operation that has none of its own.
+
 - [ ] **Step 1: Write the failing test**
 
 Add inside `mod smithy_error_type_tests` in `crates/pba_service/src/error.rs`:
