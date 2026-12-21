@@ -168,7 +168,7 @@ fn check_unhandled_detection() {
     );
     let typed = DepositToPBAccountError::AccountNotActiveError(
         AccountNotActiveError::builder()
-            .error("PbAccountNotActive")
+            .error("AccountNotActiveError")
             .message("account not active")
             .build()
             .expect("error and message are set"),

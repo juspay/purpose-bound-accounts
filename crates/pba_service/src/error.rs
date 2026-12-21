@@ -126,152 +126,75 @@ impl std::fmt::Display for AppError {
 }
 
 impl AppError {
-    /// How this error is answered: the HTTP status, the `error` field of the
-    /// JSON body, and the name of the Smithy error shape. The shape is sent in
-    /// the `x-amzn-errortype` header, which generated SDK clients use to return
-    /// a typed error. The match has no wildcard: a new variant does not compile
-    /// until it is mapped here.
-    fn response_parts(&self) -> (StatusCode, &'static str, &'static str) {
+    /// How this error is answered: the HTTP status and the error's name. The
+    /// name is the Smithy error shape. It is sent in the body's `error` field
+    /// and in the `x-amzn-errortype` header, which generated SDK clients use
+    /// to return a typed error. The match has no wildcard: a new variant does
+    /// not compile until it is mapped here.
+    fn response_parts(&self) -> (StatusCode, &'static str) {
         match self {
-            Self::PbAccountNotFound(_) => (
-                StatusCode::NOT_FOUND,
-                "PbAccountNotFound",
-                "AccountNotFoundError",
-            ),
-            Self::PbAccountNotActive(_) => (
-                StatusCode::CONFLICT,
-                "PbAccountNotActive",
-                "AccountNotActiveError",
-            ),
-            Self::NormalAccountNotFound(_) => (
-                StatusCode::NOT_FOUND,
-                "NormalAccountNotFound",
-                "AccountNotFoundError",
-            ),
-            Self::NormalAccountNotActive(_) => (
-                StatusCode::CONFLICT,
-                "NormalAccountNotActive",
-                "AccountNotActiveError",
-            ),
-            Self::PurposeTypeNotFound(_) => (
-                StatusCode::NOT_FOUND,
-                "PurposeTypeNotFound",
-                "PurposeTypeNotFoundError",
-            ),
-            Self::InsufficientFunds { .. } => (
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "InsufficientFunds",
-                "InsufficientFundsError",
-            ),
-            Self::InvalidMcc { .. } => (
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "InvalidMcc",
-                "InvalidMccError",
-            ),
-            Self::TransactionNotFound(_) => (
-                StatusCode::NOT_FOUND,
-                "TransactionNotFound",
-                "TransactionNotFoundError",
-            ),
-            Self::TransactionNotPending(_) => (
-                StatusCode::CONFLICT,
-                "TransactionNotPending",
-                "TransactionNotPendingError",
-            ),
-            Self::FundingTypeRequired => (
-                StatusCode::BAD_REQUEST,
-                "FundingTypeRequired",
-                "FundingTypeRequiredError",
-            ),
-            Self::TrustDepositRequiresTransfer => (
-                StatusCode::BAD_REQUEST,
-                "TrustDepositRequiresTransfer",
-                "TrustDepositRequiresTransferError",
-            ),
-            Self::TransferNotReversible(_, _) => (
-                StatusCode::CONFLICT,
-                "TransferNotReversible",
-                "TransferNotReversibleError",
-            ),
-            Self::TransferAlreadyReversed(_) => (
-                StatusCode::CONFLICT,
-                "TransferAlreadyReversed",
-                "TransferAlreadyReversedError",
-            ),
-            Self::ReversalAmountInvalid { .. } => (
-                StatusCode::BAD_REQUEST,
-                "ReversalAmountInvalid",
-                "ReversalAmountInvalidError",
-            ),
-            Self::RefundNotRefundable(_, _) => (
-                StatusCode::CONFLICT,
-                "RefundNotRefundable",
-                "RefundNotRefundableError",
-            ),
-            Self::RefundAmountInvalid { .. } => (
-                StatusCode::BAD_REQUEST,
-                "RefundAmountInvalid",
-                "RefundAmountInvalidError",
-            ),
-            Self::PaymentFullyRefunded(_) => (
-                StatusCode::CONFLICT,
-                "PaymentFullyRefunded",
-                "PaymentFullyRefundedError",
-            ),
-            Self::ExceedsBalance => (
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "InsufficientFunds",
-                "InsufficientFundsError",
-            ),
-            Self::TbPendingAlreadyResolved => (
-                StatusCode::CONFLICT,
-                "TransactionNotPending",
-                "TransactionNotPendingError",
-            ),
-            Self::TigerBeetleError(_) => (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "TigerBeetleError",
-                "InternalServerError",
-            ),
-            Self::DatabaseError(_) => (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "DatabaseError",
-                "InternalServerError",
-            ),
-            Self::Unauthorized(_) => (
-                StatusCode::UNAUTHORIZED,
-                "Unauthorized",
-                "UnauthorizedError",
-            ),
-            Self::Forbidden(_) => (StatusCode::FORBIDDEN, "Forbidden", "ForbiddenError"),
-            Self::Validation(_) => (
-                StatusCode::BAD_REQUEST,
-                "ValidationError",
-                "ValidationError",
-            ),
+            Self::PbAccountNotFound(_) | Self::NormalAccountNotFound(_) => {
+                (StatusCode::NOT_FOUND, "AccountNotFoundError")
+            }
+            Self::PbAccountNotActive(_) | Self::NormalAccountNotActive(_) => {
+                (StatusCode::CONFLICT, "AccountNotActiveError")
+            }
+            Self::PurposeTypeNotFound(_) => (StatusCode::NOT_FOUND, "PurposeTypeNotFoundError"),
+            Self::InsufficientFunds { .. } | Self::ExceedsBalance => {
+                (StatusCode::UNPROCESSABLE_ENTITY, "InsufficientFundsError")
+            }
+            Self::InvalidMcc { .. } => (StatusCode::UNPROCESSABLE_ENTITY, "InvalidMccError"),
+            Self::TransactionNotFound(_) => (StatusCode::NOT_FOUND, "TransactionNotFoundError"),
+            Self::TransactionNotPending(_) | Self::TbPendingAlreadyResolved => {
+                (StatusCode::CONFLICT, "TransactionNotPendingError")
+            }
+            Self::FundingTypeRequired => (StatusCode::BAD_REQUEST, "FundingTypeRequiredError"),
+            Self::TrustDepositRequiresTransfer => {
+                (StatusCode::BAD_REQUEST, "TrustDepositRequiresTransferError")
+            }
+            Self::TransferNotReversible(_, _) => {
+                (StatusCode::CONFLICT, "TransferNotReversibleError")
+            }
+            Self::TransferAlreadyReversed(_) => {
+                (StatusCode::CONFLICT, "TransferAlreadyReversedError")
+            }
+            Self::ReversalAmountInvalid { .. } => {
+                (StatusCode::BAD_REQUEST, "ReversalAmountInvalidError")
+            }
+            Self::RefundNotRefundable(_, _) => (StatusCode::CONFLICT, "RefundNotRefundableError"),
+            Self::RefundAmountInvalid { .. } => {
+                (StatusCode::BAD_REQUEST, "RefundAmountInvalidError")
+            }
+            Self::PaymentFullyRefunded(_) => (StatusCode::CONFLICT, "PaymentFullyRefundedError"),
+            Self::TigerBeetleError(_) | Self::DatabaseError(_) => {
+                (StatusCode::INTERNAL_SERVER_ERROR, "InternalServerError")
+            }
+            Self::Unauthorized(_) => (StatusCode::UNAUTHORIZED, "UnauthorizedError"),
+            Self::Forbidden(_) => (StatusCode::FORBIDDEN, "ForbiddenError"),
+            Self::Validation(_) => (StatusCode::BAD_REQUEST, "ValidationError"),
         }
     }
 
-    /// Name of the Smithy error shape for this error, as sent in the
-    /// `x-amzn-errortype` header.
+    /// Name of the Smithy error shape for this error, as sent in the body's
+    /// `error` field and in the `x-amzn-errortype` header.
     pub fn smithy_error_type(&self) -> &'static str {
-        self.response_parts().2
+        self.response_parts().1
     }
 }
 
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
-        let (status, error_type, shape) = self.response_parts();
+        let (status, name) = self.response_parts();
 
         let body = ErrorBody {
-            error: error_type.to_string(),
+            error: name.to_string(),
             message: self.to_string(),
         };
 
         let mut response = (status, axum::Json(body)).into_response();
         response.headers_mut().insert(
             HeaderName::from_static("x-amzn-errortype"),
-            HeaderValue::from_static(shape),
+            HeaderValue::from_static(name),
         );
         response
     }
@@ -307,7 +230,7 @@ mod reversal_error_tests {
         let resp = err.into_response();
         assert_eq!(resp.status(), axum::http::StatusCode::CONFLICT);
         let body = body_json(resp).await;
-        assert_eq!(body["error"], "TransferNotReversible");
+        assert_eq!(body["error"], "TransferNotReversibleError");
         assert!(body["message"].as_str().unwrap().contains("not_posted"));
     }
 
@@ -317,7 +240,7 @@ mod reversal_error_tests {
         let resp = err.into_response();
         assert_eq!(resp.status(), axum::http::StatusCode::CONFLICT);
         let body = body_json(resp).await;
-        assert_eq!(body["error"], "TransferAlreadyReversed");
+        assert_eq!(body["error"], "TransferAlreadyReversedError");
     }
 
     #[tokio::test]
@@ -329,7 +252,7 @@ mod reversal_error_tests {
         let resp = err.into_response();
         assert_eq!(resp.status(), axum::http::StatusCode::BAD_REQUEST);
         let body = body_json(resp).await;
-        assert_eq!(body["error"], "ReversalAmountInvalid");
+        assert_eq!(body["error"], "ReversalAmountInvalidError");
         let msg = body["message"].as_str().unwrap();
         assert!(msg.contains("1500"));
         assert!(msg.contains("1000"));
@@ -341,7 +264,7 @@ mod reversal_error_tests {
         let resp = err.into_response();
         assert_eq!(resp.status(), axum::http::StatusCode::CONFLICT);
         let body = body_json(resp).await;
-        assert_eq!(body["error"], "RefundNotRefundable");
+        assert_eq!(body["error"], "RefundNotRefundableError");
         assert!(body["message"].as_str().unwrap().contains("abc"));
     }
 
@@ -354,7 +277,7 @@ mod reversal_error_tests {
         let resp = err.into_response();
         assert_eq!(resp.status(), axum::http::StatusCode::BAD_REQUEST);
         let body = body_json(resp).await;
-        assert_eq!(body["error"], "RefundAmountInvalid");
+        assert_eq!(body["error"], "RefundAmountInvalidError");
         let msg = body["message"].as_str().unwrap();
         assert!(msg.contains("1500"));
         assert!(msg.contains("1000"));
@@ -366,7 +289,7 @@ mod reversal_error_tests {
         let resp = err.into_response();
         assert_eq!(resp.status(), axum::http::StatusCode::CONFLICT);
         let body = body_json(resp).await;
-        assert_eq!(body["error"], "PaymentFullyRefunded");
+        assert_eq!(body["error"], "PaymentFullyRefundedError");
         assert!(body["message"].as_str().unwrap().contains("xyz"));
     }
 }
@@ -426,10 +349,14 @@ mod smithy_error_type_tests {
     }
 
     #[tokio::test]
-    async fn json_body_is_unchanged() {
+    async fn body_and_header_carry_the_same_name() {
         let resp = AppError::PbAccountNotActive("acc-1".into()).into_response();
+        assert_eq!(
+            resp.headers().get("x-amzn-errortype").unwrap(),
+            "AccountNotActiveError"
+        );
         let body = body_json(resp).await;
-        assert_eq!(body["error"], "PbAccountNotActive");
+        assert_eq!(body["error"], "AccountNotActiveError");
         assert_eq!(body["message"], "PB account not active: acc-1");
     }
 
