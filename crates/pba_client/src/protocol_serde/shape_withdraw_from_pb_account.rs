@@ -11,6 +11,19 @@ pub fn de_withdraw_from_pb_account_http_error(_response_status: u16, _response_h
     
                             let _error_message = generic.message().map(|msg|msg.to_owned());
     Err(match error_code {
+        "UnauthorizedError" => crate::operation::withdraw_from_pb_account::WithdrawFromPBAccountError::UnauthorizedError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::UnauthorizedErrorBuilder::default();
+                    output = crate::protocol_serde::shape_unauthorized_error::de_unauthorized_error_json_err(_response_body, output).map_err(crate::operation::withdraw_from_pb_account::WithdrawFromPBAccountError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::unauthorized_error_correct_errors(output).build().map_err(crate::operation::withdraw_from_pb_account::WithdrawFromPBAccountError::unhandled)?
+                }
+            ;
+            tmp
+        }),
         "AccountNotFoundError" => crate::operation::withdraw_from_pb_account::WithdrawFromPBAccountError::AccountNotFoundError({
             #[allow(unused_mut)]
             let mut tmp =
@@ -46,19 +59,6 @@ pub fn de_withdraw_from_pb_account_http_error(_response_status: u16, _response_h
                     output = crate::protocol_serde::shape_insufficient_funds_error::de_insufficient_funds_error_json_err(_response_body, output).map_err(crate::operation::withdraw_from_pb_account::WithdrawFromPBAccountError::unhandled)?;
                     let output = output.meta(generic);
                     crate::serde_util::insufficient_funds_error_correct_errors(output).build().map_err(crate::operation::withdraw_from_pb_account::WithdrawFromPBAccountError::unhandled)?
-                }
-            ;
-            tmp
-        }),
-        "UnauthorizedError" => crate::operation::withdraw_from_pb_account::WithdrawFromPBAccountError::UnauthorizedError({
-            #[allow(unused_mut)]
-            let mut tmp =
-                 {
-                    #[allow(unused_mut)]
-                    let mut output = crate::types::error::builders::UnauthorizedErrorBuilder::default();
-                    output = crate::protocol_serde::shape_unauthorized_error::de_unauthorized_error_json_err(_response_body, output).map_err(crate::operation::withdraw_from_pb_account::WithdrawFromPBAccountError::unhandled)?;
-                    let output = output.meta(generic);
-                    crate::serde_util::unauthorized_error_correct_errors(output).build().map_err(crate::operation::withdraw_from_pb_account::WithdrawFromPBAccountError::unhandled)?
                 }
             ;
             tmp
