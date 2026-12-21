@@ -13,7 +13,7 @@ pub enum Error {
     DepositNotPendingError(crate::types::error::DepositNotPendingError),
     /// A deposit without origin bank details must say who funded it (`funding_type`).
     FundingTypeRequiredError(crate::types::error::FundingTypeRequiredError),
-    /// The idempotency key was already used for a different request; the message names what differs. Also returned when a concurrent request with the same key commits first: retrying with the same key returns that request's result if the two requests match. Use a new key for a new request.
+    /// The idempotency key was already used for a different request; the message names what differs. Use a new key for a new request. A request repeated with the same key gets the first result instead, even when both are sent at the same moment.
     IdempotencyKeyConflictError(crate::types::error::IdempotencyKeyConflictError),
     #[allow(missing_docs)] // documentation missing in model
     InsufficientFundsError(crate::types::error::InsufficientFundsError),

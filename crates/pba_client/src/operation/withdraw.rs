@@ -251,7 +251,7 @@ pub enum WithdrawError {
     UnauthorizedError(crate::types::error::UnauthorizedError),
     #[allow(missing_docs)] // documentation missing in model
     AccountNotFoundError(crate::types::error::AccountNotFoundError),
-    /// The idempotency key was already used for a different request; the message names what differs. Also returned when a concurrent request with the same key commits first: retrying with the same key returns that request's result if the two requests match. Use a new key for a new request.
+    /// The idempotency key was already used for a different request; the message names what differs. Use a new key for a new request. A request repeated with the same key gets the first result instead, even when both are sent at the same moment.
     IdempotencyKeyConflictError(crate::types::error::IdempotencyKeyConflictError),
     #[allow(missing_docs)] // documentation missing in model
     AccountNotActiveError(crate::types::error::AccountNotActiveError),
