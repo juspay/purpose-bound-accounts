@@ -2801,3 +2801,10 @@ These came out of checking every operation's errors. They're outside PR 1's scop
 - **Deposit post/void refuse rows that aren't deposits.** Found in research: today they post transfer legs.
 - **The refund replay runs under the row lock**, so concurrent retries with one key get one refund instead of a 500.
 - **The key-reuse scenarios use a keyed payment and a keyed transfer instead of a keyed deposit.** Steps for both exist today, and they test the same rule.
+
+## Changed after review: one mapping per error
+
+`smithy_error_type()` and `into_response` each had their own match over `AppError`: one gave the header's shape name, the other the status and the body's `error` field. A new variant had to be added to both, and only a unit test caught the two disagreeing on the status.
+
+- **Now:** one match, `response_parts()`, returns the status, the body's `error` and the shape. `into_response` uses all three; `smithy_error_type()` returns the shape from it.
+- **Later plans** that say to add a variant to `smithy_error_type()` and to `into_response` mean one arm in `response_parts()`.
