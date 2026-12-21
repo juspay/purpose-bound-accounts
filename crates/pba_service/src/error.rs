@@ -126,83 +126,143 @@ impl std::fmt::Display for AppError {
 }
 
 impl AppError {
-    /// Name of the Smithy error shape for this error. It is sent in the
-    /// `x-amzn-errortype` header, which generated SDK clients use to return a
-    /// typed error. The match has no wildcard: a new variant does not compile
+    /// How this error is answered: the HTTP status, the `error` field of the
+    /// JSON body, and the name of the Smithy error shape. The shape is sent in
+    /// the `x-amzn-errortype` header, which generated SDK clients use to return
+    /// a typed error. The match has no wildcard: a new variant does not compile
     /// until it is mapped here.
-    pub fn smithy_error_type(&self) -> &'static str {
+    fn response_parts(&self) -> (StatusCode, &'static str, &'static str) {
         match self {
-            Self::PbAccountNotFound(_) | Self::NormalAccountNotFound(_) => "AccountNotFoundError",
-            Self::PbAccountNotActive(_) | Self::NormalAccountNotActive(_) => {
-                "AccountNotActiveError"
-            }
-            Self::PurposeTypeNotFound(_) => "PurposeTypeNotFoundError",
-            Self::InsufficientFunds { .. } | Self::ExceedsBalance => "InsufficientFundsError",
-            Self::InvalidMcc { .. } => "InvalidMccError",
-            Self::TransactionNotFound(_) => "TransactionNotFoundError",
-            Self::TransactionNotPending(_) | Self::TbPendingAlreadyResolved => {
-                "TransactionNotPendingError"
-            }
-            Self::FundingTypeRequired => "FundingTypeRequiredError",
-            Self::TrustDepositRequiresTransfer => "TrustDepositRequiresTransferError",
-            Self::TransferNotReversible(_, _) => "TransferNotReversibleError",
-            Self::TransferAlreadyReversed(_) => "TransferAlreadyReversedError",
-            Self::ReversalAmountInvalid { .. } => "ReversalAmountInvalidError",
-            Self::RefundNotRefundable(_, _) => "RefundNotRefundableError",
-            Self::RefundAmountInvalid { .. } => "RefundAmountInvalidError",
-            Self::PaymentFullyRefunded(_) => "PaymentFullyRefundedError",
-            Self::Validation(_) => "ValidationError",
-            Self::Unauthorized(_) => "UnauthorizedError",
-            Self::Forbidden(_) => "ForbiddenError",
-            Self::TigerBeetleError(_) | Self::DatabaseError(_) => "InternalServerError",
+            Self::PbAccountNotFound(_) => (
+                StatusCode::NOT_FOUND,
+                "PbAccountNotFound",
+                "AccountNotFoundError",
+            ),
+            Self::PbAccountNotActive(_) => (
+                StatusCode::CONFLICT,
+                "PbAccountNotActive",
+                "AccountNotActiveError",
+            ),
+            Self::NormalAccountNotFound(_) => (
+                StatusCode::NOT_FOUND,
+                "NormalAccountNotFound",
+                "AccountNotFoundError",
+            ),
+            Self::NormalAccountNotActive(_) => (
+                StatusCode::CONFLICT,
+                "NormalAccountNotActive",
+                "AccountNotActiveError",
+            ),
+            Self::PurposeTypeNotFound(_) => (
+                StatusCode::NOT_FOUND,
+                "PurposeTypeNotFound",
+                "PurposeTypeNotFoundError",
+            ),
+            Self::InsufficientFunds { .. } => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "InsufficientFunds",
+                "InsufficientFundsError",
+            ),
+            Self::InvalidMcc { .. } => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "InvalidMcc",
+                "InvalidMccError",
+            ),
+            Self::TransactionNotFound(_) => (
+                StatusCode::NOT_FOUND,
+                "TransactionNotFound",
+                "TransactionNotFoundError",
+            ),
+            Self::TransactionNotPending(_) => (
+                StatusCode::CONFLICT,
+                "TransactionNotPending",
+                "TransactionNotPendingError",
+            ),
+            Self::FundingTypeRequired => (
+                StatusCode::BAD_REQUEST,
+                "FundingTypeRequired",
+                "FundingTypeRequiredError",
+            ),
+            Self::TrustDepositRequiresTransfer => (
+                StatusCode::BAD_REQUEST,
+                "TrustDepositRequiresTransfer",
+                "TrustDepositRequiresTransferError",
+            ),
+            Self::TransferNotReversible(_, _) => (
+                StatusCode::CONFLICT,
+                "TransferNotReversible",
+                "TransferNotReversibleError",
+            ),
+            Self::TransferAlreadyReversed(_) => (
+                StatusCode::CONFLICT,
+                "TransferAlreadyReversed",
+                "TransferAlreadyReversedError",
+            ),
+            Self::ReversalAmountInvalid { .. } => (
+                StatusCode::BAD_REQUEST,
+                "ReversalAmountInvalid",
+                "ReversalAmountInvalidError",
+            ),
+            Self::RefundNotRefundable(_, _) => (
+                StatusCode::CONFLICT,
+                "RefundNotRefundable",
+                "RefundNotRefundableError",
+            ),
+            Self::RefundAmountInvalid { .. } => (
+                StatusCode::BAD_REQUEST,
+                "RefundAmountInvalid",
+                "RefundAmountInvalidError",
+            ),
+            Self::PaymentFullyRefunded(_) => (
+                StatusCode::CONFLICT,
+                "PaymentFullyRefunded",
+                "PaymentFullyRefundedError",
+            ),
+            Self::ExceedsBalance => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "InsufficientFunds",
+                "InsufficientFundsError",
+            ),
+            Self::TbPendingAlreadyResolved => (
+                StatusCode::CONFLICT,
+                "TransactionNotPending",
+                "TransactionNotPendingError",
+            ),
+            Self::TigerBeetleError(_) => (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "TigerBeetleError",
+                "InternalServerError",
+            ),
+            Self::DatabaseError(_) => (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "DatabaseError",
+                "InternalServerError",
+            ),
+            Self::Unauthorized(_) => (
+                StatusCode::UNAUTHORIZED,
+                "Unauthorized",
+                "UnauthorizedError",
+            ),
+            Self::Forbidden(_) => (StatusCode::FORBIDDEN, "Forbidden", "ForbiddenError"),
+            Self::Validation(_) => (
+                StatusCode::BAD_REQUEST,
+                "ValidationError",
+                "ValidationError",
+            ),
         }
+    }
+
+    /// Name of the Smithy error shape for this error, as sent in the
+    /// `x-amzn-errortype` header.
+    pub fn smithy_error_type(&self) -> &'static str {
+        self.response_parts().2
     }
 }
 
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
-        let (status, error_type) = match &self {
-            AppError::PbAccountNotFound(_) => (StatusCode::NOT_FOUND, "PbAccountNotFound"),
-            AppError::PbAccountNotActive(_) => (StatusCode::CONFLICT, "PbAccountNotActive"),
-            AppError::NormalAccountNotFound(_) => (StatusCode::NOT_FOUND, "NormalAccountNotFound"),
-            AppError::NormalAccountNotActive(_) => (StatusCode::CONFLICT, "NormalAccountNotActive"),
-            AppError::PurposeTypeNotFound(_) => (StatusCode::NOT_FOUND, "PurposeTypeNotFound"),
-            AppError::InsufficientFunds { .. } => {
-                (StatusCode::UNPROCESSABLE_ENTITY, "InsufficientFunds")
-            }
-            AppError::InvalidMcc { .. } => (StatusCode::UNPROCESSABLE_ENTITY, "InvalidMcc"),
-            AppError::TransactionNotFound(_) => (StatusCode::NOT_FOUND, "TransactionNotFound"),
-            AppError::TransactionNotPending(_) => (StatusCode::CONFLICT, "TransactionNotPending"),
-            AppError::FundingTypeRequired => (StatusCode::BAD_REQUEST, "FundingTypeRequired"),
-            AppError::TrustDepositRequiresTransfer => {
-                (StatusCode::BAD_REQUEST, "TrustDepositRequiresTransfer")
-            }
-            AppError::TransferNotReversible(_, _) => {
-                (StatusCode::CONFLICT, "TransferNotReversible")
-            }
-            AppError::TransferAlreadyReversed(_) => {
-                (StatusCode::CONFLICT, "TransferAlreadyReversed")
-            }
-            AppError::ReversalAmountInvalid { .. } => {
-                (StatusCode::BAD_REQUEST, "ReversalAmountInvalid")
-            }
-            AppError::RefundNotRefundable(_, _) => (StatusCode::CONFLICT, "RefundNotRefundable"),
-            AppError::RefundAmountInvalid { .. } => {
-                (StatusCode::BAD_REQUEST, "RefundAmountInvalid")
-            }
-            AppError::PaymentFullyRefunded(_) => (StatusCode::CONFLICT, "PaymentFullyRefunded"),
-            AppError::ExceedsBalance => (StatusCode::UNPROCESSABLE_ENTITY, "InsufficientFunds"),
-            AppError::TbPendingAlreadyResolved => (StatusCode::CONFLICT, "TransactionNotPending"),
-            AppError::TigerBeetleError(_) => {
-                (StatusCode::INTERNAL_SERVER_ERROR, "TigerBeetleError")
-            }
-            AppError::DatabaseError(_) => (StatusCode::INTERNAL_SERVER_ERROR, "DatabaseError"),
-            AppError::Unauthorized(_) => (StatusCode::UNAUTHORIZED, "Unauthorized"),
-            AppError::Forbidden(_) => (StatusCode::FORBIDDEN, "Forbidden"),
-            AppError::Validation(_) => (StatusCode::BAD_REQUEST, "ValidationError"),
-        };
+        let (status, error_type, shape) = self.response_parts();
 
-        let shape = self.smithy_error_type();
         let body = ErrorBody {
             error: error_type.to_string(),
             message: self.to_string(),
