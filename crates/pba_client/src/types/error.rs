@@ -9,6 +9,8 @@ pub use crate::types::error::_validation_error::ValidationError;
 
 pub use crate::types::error::_account_not_found_error::AccountNotFoundError;
 
+pub use crate::types::error::_idempotency_key_conflict_error::IdempotencyKeyConflictError;
+
 pub use crate::types::error::_account_not_active_error::AccountNotActiveError;
 
 pub use crate::types::error::_funding_type_required_error::FundingTypeRequiredError;
@@ -48,6 +50,8 @@ mod _deposit_not_found_error;
 mod _deposit_not_pending_error;
 
 mod _funding_type_required_error;
+
+mod _idempotency_key_conflict_error;
 
 mod _insufficient_funds_error;
 

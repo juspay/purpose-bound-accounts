@@ -9,6 +9,8 @@ pub use crate::types::error::_validation_error::ValidationErrorBuilder;
 
 pub use crate::types::error::_account_not_found_error::AccountNotFoundErrorBuilder;
 
+pub use crate::types::error::_idempotency_key_conflict_error::IdempotencyKeyConflictErrorBuilder;
+
 pub use crate::types::error::_account_not_active_error::AccountNotActiveErrorBuilder;
 
 pub use crate::types::error::_funding_type_required_error::FundingTypeRequiredErrorBuilder;

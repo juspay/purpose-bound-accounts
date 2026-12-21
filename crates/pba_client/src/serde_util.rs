@@ -61,6 +61,12 @@ if builder.message.is_none() { builder.message = Some(Default::default()) }
                 builder
             }
 
+pub(crate) fn idempotency_key_conflict_error_correct_errors(mut builder: crate::types::error::builders::IdempotencyKeyConflictErrorBuilder) -> crate::types::error::builders::IdempotencyKeyConflictErrorBuilder {
+                if builder.error.is_none() { builder.error = Some(Default::default()) }
+if builder.message.is_none() { builder.message = Some(Default::default()) }
+                builder
+            }
+
 pub(crate) fn account_not_active_error_correct_errors(mut builder: crate::types::error::builders::AccountNotActiveErrorBuilder) -> crate::types::error::builders::AccountNotActiveErrorBuilder {
                 if builder.error.is_none() { builder.error = Some(Default::default()) }
 if builder.message.is_none() { builder.message = Some(Default::default()) }

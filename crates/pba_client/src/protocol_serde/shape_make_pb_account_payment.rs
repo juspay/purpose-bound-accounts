@@ -37,6 +37,19 @@ pub fn de_make_pb_account_payment_http_error(_response_status: u16, _response_he
             ;
             tmp
         }),
+        "IdempotencyKeyConflictError" => crate::operation::make_pb_account_payment::MakePBAccountPaymentError::IdempotencyKeyConflictError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::IdempotencyKeyConflictErrorBuilder::default();
+                    output = crate::protocol_serde::shape_idempotency_key_conflict_error::de_idempotency_key_conflict_error_json_err(_response_body, output).map_err(crate::operation::make_pb_account_payment::MakePBAccountPaymentError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::idempotency_key_conflict_error_correct_errors(output).build().map_err(crate::operation::make_pb_account_payment::MakePBAccountPaymentError::unhandled)?
+                }
+            ;
+            tmp
+        }),
         "AccountNotActiveError" => crate::operation::make_pb_account_payment::MakePBAccountPaymentError::AccountNotActiveError({
             #[allow(unused_mut)]
             let mut tmp =
