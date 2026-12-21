@@ -175,6 +175,22 @@ Feature: Refund of PB → merchant payments
     And the error message contains "amount differs"
     And the PB account others-pool balance is 5000
 
+  Scenario: Replaying a split refund returns it; a different amount is refused
+    Given a "health" account exists for holder "rf-s26-oli" with origin IFSC "HDFC0030026" and account number "9030026001"
+    And the account has 30000 in self-pool and 20000 in others-pool
+    When I pay 50000 to merchant "HOSP26" with MCC "8062" described as "split replay"
+    And I refund 40000 paisa from the last payment with idempotency key "rf-idem-oli-1"
+    Then the refund is successful
+    And the refund credited 30000 to self and 10000 to others
+    When I refund 40000 paisa from the last payment with idempotency key "rf-idem-oli-1"
+    Then the refund is successful
+    And both refunds share the same correlation_id
+    And the refund credited 30000 to self and 10000 to others
+    And the remaining refundable amount is 10000
+    When I refund 30000 paisa from the last payment with idempotency key "rf-idem-oli-1"
+    Then the refund fails with "IdempotencyKeyConflict"
+    And the error message contains "amount differs"
+
   Scenario: Same idempotency key on a different payment is refused
     Given a normal account exists for holder "rf-s21-jon"
     And the normal account has balance 20000
