@@ -2806,6 +2806,6 @@ These came out of checking every operation's errors. They're outside PR 1's scop
 
 On `main` each error had two names: the body's `error` code, set by the server (`PbAccountNotActive`, `DatabaseError`), and its Smithy shape in the model (`AccountNotActiveError`, `InternalServerError`). Once the header was added, every response carried both, and two matches over `AppError` had to agree.
 
-- **Now:** one match, `response_parts()`, returns the status and the shape name. The body's `error` and the `x-amzn-errortype` header both carry that name; `smithy_error_type()` returns it.
+- **Now:** one match, `response_parts()`, returns the status and the shape name. The body's `error` and the `x-amzn-errortype` header both carry that name. Code that needs the name reads it from `response_parts()`: there is no separate `smithy_error_type()`.
 - **For callers that read the body's `error`:** it is now the shape name for every error. `InvalidMcc` becomes `InvalidMccError`; `PbAccountNotFound` and `NormalAccountNotFound` become `AccountNotFoundError`; a 5xx says `InternalServerError` instead of `DatabaseError` or `TigerBeetleError`. Whether the account is PB or normal is still in the message.
-- **Later plans** that say to add a variant to `smithy_error_type()` and to `into_response` mean one arm in `response_parts()`.
+- **Later plans** that say to add a variant to `smithy_error_type()` and to `into_response` mean one arm in `response_parts()`. Code in them that calls `smithy_error_type()` calls `response_parts().1`.

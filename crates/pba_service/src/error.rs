@@ -131,7 +131,7 @@ impl AppError {
     /// and in the `x-amzn-errortype` header, which generated SDK clients use
     /// to return a typed error. The match has no wildcard: a new variant does
     /// not compile until it is mapped here.
-    fn response_parts(&self) -> (StatusCode, &'static str) {
+    pub fn response_parts(&self) -> (StatusCode, &'static str) {
         match self {
             Self::PbAccountNotFound(_) | Self::NormalAccountNotFound(_) => {
                 (StatusCode::NOT_FOUND, "AccountNotFoundError")
@@ -173,12 +173,6 @@ impl AppError {
             Self::Forbidden(_) => (StatusCode::FORBIDDEN, "ForbiddenError"),
             Self::Validation(_) => (StatusCode::BAD_REQUEST, "ValidationError"),
         }
-    }
-
-    /// Name of the Smithy error shape for this error, as sent in the body's
-    /// `error` field and in the `x-amzn-errortype` header.
-    pub fn smithy_error_type(&self) -> &'static str {
-        self.response_parts().1
     }
 }
 
@@ -295,7 +289,7 @@ mod reversal_error_tests {
 }
 
 #[cfg(test)]
-mod smithy_error_type_tests {
+mod response_parts_tests {
     use super::*;
     use axum::response::IntoResponse;
     use http_body_util::BodyExt;
@@ -309,11 +303,13 @@ mod smithy_error_type_tests {
     #[test]
     fn pb_and_normal_not_active_share_one_shape() {
         assert_eq!(
-            AppError::PbAccountNotActive("a".into()).smithy_error_type(),
+            AppError::PbAccountNotActive("a".into()).response_parts().1,
             "AccountNotActiveError"
         );
         assert_eq!(
-            AppError::NormalAccountNotActive("a".into()).smithy_error_type(),
+            AppError::NormalAccountNotActive("a".into())
+                .response_parts()
+                .1,
             "AccountNotActiveError"
         );
     }
@@ -321,7 +317,7 @@ mod smithy_error_type_tests {
     #[test]
     fn exceeds_balance_is_insufficient_funds() {
         assert_eq!(
-            AppError::ExceedsBalance.smithy_error_type(),
+            AppError::ExceedsBalance.response_parts().1,
             "InsufficientFundsError"
         );
     }
@@ -329,11 +325,11 @@ mod smithy_error_type_tests {
     #[test]
     fn database_and_ledger_failures_are_internal_server_errors() {
         assert_eq!(
-            AppError::DatabaseError("x".into()).smithy_error_type(),
+            AppError::DatabaseError("x".into()).response_parts().1,
             "InternalServerError"
         );
         assert_eq!(
-            AppError::TigerBeetleError("x".into()).smithy_error_type(),
+            AppError::TigerBeetleError("x".into()).response_parts().1,
             "InternalServerError"
         );
     }
@@ -448,7 +444,7 @@ mod smithy_error_type_tests {
     #[test]
     fn every_error_maps_to_a_model_shape_with_the_same_status() {
         for err in one_of_each() {
-            let shape = err.smithy_error_type();
+            let shape = err.response_parts().1;
             let label = format!("{err:?}");
             let server = err.into_response().status().as_u16();
             let model = shape_http_status(shape).unwrap_or_else(|| {
