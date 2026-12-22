@@ -2812,3 +2812,7 @@ On `main` each error had two names: the body's `error` code, set by the server (
 - **Now:** one match, `response_parts()`, returns the status and the shape name. The body's `error` and the `x-amzn-errortype` header both carry that name. Code that needs the name reads it from `response_parts()`: there is no separate `smithy_error_type()`.
 - **For callers that read the body's `error`:** it is now the shape name for every error. `InvalidMcc` becomes `InvalidMccError`; `PbAccountNotFound` and `NormalAccountNotFound` become `AccountNotFoundError`; a 5xx says `InternalServerError` instead of `DatabaseError` or `TigerBeetleError`. Whether the account is PB or normal is still in the message.
 - **Later plans** that say to add a variant to `smithy_error_type()` and to `into_response` mean one arm in `response_parts()`. Code in them that calls `smithy_error_type()` calls `response_parts().1`.
+
+## Changed after review: hold outcomes convert with `TryFrom`
+
+`map_pending_resolution_kind` is now `impl TryFrom<CreateTransferErrorKind> for AppError`, in `ledger_repo.rs`. "Already posted", "already voided" and "expired" convert to `PendingAlreadyPosted`, `PendingAlreadyVoided` and `PendingExpired`; any other kind comes back as the `Err`, for the caller to classify. Code in this plan and later plans that calls `map_pending_resolution_kind(kind)` means `AppError::try_from(kind).ok()`.

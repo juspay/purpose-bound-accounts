@@ -739,8 +739,8 @@ fn datetime_to_system_time(dt: DateTime<Utc>) -> Option<SystemTime> {
 
 /// Classify a TigerBeetle error from post/void pending into an AppError: the
 /// "already posted", "already voided" and "expired" outcomes get their own
-/// variants (see `map_pending_resolution_kind`); anything else is the generic
-/// `TigerBeetleError`.
+/// variants (see `TryFrom<CreateTransferErrorKind> for AppError`); anything
+/// else is the generic `TigerBeetleError`.
 fn classify_pending_resolution_error(
     e: tb::error::CreateTransfersError,
     context: &str,
@@ -749,7 +749,7 @@ fn classify_pending_resolution_error(
         if let Some(mapped) = api_err
             .as_slice()
             .iter()
-            .find_map(|individual| map_pending_resolution_kind(individual.kind()))
+            .find_map(|individual| AppError::try_from(individual.kind()).ok())
         {
             return mapped;
         }
@@ -757,18 +757,19 @@ fn classify_pending_resolution_error(
     AppError::TigerBeetleError(format!("{context} failed: {e:?}"))
 }
 
-/// The AppError for a TigerBeetle post/void outcome that isn't a failure of the
-/// ledger: the hold was already resolved, or expired.
-fn map_pending_resolution_kind(kind: CreateTransferErrorKind) -> Option<AppError> {
-    match kind {
-        CreateTransferErrorKind::PendingTransferAlreadyPosted => {
-            Some(AppError::PendingAlreadyPosted)
+/// A TigerBeetle post/void outcome that isn't a failure of the ledger: the
+/// hold was already resolved, or expired. Any other kind is handed back as the
+/// error, for the caller to classify.
+impl TryFrom<CreateTransferErrorKind> for AppError {
+    type Error = CreateTransferErrorKind;
+
+    fn try_from(kind: CreateTransferErrorKind) -> Result<Self, Self::Error> {
+        match kind {
+            CreateTransferErrorKind::PendingTransferAlreadyPosted => Ok(Self::PendingAlreadyPosted),
+            CreateTransferErrorKind::PendingTransferAlreadyVoided => Ok(Self::PendingAlreadyVoided),
+            CreateTransferErrorKind::PendingTransferExpired => Ok(Self::PendingExpired),
+            other => Err(other),
         }
-        CreateTransferErrorKind::PendingTransferAlreadyVoided => {
-            Some(AppError::PendingAlreadyVoided)
-        }
-        CreateTransferErrorKind::PendingTransferExpired => Some(AppError::PendingExpired),
-        _ => None,
     }
 }
 
@@ -798,29 +799,32 @@ mod pending_resolution_tests {
     #[test]
     fn already_posted_has_its_own_error() {
         assert!(matches!(
-            map_pending_resolution_kind(CreateTransferErrorKind::PendingTransferAlreadyPosted),
-            Some(AppError::PendingAlreadyPosted)
+            AppError::try_from(CreateTransferErrorKind::PendingTransferAlreadyPosted),
+            Ok(AppError::PendingAlreadyPosted)
         ));
     }
 
     #[test]
     fn already_voided_has_its_own_error() {
         assert!(matches!(
-            map_pending_resolution_kind(CreateTransferErrorKind::PendingTransferAlreadyVoided),
-            Some(AppError::PendingAlreadyVoided)
+            AppError::try_from(CreateTransferErrorKind::PendingTransferAlreadyVoided),
+            Ok(AppError::PendingAlreadyVoided)
         ));
     }
 
     #[test]
     fn expired_has_its_own_error() {
         assert!(matches!(
-            map_pending_resolution_kind(CreateTransferErrorKind::PendingTransferExpired),
-            Some(AppError::PendingExpired)
+            AppError::try_from(CreateTransferErrorKind::PendingTransferExpired),
+            Ok(AppError::PendingExpired)
         ));
     }
 
     #[test]
-    fn other_kinds_are_left_to_the_generic_error() {
-        assert!(map_pending_resolution_kind(CreateTransferErrorKind::ExceedsCredits).is_none());
+    fn other_kinds_are_handed_back() {
+        assert!(matches!(
+            AppError::try_from(CreateTransferErrorKind::ExceedsCredits),
+            Err(CreateTransferErrorKind::ExceedsCredits)
+        ));
     }
 }
