@@ -183,7 +183,7 @@ smithy-validate:
 
 # Build Smithy SDK (generates Rust client at crates/pba_client/)
 smithy-build:
-    SMITHY_MAVEN_REPOS="https://repo1.maven.org/maven2|https://sandbox.assets.juspay.in/smithy/m2" smithy build
+    SMITHY_MAVEN_REPOS="https://sandbox.assets.juspay.in/smithy/m2|https://repo1.maven.org/maven2" smithy build
     @rm -rf crates/pba_client
     @mkdir -p crates/pba_client
     @cp -r sdk/output/source/rust-client-codegen/* crates/pba_client/

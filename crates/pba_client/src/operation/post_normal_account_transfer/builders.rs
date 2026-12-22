@@ -18,7 +18,7 @@ impl crate::operation::post_normal_account_transfer::builders::PostNormalAccount
                     }
                 }
 /// Fluent builder constructing a request to `PostNormalAccountTransfer`.
-/// 
+///
 /// Post a pending transfer — both legs flip to 'posted' atomically via correlation_id.
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct PostNormalAccountTransferFluentBuilder {
@@ -74,7 +74,7 @@ impl PostNormalAccountTransferFluentBuilder {
                         );
                         crate::operation::post_normal_account_transfer::PostNormalAccountTransfer::orchestrate(&runtime_plugins, input).await
                     }
-    
+
                     /// Consumes this builder, creating a customizable operation that can be modified before being sent.
                     pub fn customize(
                         self,
@@ -88,7 +88,7 @@ impl PostNormalAccountTransferFluentBuilder {
                             self.set_config_override(::std::option::Option::Some(config_override.into()));
                             self
                         }
-    
+
                         pub(crate) fn set_config_override(
                             &mut self,
                             config_override: ::std::option::Option<crate::config::Builder>,

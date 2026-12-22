@@ -18,7 +18,7 @@ impl crate::operation::create_normal_account::builders::CreateNormalAccountInput
                     }
                 }
 /// Fluent builder constructing a request to `CreateNormalAccount`.
-/// 
+///
 /// Create a new normal (non-purpose-bound) account.
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct CreateNormalAccountFluentBuilder {
@@ -74,7 +74,7 @@ impl CreateNormalAccountFluentBuilder {
                         );
                         crate::operation::create_normal_account::CreateNormalAccount::orchestrate(&runtime_plugins, input).await
                     }
-    
+
                     /// Consumes this builder, creating a customizable operation that can be modified before being sent.
                     pub fn customize(
                         self,
@@ -88,7 +88,7 @@ impl CreateNormalAccountFluentBuilder {
                             self.set_config_override(::std::option::Option::Some(config_override.into()));
                             self
                         }
-    
+
                         pub(crate) fn set_config_override(
                             &mut self,
                             config_override: ::std::option::Option<crate::config::Builder>,

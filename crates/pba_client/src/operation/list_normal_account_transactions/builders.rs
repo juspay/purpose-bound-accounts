@@ -18,7 +18,7 @@ impl crate::operation::list_normal_account_transactions::builders::ListNormalAcc
                     }
                 }
 /// Fluent builder constructing a request to `ListNormalAccountTransactions`.
-/// 
+///
 /// List transactions for a normal account with offset/limit pagination.
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct ListNormalAccountTransactionsFluentBuilder {
@@ -74,7 +74,7 @@ impl ListNormalAccountTransactionsFluentBuilder {
                         );
                         crate::operation::list_normal_account_transactions::ListNormalAccountTransactions::orchestrate(&runtime_plugins, input).await
                     }
-    
+
                     /// Consumes this builder, creating a customizable operation that can be modified before being sent.
                     pub fn customize(
                         self,
@@ -88,7 +88,7 @@ impl ListNormalAccountTransactionsFluentBuilder {
                             self.set_config_override(::std::option::Option::Some(config_override.into()));
                             self
                         }
-    
+
                         pub(crate) fn set_config_override(
                             &mut self,
                             config_override: ::std::option::Option<crate::config::Builder>,

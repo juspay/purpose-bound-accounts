@@ -18,7 +18,7 @@ impl crate::operation::deposit_to_pb_account::builders::DepositToPbAccountInputB
                     }
                 }
 /// Fluent builder constructing a request to `DepositToPBAccount`.
-/// 
+///
 /// Deposit funds into a purpose-bound account. Automatically routes to self-contribution or others-contribution pool based on whether the source matches the account's origin bank. Set `pending` to true for two-phase deposits (pending → post/void).
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct DepositToPBAccountFluentBuilder {
@@ -74,7 +74,7 @@ impl DepositToPBAccountFluentBuilder {
                         );
                         crate::operation::deposit_to_pb_account::DepositToPBAccount::orchestrate(&runtime_plugins, input).await
                     }
-    
+
                     /// Consumes this builder, creating a customizable operation that can be modified before being sent.
                     pub fn customize(
                         self,
@@ -88,7 +88,7 @@ impl DepositToPBAccountFluentBuilder {
                             self.set_config_override(::std::option::Option::Some(config_override.into()));
                             self
                         }
-    
+
                         pub(crate) fn set_config_override(
                             &mut self,
                             config_override: ::std::option::Option<crate::config::Builder>,

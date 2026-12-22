@@ -18,7 +18,7 @@ impl crate::operation::get_normal_account_balance::builders::GetNormalAccountBal
                     }
                 }
 /// Fluent builder constructing a request to `GetNormalAccountBalance`.
-/// 
+///
 /// Get balance for a normal account.
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct GetNormalAccountBalanceFluentBuilder {
@@ -74,7 +74,7 @@ impl GetNormalAccountBalanceFluentBuilder {
                         );
                         crate::operation::get_normal_account_balance::GetNormalAccountBalance::orchestrate(&runtime_plugins, input).await
                     }
-    
+
                     /// Consumes this builder, creating a customizable operation that can be modified before being sent.
                     pub fn customize(
                         self,
@@ -88,7 +88,7 @@ impl GetNormalAccountBalanceFluentBuilder {
                             self.set_config_override(::std::option::Option::Some(config_override.into()));
                             self
                         }
-    
+
                         pub(crate) fn set_config_override(
                             &mut self,
                             config_override: ::std::option::Option<crate::config::Builder>,

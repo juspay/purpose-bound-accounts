@@ -18,7 +18,7 @@ impl crate::operation::make_pb_account_payment::builders::MakePbAccountPaymentIn
                     }
                 }
 /// Fluent builder constructing a request to `MakePBAccountPayment`.
-/// 
+///
 /// Make a payment from a purpose-bound account. Validates the merchant's MCC against the account's purpose type. Uses others-contribution pool first, then self-contribution.
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct MakePBAccountPaymentFluentBuilder {
@@ -74,7 +74,7 @@ impl MakePBAccountPaymentFluentBuilder {
                         );
                         crate::operation::make_pb_account_payment::MakePBAccountPayment::orchestrate(&runtime_plugins, input).await
                     }
-    
+
                     /// Consumes this builder, creating a customizable operation that can be modified before being sent.
                     pub fn customize(
                         self,
@@ -88,7 +88,7 @@ impl MakePBAccountPaymentFluentBuilder {
                             self.set_config_override(::std::option::Option::Some(config_override.into()));
                             self
                         }
-    
+
                         pub(crate) fn set_config_override(
                             &mut self,
                             config_override: ::std::option::Option<crate::config::Builder>,

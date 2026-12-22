@@ -18,7 +18,7 @@ impl crate::operation::list_pb_account_transactions::builders::ListPbAccountTran
                     }
                 }
 /// Fluent builder constructing a request to `ListPBAccountTransactions`.
-/// 
+///
 /// List transactions for a purpose-bound account with offset/limit pagination.
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct ListPBAccountTransactionsFluentBuilder {
@@ -74,7 +74,7 @@ impl ListPBAccountTransactionsFluentBuilder {
                         );
                         crate::operation::list_pb_account_transactions::ListPBAccountTransactions::orchestrate(&runtime_plugins, input).await
                     }
-    
+
                     /// Consumes this builder, creating a customizable operation that can be modified before being sent.
                     pub fn customize(
                         self,
@@ -88,7 +88,7 @@ impl ListPBAccountTransactionsFluentBuilder {
                             self.set_config_override(::std::option::Option::Some(config_override.into()));
                             self
                         }
-    
+
                         pub(crate) fn set_config_override(
                             &mut self,
                             config_override: ::std::option::Option<crate::config::Builder>,

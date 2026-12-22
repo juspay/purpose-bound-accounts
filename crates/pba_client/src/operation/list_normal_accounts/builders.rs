@@ -18,7 +18,7 @@ impl crate::operation::list_normal_accounts::builders::ListNormalAccountsInputBu
                     }
                 }
 /// Fluent builder constructing a request to `ListNormalAccounts`.
-/// 
+///
 /// List all normal accounts.
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct ListNormalAccountsFluentBuilder {
@@ -74,7 +74,7 @@ impl ListNormalAccountsFluentBuilder {
                         );
                         crate::operation::list_normal_accounts::ListNormalAccounts::orchestrate(&runtime_plugins, input).await
                     }
-    
+
                     /// Consumes this builder, creating a customizable operation that can be modified before being sent.
                     pub fn customize(
                         self,
@@ -88,7 +88,7 @@ impl ListNormalAccountsFluentBuilder {
                             self.set_config_override(::std::option::Option::Some(config_override.into()));
                             self
                         }
-    
+
                         pub(crate) fn set_config_override(
                             &mut self,
                             config_override: ::std::option::Option<crate::config::Builder>,

@@ -18,7 +18,7 @@ impl crate::operation::make_payment::builders::MakePaymentInputBuilder {
                     }
                 }
 /// Fluent builder constructing a request to `MakePayment`.
-/// 
+///
 #[deprecated(note = "Use MakePBAccountPayment.", since = "2026-05-08")]
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct MakePaymentFluentBuilder {
@@ -74,7 +74,7 @@ impl MakePaymentFluentBuilder {
                         );
                         crate::operation::make_payment::MakePayment::orchestrate(&runtime_plugins, input).await
                     }
-    
+
                     /// Consumes this builder, creating a customizable operation that can be modified before being sent.
                     pub fn customize(
                         self,
@@ -88,7 +88,7 @@ impl MakePaymentFluentBuilder {
                             self.set_config_override(::std::option::Option::Some(config_override.into()));
                             self
                         }
-    
+
                         pub(crate) fn set_config_override(
                             &mut self,
                             config_override: ::std::option::Option<crate::config::Builder>,

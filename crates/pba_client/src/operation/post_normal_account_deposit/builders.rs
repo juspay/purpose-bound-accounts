@@ -18,7 +18,7 @@ impl crate::operation::post_normal_account_deposit::builders::PostNormalAccountD
                     }
                 }
 /// Fluent builder constructing a request to `PostNormalAccountDeposit`.
-/// 
+///
 /// Confirm a pending normal-account deposit (post the held funds).
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct PostNormalAccountDepositFluentBuilder {
@@ -74,7 +74,7 @@ impl PostNormalAccountDepositFluentBuilder {
                         );
                         crate::operation::post_normal_account_deposit::PostNormalAccountDeposit::orchestrate(&runtime_plugins, input).await
                     }
-    
+
                     /// Consumes this builder, creating a customizable operation that can be modified before being sent.
                     pub fn customize(
                         self,
@@ -88,7 +88,7 @@ impl PostNormalAccountDepositFluentBuilder {
                             self.set_config_override(::std::option::Option::Some(config_override.into()));
                             self
                         }
-    
+
                         pub(crate) fn set_config_override(
                             &mut self,
                             config_override: ::std::option::Option<crate::config::Builder>,

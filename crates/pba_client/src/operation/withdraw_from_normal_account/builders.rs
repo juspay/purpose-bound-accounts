@@ -18,7 +18,7 @@ impl crate::operation::withdraw_from_normal_account::builders::WithdrawFromNorma
                     }
                 }
 /// Fluent builder constructing a request to `WithdrawFromNormalAccount`.
-/// 
+///
 /// Withdraw funds from a normal account.
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct WithdrawFromNormalAccountFluentBuilder {
@@ -74,7 +74,7 @@ impl WithdrawFromNormalAccountFluentBuilder {
                         );
                         crate::operation::withdraw_from_normal_account::WithdrawFromNormalAccount::orchestrate(&runtime_plugins, input).await
                     }
-    
+
                     /// Consumes this builder, creating a customizable operation that can be modified before being sent.
                     pub fn customize(
                         self,
@@ -88,7 +88,7 @@ impl WithdrawFromNormalAccountFluentBuilder {
                             self.set_config_override(::std::option::Option::Some(config_override.into()));
                             self
                         }
-    
+
                         pub(crate) fn set_config_override(
                             &mut self,
                             config_override: ::std::option::Option<crate::config::Builder>,
