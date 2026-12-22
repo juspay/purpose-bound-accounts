@@ -77,7 +77,8 @@ Feature: Reversal of normal → PB transfers
     When I transfer 1000 paisa from the normal account to the PB account
     And I freeze the normal account
     And I attempt to reverse 1000 paisa from the transfer
-    Then the reversal fails with "NormalAccountNotActive"
+    Then the reversal fails with "AccountNotActive"
+    And the error message contains "Normal account not active"
 
   Scenario: Destination PB account frozen rejects reversal, reactivation allows retry
     Given a normal account exists for holder "rev-ivy-01"
@@ -86,7 +87,8 @@ Feature: Reversal of normal → PB transfers
     When I transfer 1000 paisa from the normal account to the PB account
     And I freeze the PB account
     And I attempt to reverse 1000 paisa from the transfer
-    Then the reversal fails with "PbAccountNotActive"
+    Then the reversal fails with "AccountNotActive"
+    And the error message contains "PB account not active"
     When I reactivate the PB account
     And I reverse 1000 paisa from the transfer
     Then the reversal is successful

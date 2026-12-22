@@ -3,7 +3,7 @@ namespace com.ppi.pba
 
 /// Create a new normal (non-purpose-bound) account.
 @http(method: "POST", uri: "/normal-accounts", code: 201)
-operation CreateNormalAccount {
+operation CreateNormalAccount with [AuthenticatedOperation] {
     input := {
         @required
         holder_id: String
@@ -13,25 +13,27 @@ operation CreateNormalAccount {
         origin_account_number: String
     }
     output := with [NormalAccountMixin] {}
+    errors: [
+        ValidationError
+    ]
 }
 
 /// Get normal account metadata.
 @readonly
 @http(method: "GET", uri: "/normal-accounts/{account_id}")
-operation GetNormalAccount {
+operation GetNormalAccount with [AccountOperation] {
     input := {
         @required
         @httpLabel
         account_id: String
     }
     output := with [NormalAccountMixin] {}
-    errors: [AccountNotFoundError]
 }
 
 /// List all normal accounts.
 @readonly
 @http(method: "GET", uri: "/normal-accounts")
-operation ListNormalAccounts {
+operation ListNormalAccounts with [AuthenticatedOperation] {
     output := {
         @required
         accounts: NormalAccountList
@@ -49,7 +51,7 @@ operation ListNormalAccounts {
 
 /// Update normal account status (freeze, close, reactivate).
 @http(method: "PATCH", uri: "/normal-accounts/{account_id}/status")
-operation UpdateNormalAccountStatus {
+operation UpdateNormalAccountStatus with [AccountOperation] {
     input := {
         @required
         @httpLabel
@@ -59,13 +61,15 @@ operation UpdateNormalAccountStatus {
         status: String
     }
     output := with [NormalAccountMixin] {}
-    errors: [AccountNotFoundError]
+    errors: [
+        ValidationError
+    ]
 }
 
 /// Get balance for a normal account.
 @readonly
 @http(method: "GET", uri: "/normal-accounts/{account_id}/balance")
-operation GetNormalAccountBalance {
+operation GetNormalAccountBalance with [AccountOperation] {
     input := {
         @required
         @httpLabel
@@ -81,12 +85,11 @@ operation GetNormalAccountBalance {
         @required
         pending: Money
     }
-    errors: [AccountNotFoundError]
 }
 
 /// Deposit funds into a normal account.
 @http(method: "POST", uri: "/normal-accounts/{account_id}/deposits", code: 201)
-operation DepositToNormalAccount {
+operation DepositToNormalAccount with [MoneyMovementOperation] {
     input := {
         @required
         @httpLabel
@@ -120,12 +123,14 @@ operation DepositToNormalAccount {
 
         timeout_seconds: Integer
     }
-    errors: [AccountNotFoundError, AccountNotActiveError]
+    errors: [
+        ValidationError
+    ]
 }
 
 /// Confirm a pending normal-account deposit (post the held funds).
 @http(method: "POST", uri: "/normal-accounts/{account_id}/deposits/{deposit_id}/post")
-operation PostNormalAccountDeposit {
+operation PostNormalAccountDeposit with [LegacyDepositErrors, HoldOperation] {
     input := {
         @required
         @httpLabel
@@ -152,12 +157,11 @@ operation PostNormalAccountDeposit {
 
         timeout_seconds: Integer
     }
-    errors: [AccountNotFoundError, DepositNotFoundError, DepositNotPendingError]
 }
 
 /// Cancel a pending normal-account deposit (void the held funds).
 @http(method: "POST", uri: "/normal-accounts/{account_id}/deposits/{deposit_id}/void")
-operation VoidNormalAccountDeposit {
+operation VoidNormalAccountDeposit with [LegacyDepositErrors, HoldOperation] {
     input := {
         @required
         @httpLabel
@@ -184,12 +188,11 @@ operation VoidNormalAccountDeposit {
 
         timeout_seconds: Integer
     }
-    errors: [AccountNotFoundError, DepositNotFoundError, DepositNotPendingError]
 }
 
 /// Withdraw funds from a normal account.
 @http(method: "POST", uri: "/normal-accounts/{account_id}/withdrawals", code: 201)
-operation WithdrawFromNormalAccount {
+operation WithdrawFromNormalAccount with [MoneyMovementOperation] {
     input := {
         @required
         @httpLabel
@@ -211,13 +214,16 @@ operation WithdrawFromNormalAccount {
 
         gateway_ref: String
     }
-    errors: [AccountNotFoundError, AccountNotActiveError, InsufficientFundsError]
+    errors: [
+        InsufficientFundsError
+        ValidationError
+    ]
 }
 
 /// List transactions for a normal account with offset/limit pagination.
 @readonly
 @http(method: "GET", uri: "/normal-accounts/{account_id}/transactions")
-operation ListNormalAccountTransactions {
+operation ListNormalAccountTransactions with [AccountOperation] {
     input := {
         @required
         @httpLabel
@@ -248,7 +254,6 @@ operation ListNormalAccountTransactions {
         @required
         limit: Long
     }
-    errors: [AccountNotFoundError]
 }
 
 /// Shared normal account fields.

@@ -49,14 +49,14 @@ Feature: Normal account lifecycle
     Given a normal account exists for holder "ira"
     When I freeze the normal account
     And I deposit 1000 paisa to the normal account
-    Then the deposit fails with "NormalAccountNotActive"
+    Then the deposit fails with "AccountNotActive"
 
   Scenario: Frozen normal account rejects withdrawals
     Given a normal account exists for holder "joy"
     And the normal account has balance 5000
     When I freeze the normal account
     And I withdraw 1000 paisa from the normal account
-    Then the withdrawal fails with "NormalAccountNotActive"
+    Then the withdrawal fails with "AccountNotActive"
 
   Scenario: Idempotency replay on deposit
     Given a normal account exists for holder "ken"

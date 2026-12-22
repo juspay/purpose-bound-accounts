@@ -19,10 +19,7 @@ async fn create_normal_for_holder(world: &mut PbaWorld, holder: String) {
             world.last_error = None;
         }
         Err(e) => {
-            world.last_error = Some(crate::PbaError {
-                kind: format!("{e:?}"),
-                message: None,
-            });
+            world.last_error = Some(crate::pba_error(&e));
         }
     }
 }
@@ -52,10 +49,7 @@ async fn create_normal_with_origin(
             world.last_error = None;
         }
         Err(e) => {
-            world.last_error = Some(crate::PbaError {
-                kind: format!("{e:?}"),
-                message: None,
-            });
+            world.last_error = Some(crate::pba_error(&e));
         }
     }
 }
@@ -130,11 +124,7 @@ async fn deposit_to_normal(world: &mut PbaWorld, amount: i64) {
             world.last_error = None;
         }
         Err(e) => {
-            let kind = extract_normal_deposit_error_kind(&e);
-            world.last_error = Some(crate::PbaError {
-                kind,
-                message: None,
-            });
+            world.last_error = Some(crate::pba_error(&e));
         }
     }
 }
@@ -168,11 +158,7 @@ async fn deposit_to_normal_with_idempotency(
             world.last_error = None;
         }
         Err(e) => {
-            let kind = extract_normal_deposit_error_kind(&e);
-            world.last_error = Some(crate::PbaError {
-                kind,
-                message: None,
-            });
+            world.last_error = Some(crate::pba_error(&e));
         }
     }
 }
@@ -205,11 +191,7 @@ async fn retry_deposit_with_idempotency(world: &mut PbaWorld, idempotency_key: S
             world.last_error = None;
         }
         Err(e) => {
-            let kind = extract_normal_deposit_error_kind(&e);
-            world.last_error = Some(crate::PbaError {
-                kind,
-                message: None,
-            });
+            world.last_error = Some(crate::pba_error(&e));
         }
     }
 }
@@ -330,11 +312,10 @@ async fn deposit_fails_with(world: &mut PbaWorld, expected_kind: String) {
         .last_error
         .as_ref()
         .expect("Expected deposit failure but no error recorded");
-    assert!(
-        err.kind.contains(&expected_kind),
-        "expected error containing '{}' but got '{}'",
-        expected_kind,
-        err.kind
+    assert_eq!(
+        err.kind, expected_kind,
+        "got error message: {:?}",
+        err.message
     );
 }
 
@@ -359,11 +340,7 @@ async fn withdraw_from_normal(world: &mut PbaWorld, amount: i64) {
             world.last_error = None;
         }
         Err(e) => {
-            let kind = extract_normal_withdrawal_error_kind(&e);
-            world.last_error = Some(crate::PbaError {
-                kind,
-                message: None,
-            });
+            world.last_error = Some(crate::pba_error(&e));
         }
     }
 }
@@ -383,11 +360,10 @@ async fn withdrawal_fails_with(world: &mut PbaWorld, expected_kind: String) {
         .last_error
         .as_ref()
         .expect("Expected withdrawal failure but no error recorded");
-    assert!(
-        err.kind.contains(&expected_kind),
-        "expected error containing '{}' but got '{}'",
-        expected_kind,
-        err.kind
+    assert_eq!(
+        err.kind, expected_kind,
+        "got error message: {:?}",
+        err.message
     );
 }
 
@@ -472,50 +448,4 @@ async fn both_deposits_same_id(world: &mut PbaWorld) {
         "idempotency failed: deposit IDs differ: {} vs {}",
         ids[0], ids[1]
     );
-}
-
-// ── Private helpers ───────────────────────────────────────────────────────────
-
-/// Extract a human-readable error kind string from a deposit SDK error.
-/// Looks for structured error variants first; falls back to the Debug representation.
-fn extract_normal_deposit_error_kind<E>(e: &E) -> String
-where
-    E: std::fmt::Debug + std::fmt::Display,
-{
-    // The Display impl for the generated error types includes the variant name
-    // (e.g. "AccountNotActiveError: ..."), but the service sends an `error` field
-    // with the canonical string (e.g. "NormalAccountNotActive").  We use the
-    // Debug representation which includes the full error body.
-    let s = format!("{e:?}");
-    // Try to find error codes embedded in the debug string.
-    for code in &[
-        "NormalAccountNotActive",
-        "AccountNotActive",
-        "InsufficientFunds",
-        "AccountNotFound",
-    ] {
-        if s.contains(code) {
-            return code.to_string();
-        }
-    }
-    s
-}
-
-/// Extract a human-readable error kind string from a withdrawal SDK error.
-fn extract_normal_withdrawal_error_kind<E>(e: &E) -> String
-where
-    E: std::fmt::Debug + std::fmt::Display,
-{
-    let s = format!("{e:?}");
-    for code in &[
-        "NormalAccountNotActive",
-        "AccountNotActive",
-        "InsufficientFunds",
-        "AccountNotFound",
-    ] {
-        if s.contains(code) {
-            return code.to_string();
-        }
-    }
-    s
 }

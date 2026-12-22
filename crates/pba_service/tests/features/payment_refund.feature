@@ -120,7 +120,7 @@ Feature: Refund of PB → merchant payments
     And I pay 15000 to merchant "HOSP09" with MCC "8062" described as "freeze-then-refund"
     And I freeze the account
     And I attempt to refund 15000 paisa from the last payment
-    Then the refund fails with "PbAccountNotActive"
+    Then the refund fails with "AccountNotActive"
     When I reactivate the account
     And I refund 15000 paisa from the last payment
     Then the refund is successful

@@ -1,4 +1,4 @@
-use axum::http::StatusCode;
+use axum::http::{HeaderName, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
 
@@ -125,55 +125,72 @@ impl std::fmt::Display for AppError {
     }
 }
 
+impl AppError {
+    /// How this error is answered: the HTTP status and the error's name. The
+    /// name is the Smithy error shape. It is sent in the body's `error` field
+    /// and in the `x-amzn-errortype` header, which generated SDK clients use
+    /// to return a typed error. The match has no wildcard: a new variant does
+    /// not compile until it is mapped here.
+    pub fn response_parts(&self) -> (StatusCode, &'static str) {
+        match self {
+            Self::PbAccountNotFound(_) | Self::NormalAccountNotFound(_) => {
+                (StatusCode::NOT_FOUND, "AccountNotFoundError")
+            }
+            Self::PbAccountNotActive(_) | Self::NormalAccountNotActive(_) => {
+                (StatusCode::CONFLICT, "AccountNotActiveError")
+            }
+            Self::PurposeTypeNotFound(_) => (StatusCode::NOT_FOUND, "PurposeTypeNotFoundError"),
+            Self::InsufficientFunds { .. } | Self::ExceedsBalance => {
+                (StatusCode::UNPROCESSABLE_ENTITY, "InsufficientFundsError")
+            }
+            Self::InvalidMcc { .. } => (StatusCode::UNPROCESSABLE_ENTITY, "InvalidMccError"),
+            Self::TransactionNotFound(_) => (StatusCode::NOT_FOUND, "TransactionNotFoundError"),
+            Self::TransactionNotPending(_) | Self::TbPendingAlreadyResolved => {
+                (StatusCode::CONFLICT, "TransactionNotPendingError")
+            }
+            Self::FundingTypeRequired => (StatusCode::BAD_REQUEST, "FundingTypeRequiredError"),
+            Self::TrustDepositRequiresTransfer => {
+                (StatusCode::BAD_REQUEST, "TrustDepositRequiresTransferError")
+            }
+            Self::TransferNotReversible(_, _) => {
+                (StatusCode::CONFLICT, "TransferNotReversibleError")
+            }
+            Self::TransferAlreadyReversed(_) => {
+                (StatusCode::CONFLICT, "TransferAlreadyReversedError")
+            }
+            Self::ReversalAmountInvalid { .. } => {
+                (StatusCode::BAD_REQUEST, "ReversalAmountInvalidError")
+            }
+            Self::RefundNotRefundable(_, _) => (StatusCode::CONFLICT, "RefundNotRefundableError"),
+            Self::RefundAmountInvalid { .. } => {
+                (StatusCode::BAD_REQUEST, "RefundAmountInvalidError")
+            }
+            Self::PaymentFullyRefunded(_) => (StatusCode::CONFLICT, "PaymentFullyRefundedError"),
+            Self::TigerBeetleError(_) | Self::DatabaseError(_) => {
+                (StatusCode::INTERNAL_SERVER_ERROR, "InternalServerError")
+            }
+            Self::Unauthorized(_) => (StatusCode::UNAUTHORIZED, "UnauthorizedError"),
+            Self::Forbidden(_) => (StatusCode::FORBIDDEN, "ForbiddenError"),
+            Self::Validation(_) => (StatusCode::BAD_REQUEST, "ValidationError"),
+        }
+    }
+}
+
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
-        let (status, error_type) = match &self {
-            AppError::PbAccountNotFound(_) => (StatusCode::NOT_FOUND, "PbAccountNotFound"),
-            AppError::PbAccountNotActive(_) => (StatusCode::CONFLICT, "PbAccountNotActive"),
-            AppError::NormalAccountNotFound(_) => (StatusCode::NOT_FOUND, "NormalAccountNotFound"),
-            AppError::NormalAccountNotActive(_) => (StatusCode::CONFLICT, "NormalAccountNotActive"),
-            AppError::PurposeTypeNotFound(_) => (StatusCode::NOT_FOUND, "PurposeTypeNotFound"),
-            AppError::InsufficientFunds { .. } => {
-                (StatusCode::UNPROCESSABLE_ENTITY, "InsufficientFunds")
-            }
-            AppError::InvalidMcc { .. } => (StatusCode::UNPROCESSABLE_ENTITY, "InvalidMcc"),
-            AppError::TransactionNotFound(_) => (StatusCode::NOT_FOUND, "TransactionNotFound"),
-            AppError::TransactionNotPending(_) => (StatusCode::CONFLICT, "TransactionNotPending"),
-            AppError::FundingTypeRequired => (StatusCode::BAD_REQUEST, "FundingTypeRequired"),
-            AppError::TrustDepositRequiresTransfer => {
-                (StatusCode::BAD_REQUEST, "TrustDepositRequiresTransfer")
-            }
-            AppError::TransferNotReversible(_, _) => {
-                (StatusCode::CONFLICT, "TransferNotReversible")
-            }
-            AppError::TransferAlreadyReversed(_) => {
-                (StatusCode::CONFLICT, "TransferAlreadyReversed")
-            }
-            AppError::ReversalAmountInvalid { .. } => {
-                (StatusCode::BAD_REQUEST, "ReversalAmountInvalid")
-            }
-            AppError::RefundNotRefundable(_, _) => (StatusCode::CONFLICT, "RefundNotRefundable"),
-            AppError::RefundAmountInvalid { .. } => {
-                (StatusCode::BAD_REQUEST, "RefundAmountInvalid")
-            }
-            AppError::PaymentFullyRefunded(_) => (StatusCode::CONFLICT, "PaymentFullyRefunded"),
-            AppError::ExceedsBalance => (StatusCode::UNPROCESSABLE_ENTITY, "InsufficientFunds"),
-            AppError::TbPendingAlreadyResolved => (StatusCode::CONFLICT, "TransactionNotPending"),
-            AppError::TigerBeetleError(_) => {
-                (StatusCode::INTERNAL_SERVER_ERROR, "TigerBeetleError")
-            }
-            AppError::DatabaseError(_) => (StatusCode::INTERNAL_SERVER_ERROR, "DatabaseError"),
-            AppError::Unauthorized(_) => (StatusCode::UNAUTHORIZED, "Unauthorized"),
-            AppError::Forbidden(_) => (StatusCode::FORBIDDEN, "Forbidden"),
-            AppError::Validation(_) => (StatusCode::BAD_REQUEST, "ValidationError"),
-        };
+        let (status, name) = self.response_parts();
 
         let body = ErrorBody {
-            error: error_type.to_string(),
+            error: name.to_string(),
             message: self.to_string(),
         };
 
-        (status, axum::Json(body)).into_response()
+        let mut response = (status, axum::Json(body)).into_response();
+        response.headers_mut().insert(
+            HeaderName::from_static("x-amzn-errortype"),
+            HeaderValue::from_static(name),
+        );
+        response
     }
 }
 
@@ -207,7 +224,7 @@ mod reversal_error_tests {
         let resp = err.into_response();
         assert_eq!(resp.status(), axum::http::StatusCode::CONFLICT);
         let body = body_json(resp).await;
-        assert_eq!(body["error"], "TransferNotReversible");
+        assert_eq!(body["error"], "TransferNotReversibleError");
         assert!(body["message"].as_str().unwrap().contains("not_posted"));
     }
 
@@ -217,7 +234,7 @@ mod reversal_error_tests {
         let resp = err.into_response();
         assert_eq!(resp.status(), axum::http::StatusCode::CONFLICT);
         let body = body_json(resp).await;
-        assert_eq!(body["error"], "TransferAlreadyReversed");
+        assert_eq!(body["error"], "TransferAlreadyReversedError");
     }
 
     #[tokio::test]
@@ -229,7 +246,7 @@ mod reversal_error_tests {
         let resp = err.into_response();
         assert_eq!(resp.status(), axum::http::StatusCode::BAD_REQUEST);
         let body = body_json(resp).await;
-        assert_eq!(body["error"], "ReversalAmountInvalid");
+        assert_eq!(body["error"], "ReversalAmountInvalidError");
         let msg = body["message"].as_str().unwrap();
         assert!(msg.contains("1500"));
         assert!(msg.contains("1000"));
@@ -241,7 +258,7 @@ mod reversal_error_tests {
         let resp = err.into_response();
         assert_eq!(resp.status(), axum::http::StatusCode::CONFLICT);
         let body = body_json(resp).await;
-        assert_eq!(body["error"], "RefundNotRefundable");
+        assert_eq!(body["error"], "RefundNotRefundableError");
         assert!(body["message"].as_str().unwrap().contains("abc"));
     }
 
@@ -254,7 +271,7 @@ mod reversal_error_tests {
         let resp = err.into_response();
         assert_eq!(resp.status(), axum::http::StatusCode::BAD_REQUEST);
         let body = body_json(resp).await;
-        assert_eq!(body["error"], "RefundAmountInvalid");
+        assert_eq!(body["error"], "RefundAmountInvalidError");
         let msg = body["message"].as_str().unwrap();
         assert!(msg.contains("1500"));
         assert!(msg.contains("1000"));
@@ -266,7 +283,177 @@ mod reversal_error_tests {
         let resp = err.into_response();
         assert_eq!(resp.status(), axum::http::StatusCode::CONFLICT);
         let body = body_json(resp).await;
-        assert_eq!(body["error"], "PaymentFullyRefunded");
+        assert_eq!(body["error"], "PaymentFullyRefundedError");
         assert!(body["message"].as_str().unwrap().contains("xyz"));
+    }
+}
+
+#[cfg(test)]
+mod response_parts_tests {
+    use super::*;
+    use axum::response::IntoResponse;
+    use http_body_util::BodyExt;
+
+    async fn body_json(resp: axum::response::Response) -> serde_json::Value {
+        let (_parts, body) = resp.into_parts();
+        let bytes = body.collect().await.unwrap().to_bytes();
+        serde_json::from_slice(&bytes).unwrap()
+    }
+
+    #[test]
+    fn pb_and_normal_not_active_share_one_shape() {
+        assert_eq!(
+            AppError::PbAccountNotActive("a".into()).response_parts().1,
+            "AccountNotActiveError"
+        );
+        assert_eq!(
+            AppError::NormalAccountNotActive("a".into())
+                .response_parts()
+                .1,
+            "AccountNotActiveError"
+        );
+    }
+
+    #[test]
+    fn exceeds_balance_is_insufficient_funds() {
+        assert_eq!(
+            AppError::ExceedsBalance.response_parts().1,
+            "InsufficientFundsError"
+        );
+    }
+
+    #[test]
+    fn database_and_ledger_failures_are_internal_server_errors() {
+        assert_eq!(
+            AppError::DatabaseError("x".into()).response_parts().1,
+            "InternalServerError"
+        );
+        assert_eq!(
+            AppError::TigerBeetleError("x".into()).response_parts().1,
+            "InternalServerError"
+        );
+    }
+
+    #[tokio::test]
+    async fn response_names_the_shape_in_the_errortype_header() {
+        let resp = AppError::PbAccountNotActive("acc-1".into()).into_response();
+        assert_eq!(resp.status(), axum::http::StatusCode::CONFLICT);
+        assert_eq!(
+            resp.headers().get("x-amzn-errortype").unwrap(),
+            "AccountNotActiveError"
+        );
+    }
+
+    #[tokio::test]
+    async fn body_and_header_carry_the_same_name() {
+        let resp = AppError::PbAccountNotActive("acc-1".into()).into_response();
+        assert_eq!(
+            resp.headers().get("x-amzn-errortype").unwrap(),
+            "AccountNotActiveError"
+        );
+        let body = body_json(resp).await;
+        assert_eq!(body["error"], "AccountNotActiveError");
+        assert_eq!(body["message"], "PB account not active: acc-1");
+    }
+
+    /// Every Smithy model file, compiled in so the test can check shape names.
+    const MODEL_FILES: [&str; 10] = [
+        include_str!("../../../model/account.smithy"),
+        include_str!("../../../model/common.smithy"),
+        include_str!("../../../model/deposit.smithy"),
+        include_str!("../../../model/main.smithy"),
+        include_str!("../../../model/normal_account.smithy"),
+        include_str!("../../../model/payment.smithy"),
+        include_str!("../../../model/purpose.smithy"),
+        include_str!("../../../model/transaction.smithy"),
+        include_str!("../../../model/transfer.smithy"),
+        include_str!("../../../model/withdrawal.smithy"),
+    ];
+
+    /// One value of every `AppError` variant. Add new variants here too.
+    fn one_of_each() -> Vec<AppError> {
+        vec![
+            AppError::PbAccountNotFound("a".into()),
+            AppError::PbAccountNotActive("a".into()),
+            AppError::NormalAccountNotFound("a".into()),
+            AppError::NormalAccountNotActive("a".into()),
+            AppError::PurposeTypeNotFound("p".into()),
+            AppError::InsufficientFunds {
+                requested: 2,
+                available: 1,
+            },
+            AppError::InvalidMcc {
+                mcc: "1".into(),
+                purpose_code: "p".into(),
+            },
+            AppError::TransactionNotFound("t".into()),
+            AppError::TransactionNotPending("t".into()),
+            AppError::FundingTypeRequired,
+            AppError::TrustDepositRequiresTransfer,
+            AppError::TransferNotReversible("t".into(), "not_posted".into()),
+            AppError::TransferAlreadyReversed("t".into()),
+            AppError::ReversalAmountInvalid {
+                requested: 2,
+                original: 1,
+            },
+            AppError::RefundNotRefundable("t".into(), "wrong_type".into()),
+            AppError::RefundAmountInvalid {
+                requested: 2,
+                remaining: 1,
+            },
+            AppError::PaymentFullyRefunded("t".into()),
+            AppError::ExceedsBalance,
+            AppError::TbPendingAlreadyResolved,
+            AppError::TigerBeetleError("x".into()),
+            AppError::DatabaseError("x".into()),
+            AppError::Unauthorized("x".into()),
+            AppError::Forbidden("x".into()),
+            AppError::Validation("x".into()),
+        ]
+    }
+
+    /// The `@httpError` status of a model shape that is also an `@error`.
+    /// Looks at the trait lines directly above the `structure` line.
+    fn shape_http_status(shape: &str) -> Option<u16> {
+        let header = format!("structure {shape} {{");
+        for file in MODEL_FILES {
+            let lines: Vec<&str> = file.lines().collect();
+            let Some(at) = lines.iter().position(|l| l.trim_end() == header) else {
+                continue;
+            };
+            let traits: Vec<&str> = lines[..at]
+                .iter()
+                .rev()
+                .take_while(|l| l.trim_start().starts_with('@'))
+                .copied()
+                .collect();
+            if !traits.iter().any(|l| l.trim_start().starts_with("@error(")) {
+                return None;
+            }
+            return traits.iter().find_map(|l| {
+                l.trim()
+                    .strip_prefix("@httpError(")?
+                    .strip_suffix(')')?
+                    .parse()
+                    .ok()
+            });
+        }
+        None
+    }
+
+    #[test]
+    fn every_error_maps_to_a_model_shape_with_the_same_status() {
+        for err in one_of_each() {
+            let shape = err.response_parts().1;
+            let label = format!("{err:?}");
+            let server = err.into_response().status().as_u16();
+            let model = shape_http_status(shape).unwrap_or_else(|| {
+                panic!("{label} maps to {shape}, which model/*.smithy does not define as an @error with @httpError")
+            });
+            assert_eq!(
+                model, server,
+                "{label} maps to {shape}: model says {model}, server returns {server}"
+            );
+        }
     }
 }

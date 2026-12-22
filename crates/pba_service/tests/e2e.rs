@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use cucumber::World as _;
+use pba_client::error::{ProvideErrorMetadata, SdkError};
 use pba_client::Client;
 
 mod steps;
@@ -122,6 +123,83 @@ pub struct PbaError {
     pub message: Option<String>,
 }
 
+/// The Smithy error shape the server named in `x-amzn-errortype`, without the
+/// trailing `Error`: `AccountNotActiveError` → `AccountNotActive`.
+/// "unknown" means the response carried no error type (for example, the call
+/// failed before the server answered).
+///
+/// Panics when the server named a shape but the SDK returned it as
+/// `Unhandled`: the operation's Smithy model doesn't list that error, so SDK
+/// callers can't match on it. `code()` alone would still return the name.
+pub fn error_kind<E, R>(err: &SdkError<E, R>) -> String
+where
+    E: ProvideErrorMetadata + std::error::Error,
+{
+    let Some(code) = err.code() else {
+        return "unknown".to_string();
+    };
+    if err.as_service_error().is_some_and(is_unhandled) {
+        panic!(
+            "{code} reached the SDK as Unhandled: add it to this operation's errors in the Smithy model"
+        );
+    }
+    code.strip_suffix("Error").unwrap_or(code).to_string()
+}
+
+/// Whether a generated operation error is the `Unhandled` variant rather than
+/// a typed one. The generated `Display` writes "unhandled error" for that
+/// variant and nothing else; `check_unhandled_detection` fails the run if a
+/// regenerated SDK changes this.
+fn is_unhandled<E: std::error::Error>(err: &E) -> bool {
+    err.to_string().starts_with("unhandled error")
+}
+
+/// Fails fast if `is_unhandled` no longer tells the two variants apart, so the
+/// check in `error_kind` can't pass silently.
+fn check_unhandled_detection() {
+    use pba_client::operation::deposit_to_pb_account::DepositToPBAccountError;
+    use pba_client::types::error::AccountNotActiveError;
+
+    let unhandled = DepositToPBAccountError::generic(
+        pba_client::error::ErrorMetadata::builder()
+            .code("AccountNotActiveError")
+            .message("account not active")
+            .build(),
+    );
+    let typed = DepositToPBAccountError::AccountNotActiveError(
+        AccountNotActiveError::builder()
+            .error("AccountNotActiveError")
+            .message("account not active")
+            .build()
+            .expect("error and message are set"),
+    );
+    assert!(
+        is_unhandled(&unhandled),
+        "is_unhandled missed an Unhandled SDK error"
+    );
+    assert!(
+        !is_unhandled(&typed),
+        "is_unhandled flagged a typed SDK error"
+    );
+}
+
+/// A recorded SDK error: the shape kind and the server's message. The message
+/// falls back to the SDK error's Debug text when the server sent none.
+pub fn pba_error<E, R>(err: &SdkError<E, R>) -> PbaError
+where
+    E: ProvideErrorMetadata + std::error::Error,
+    R: std::fmt::Debug,
+{
+    PbaError {
+        kind: error_kind(err),
+        message: Some(
+            err.message()
+                .map(str::to_string)
+                .unwrap_or_else(|| format!("{err:?}")),
+        ),
+    }
+}
+
 impl Default for PbaWorld {
     fn default() -> Self {
         let base_url =
@@ -194,6 +272,8 @@ impl Default for PbaWorld {
 #[tokio::main]
 async fn main() {
     use cucumber::StatsWriter as _;
+
+    check_unhandled_detection();
 
     // Phase 1: Run @empty-db scenarios first (clean DB, nothing else has run)
     let w1 = PbaWorld::cucumber()

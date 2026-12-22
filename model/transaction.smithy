@@ -4,7 +4,7 @@ namespace com.ppi.pba
 /// List transactions for a purpose-bound account with offset/limit pagination.
 @readonly
 @http(method: "GET", uri: "/pb-accounts/{account_id}/transactions")
-operation ListPBAccountTransactions {
+operation ListPBAccountTransactions with [AccountOperation] {
     input := {
         @required
         @httpLabel
@@ -35,13 +35,12 @@ operation ListPBAccountTransactions {
         @required
         limit: Long
     }
-    errors: [AccountNotFoundError]
 }
 
 @deprecated(message: "Use ListPBAccountTransactions.", since: "2026-05-08")
 @readonly
 @http(method: "GET", uri: "/accounts/{account_id}/transactions")
-operation ListTransactions {
+operation ListTransactions with [AccountOperation] {
     input := {
         @required
         @httpLabel
@@ -72,13 +71,12 @@ operation ListTransactions {
         @required
         limit: Long
     }
-    errors: [AccountNotFoundError]
 }
 
 /// List all transactions across all accounts with offset/limit pagination.
 @readonly
 @http(method: "GET", uri: "/transactions")
-operation ListAllTransactions {
+operation ListAllTransactions with [AuthenticatedOperation] {
     input := {
         @httpQuery("offset")
         offset: Long
