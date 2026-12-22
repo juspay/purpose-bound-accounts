@@ -18,7 +18,7 @@ impl crate::operation::void_normal_account_transfer::builders::VoidNormalAccount
                     }
                 }
 /// Fluent builder constructing a request to `VoidNormalAccountTransfer`.
-/// 
+///
 /// Void a pending transfer — both legs flip to 'voided'.
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct VoidNormalAccountTransferFluentBuilder {
@@ -74,7 +74,7 @@ impl VoidNormalAccountTransferFluentBuilder {
                         );
                         crate::operation::void_normal_account_transfer::VoidNormalAccountTransfer::orchestrate(&runtime_plugins, input).await
                     }
-    
+
                     /// Consumes this builder, creating a customizable operation that can be modified before being sent.
                     pub fn customize(
                         self,
@@ -88,7 +88,7 @@ impl VoidNormalAccountTransferFluentBuilder {
                             self.set_config_override(::std::option::Option::Some(config_override.into()));
                             self
                         }
-    
+
                         pub(crate) fn set_config_override(
                             &mut self,
                             config_override: ::std::option::Option<crate::config::Builder>,

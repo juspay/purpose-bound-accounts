@@ -18,7 +18,7 @@ impl crate::operation::update_normal_account_status::builders::UpdateNormalAccou
                     }
                 }
 /// Fluent builder constructing a request to `UpdateNormalAccountStatus`.
-/// 
+///
 /// Update normal account status (freeze, close, reactivate).
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct UpdateNormalAccountStatusFluentBuilder {
@@ -74,7 +74,7 @@ impl UpdateNormalAccountStatusFluentBuilder {
                         );
                         crate::operation::update_normal_account_status::UpdateNormalAccountStatus::orchestrate(&runtime_plugins, input).await
                     }
-    
+
                     /// Consumes this builder, creating a customizable operation that can be modified before being sent.
                     pub fn customize(
                         self,
@@ -88,7 +88,7 @@ impl UpdateNormalAccountStatusFluentBuilder {
                             self.set_config_override(::std::option::Option::Some(config_override.into()));
                             self
                         }
-    
+
                         pub(crate) fn set_config_override(
                             &mut self,
                             config_override: ::std::option::Option<crate::config::Builder>,

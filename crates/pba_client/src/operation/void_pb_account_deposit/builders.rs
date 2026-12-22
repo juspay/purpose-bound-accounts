@@ -18,7 +18,7 @@ impl crate::operation::void_pb_account_deposit::builders::VoidPbAccountDepositIn
                     }
                 }
 /// Fluent builder constructing a request to `VoidPBAccountDeposit`.
-/// 
+///
 /// Cancel a pending deposit (void the held funds).
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct VoidPBAccountDepositFluentBuilder {
@@ -74,7 +74,7 @@ impl VoidPBAccountDepositFluentBuilder {
                         );
                         crate::operation::void_pb_account_deposit::VoidPBAccountDeposit::orchestrate(&runtime_plugins, input).await
                     }
-    
+
                     /// Consumes this builder, creating a customizable operation that can be modified before being sent.
                     pub fn customize(
                         self,
@@ -88,7 +88,7 @@ impl VoidPBAccountDepositFluentBuilder {
                             self.set_config_override(::std::option::Option::Some(config_override.into()));
                             self
                         }
-    
+
                         pub(crate) fn set_config_override(
                             &mut self,
                             config_override: ::std::option::Option<crate::config::Builder>,

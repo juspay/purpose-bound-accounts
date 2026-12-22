@@ -18,7 +18,7 @@ impl crate::operation::refund_pb_account_payment::builders::RefundPbAccountPayme
                     }
                 }
 /// Fluent builder constructing a request to `RefundPBAccountPayment`.
-/// 
+///
 /// Refund a previously settled PB→merchant payment. Records a new compensating transaction (1 or 2 rows mirroring the payment's pool split) plus matching TB transfer(s) in the opposite direction. Original payment rows are not mutated; each refund row links back via `reverses_transaction_id`. Multiple partial refunds are allowed per payment; the sum must not exceed the original payment amount. Refund credits self-pool first up to that pool's remaining-unrefunded amount, then others-pool. The PB account must be Active. Refunds cannot themselves be refunded.
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct RefundPBAccountPaymentFluentBuilder {
@@ -74,7 +74,7 @@ impl RefundPBAccountPaymentFluentBuilder {
                         );
                         crate::operation::refund_pb_account_payment::RefundPBAccountPayment::orchestrate(&runtime_plugins, input).await
                     }
-    
+
                     /// Consumes this builder, creating a customizable operation that can be modified before being sent.
                     pub fn customize(
                         self,
@@ -88,7 +88,7 @@ impl RefundPBAccountPaymentFluentBuilder {
                             self.set_config_override(::std::option::Option::Some(config_override.into()));
                             self
                         }
-    
+
                         pub(crate) fn set_config_override(
                             &mut self,
                             config_override: ::std::option::Option<crate::config::Builder>,

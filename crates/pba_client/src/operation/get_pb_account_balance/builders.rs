@@ -18,7 +18,7 @@ impl crate::operation::get_pb_account_balance::builders::GetPbAccountBalanceInpu
                     }
                 }
 /// Fluent builder constructing a request to `GetPBAccountBalance`.
-/// 
+///
 /// Get pool balances for an account.
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct GetPBAccountBalanceFluentBuilder {
@@ -74,7 +74,7 @@ impl GetPBAccountBalanceFluentBuilder {
                         );
                         crate::operation::get_pb_account_balance::GetPBAccountBalance::orchestrate(&runtime_plugins, input).await
                     }
-    
+
                     /// Consumes this builder, creating a customizable operation that can be modified before being sent.
                     pub fn customize(
                         self,
@@ -88,7 +88,7 @@ impl GetPBAccountBalanceFluentBuilder {
                             self.set_config_override(::std::option::Option::Some(config_override.into()));
                             self
                         }
-    
+
                         pub(crate) fn set_config_override(
                             &mut self,
                             config_override: ::std::option::Option<crate::config::Builder>,

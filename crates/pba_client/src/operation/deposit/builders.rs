@@ -18,7 +18,7 @@ impl crate::operation::deposit::builders::DepositInputBuilder {
                     }
                 }
 /// Fluent builder constructing a request to `Deposit`.
-/// 
+///
 #[deprecated(note = "Use DepositToPBAccount.", since = "2026-05-08")]
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct DepositFluentBuilder {
@@ -74,7 +74,7 @@ impl DepositFluentBuilder {
                         );
                         crate::operation::deposit::Deposit::orchestrate(&runtime_plugins, input).await
                     }
-    
+
                     /// Consumes this builder, creating a customizable operation that can be modified before being sent.
                     pub fn customize(
                         self,
@@ -88,7 +88,7 @@ impl DepositFluentBuilder {
                             self.set_config_override(::std::option::Option::Some(config_override.into()));
                             self
                         }
-    
+
                         pub(crate) fn set_config_override(
                             &mut self,
                             config_override: ::std::option::Option<crate::config::Builder>,

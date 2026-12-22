@@ -18,7 +18,7 @@ impl crate::operation::get_purpose_type::builders::GetPurposeTypeInputBuilder {
                     }
                 }
 /// Fluent builder constructing a request to `GetPurposeType`.
-/// 
+///
 /// Get a specific purpose type and its allowed MCCs.
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct GetPurposeTypeFluentBuilder {
@@ -74,7 +74,7 @@ impl GetPurposeTypeFluentBuilder {
                         );
                         crate::operation::get_purpose_type::GetPurposeType::orchestrate(&runtime_plugins, input).await
                     }
-    
+
                     /// Consumes this builder, creating a customizable operation that can be modified before being sent.
                     pub fn customize(
                         self,
@@ -88,7 +88,7 @@ impl GetPurposeTypeFluentBuilder {
                             self.set_config_override(::std::option::Option::Some(config_override.into()));
                             self
                         }
-    
+
                         pub(crate) fn set_config_override(
                             &mut self,
                             config_override: ::std::option::Option<crate::config::Builder>,

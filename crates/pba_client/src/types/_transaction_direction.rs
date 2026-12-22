@@ -6,9 +6,9 @@
 /// variant in a current version of SDK, your code should continue to work when you
 /// upgrade SDK to a future version in which the enum does include a variant for that
 /// feature.
-/// 
+///
 /// Here is an example of how you can make a match expression forward-compatible:
-/// 
+///
 /// ```text
 /// # let transactiondirection = unimplemented!();
 /// match transactiondirection {
@@ -30,12 +30,12 @@
 /// Specifically, when `transactiondirection` represents `NewFeature`,
 /// the execution path will hit the second last match arm as before by virtue of
 /// calling `as_str` on `TransactionDirection::NewFeature` also yielding `"NewFeature"`.
-/// 
+///
 /// Explicitly matching on the `Unknown` variant should
 /// be avoided for two reasons:
 /// - The inner data `UnknownVariantValue` is opaque, and no further information can be extracted.
 /// - It might inadvertently shadow other intended match arms.
-/// 
+///
 /// Transaction direction.
 #[non_exhaustive]
 #[derive(::std::clone::Clone, ::std::cmp::Eq, ::std::cmp::Ord, ::std::cmp::PartialEq, ::std::cmp::PartialOrd, ::std::fmt::Debug, ::std::hash::Hash)]
@@ -100,7 +100,7 @@ impl ::std::fmt::Display for TransactionDirection {
                             match self {
                                 TransactionDirection::Inbound => write!(f, "inbound"),
 TransactionDirection::Outbound => write!(f, "outbound"),
-TransactionDirection::Unknown(value) => write!(f, "{}", value)
+TransactionDirection::Unknown(value) => write!(f, "{value}")
                             }
                         }
                     }

@@ -18,7 +18,7 @@ impl crate::operation::withdraw_from_pb_account::builders::WithdrawFromPbAccount
                     }
                 }
 /// Fluent builder constructing a request to `WithdrawFromPBAccount`.
-/// 
+///
 /// Withdraw funds from the self-contribution pool only. Cannot withdraw from the others-contribution pool.
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct WithdrawFromPBAccountFluentBuilder {
@@ -74,7 +74,7 @@ impl WithdrawFromPBAccountFluentBuilder {
                         );
                         crate::operation::withdraw_from_pb_account::WithdrawFromPBAccount::orchestrate(&runtime_plugins, input).await
                     }
-    
+
                     /// Consumes this builder, creating a customizable operation that can be modified before being sent.
                     pub fn customize(
                         self,
@@ -88,7 +88,7 @@ impl WithdrawFromPBAccountFluentBuilder {
                             self.set_config_override(::std::option::Option::Some(config_override.into()));
                             self
                         }
-    
+
                         pub(crate) fn set_config_override(
                             &mut self,
                             config_override: ::std::option::Option<crate::config::Builder>,

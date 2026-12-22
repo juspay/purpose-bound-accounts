@@ -18,7 +18,7 @@ impl crate::operation::update_pb_account_status::builders::UpdatePbAccountStatus
                     }
                 }
 /// Fluent builder constructing a request to `UpdatePBAccountStatus`.
-/// 
+///
 /// Update account status (freeze, close, reactivate).
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct UpdatePBAccountStatusFluentBuilder {
@@ -74,7 +74,7 @@ impl UpdatePBAccountStatusFluentBuilder {
                         );
                         crate::operation::update_pb_account_status::UpdatePBAccountStatus::orchestrate(&runtime_plugins, input).await
                     }
-    
+
                     /// Consumes this builder, creating a customizable operation that can be modified before being sent.
                     pub fn customize(
                         self,
@@ -88,7 +88,7 @@ impl UpdatePBAccountStatusFluentBuilder {
                             self.set_config_override(::std::option::Option::Some(config_override.into()));
                             self
                         }
-    
+
                         pub(crate) fn set_config_override(
                             &mut self,
                             config_override: ::std::option::Option<crate::config::Builder>,

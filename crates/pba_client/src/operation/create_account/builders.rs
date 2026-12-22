@@ -18,7 +18,7 @@ impl crate::operation::create_account::builders::CreateAccountInputBuilder {
                     }
                 }
 /// Fluent builder constructing a request to `CreateAccount`.
-/// 
+///
 #[deprecated(note = "Use CreatePBAccount.", since = "2026-05-08")]
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct CreateAccountFluentBuilder {
@@ -74,7 +74,7 @@ impl CreateAccountFluentBuilder {
                         );
                         crate::operation::create_account::CreateAccount::orchestrate(&runtime_plugins, input).await
                     }
-    
+
                     /// Consumes this builder, creating a customizable operation that can be modified before being sent.
                     pub fn customize(
                         self,
@@ -88,7 +88,7 @@ impl CreateAccountFluentBuilder {
                             self.set_config_override(::std::option::Option::Some(config_override.into()));
                             self
                         }
-    
+
                         pub(crate) fn set_config_override(
                             &mut self,
                             config_override: ::std::option::Option<crate::config::Builder>,

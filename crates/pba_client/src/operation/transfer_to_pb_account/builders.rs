@@ -18,7 +18,7 @@ impl crate::operation::transfer_to_pb_account::builders::TransferToPbAccountInpu
                     }
                 }
 /// Fluent builder constructing a request to `TransferToPBAccount`.
-/// 
+///
 /// Initiate a transfer of trust funds from a normal account to a PB account's others-pool. Source side records a Transfer (outbound, pool=null, funding_type='trust'). Destination side records a Deposit (inbound, pool='others', funding_type='trust'). Both legs share a correlation_id.
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct TransferToPBAccountFluentBuilder {
@@ -74,7 +74,7 @@ impl TransferToPBAccountFluentBuilder {
                         );
                         crate::operation::transfer_to_pb_account::TransferToPBAccount::orchestrate(&runtime_plugins, input).await
                     }
-    
+
                     /// Consumes this builder, creating a customizable operation that can be modified before being sent.
                     pub fn customize(
                         self,
@@ -88,7 +88,7 @@ impl TransferToPBAccountFluentBuilder {
                             self.set_config_override(::std::option::Option::Some(config_override.into()));
                             self
                         }
-    
+
                         pub(crate) fn set_config_override(
                             &mut self,
                             config_override: ::std::option::Option<crate::config::Builder>,

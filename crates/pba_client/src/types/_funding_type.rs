@@ -6,9 +6,9 @@
 /// variant in a current version of SDK, your code should continue to work when you
 /// upgrade SDK to a future version in which the enum does include a variant for that
 /// feature.
-/// 
+///
 /// Here is an example of how you can make a match expression forward-compatible:
-/// 
+///
 /// ```text
 /// # let fundingtype = unimplemented!();
 /// match fundingtype {
@@ -31,12 +31,12 @@
 /// Specifically, when `fundingtype` represents `NewFeature`,
 /// the execution path will hit the second last match arm as before by virtue of
 /// calling `as_str` on `FundingType::NewFeature` also yielding `"NewFeature"`.
-/// 
+///
 /// Explicitly matching on the `Unknown` variant should
 /// be avoided for two reasons:
 /// - The inner data `UnknownVariantValue` is opaque, and no further information can be extracted.
 /// - It might inadvertently shadow other intended match arms.
-/// 
+///
 /// Funding source type for deposits.
 ///
 /// _Note: `FundingType::Self` has been renamed to `::SelfValue`._
@@ -109,7 +109,7 @@ impl ::std::fmt::Display for FundingType {
                                 FundingType::SelfValue => write!(f, "self"),
 FundingType::ThirdParty => write!(f, "third_party"),
 FundingType::Trust => write!(f, "trust"),
-FundingType::Unknown(value) => write!(f, "{}", value)
+FundingType::Unknown(value) => write!(f, "{value}")
                             }
                         }
                     }

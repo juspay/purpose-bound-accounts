@@ -18,7 +18,7 @@ impl crate::operation::reverse_normal_account_transfer::builders::ReverseNormalA
                     }
                 }
 /// Fluent builder constructing a request to `ReverseNormalAccountTransfer`.
-/// 
+///
 /// Reverse a posted normal→PB transfer. Records a new compensating transaction pair (PB others-pool debit + normal account credit) plus a new TB transfer in the opposite direction. The original transfer rows are not mutated; the reversal links back via `reverses_transaction_id` on the normal-side reversal row. Only `posted` transfers can be reversed. Pending transfers should be cancelled via VoidNormalAccountTransfer. At most one reversal per original transfer. Both source and destination accounts must be Active. The PB others-pool must have sufficient balance; if not, returns InsufficientFunds with the available amount.
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct ReverseNormalAccountTransferFluentBuilder {
@@ -74,7 +74,7 @@ impl ReverseNormalAccountTransferFluentBuilder {
                         );
                         crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransfer::orchestrate(&runtime_plugins, input).await
                     }
-    
+
                     /// Consumes this builder, creating a customizable operation that can be modified before being sent.
                     pub fn customize(
                         self,
@@ -88,7 +88,7 @@ impl ReverseNormalAccountTransferFluentBuilder {
                             self.set_config_override(::std::option::Option::Some(config_override.into()));
                             self
                         }
-    
+
                         pub(crate) fn set_config_override(
                             &mut self,
                             config_override: ::std::option::Option<crate::config::Builder>,
