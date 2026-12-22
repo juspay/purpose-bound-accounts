@@ -1,3 +1,4 @@
+pub mod hold;
 pub mod normal_account_service;
 pub mod normal_deposit_service;
 pub mod normal_withdrawal_service;

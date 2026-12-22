@@ -194,7 +194,7 @@ Paths are relative to `crates/pba_service/` unless they start with `model/`, `RE
   - The row stays `pending` until the poller runs.
 
 **Changes**
-- **`src/error.rs`:** replace `TbPendingAlreadyResolved` with `TbPendingAlreadyPosted`, `TbPendingAlreadyVoided` and `TbPendingExpired`. They are internal; if one escapes, it maps to 409 `TransactionNotPending`.
+- **`src/error.rs`:** replace `TbPendingAlreadyResolved` with `PendingAlreadyPosted`, `PendingAlreadyVoided` and `PendingExpired`. They are internal; if one escapes, it maps to 409 `TransactionNotPending`.
 - **`src/repository/ledger_repo.rs`:** move the kind → error mapping into a pure function `map_pending_resolution_kind(kind: CreateTransferErrorKind) -> Option<AppError>`, which also handles `PendingTransferExpired`. `classify_pending_resolution_error` calls it.
 - **New `src/service/hold.rs`:**
   ```rust

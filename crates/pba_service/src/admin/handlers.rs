@@ -368,8 +368,11 @@ pub async fn account_detail(
         .list_pending_by_account(account_id)
         .await
     {
+        // Only solo deposits: the Post and Void buttons go to the deposit
+        // routes. Pending transfer legs and refunds have their own pages.
         Ok(deps) => deps
             .into_iter()
+            .filter(|d| d.is_deposit())
             .map(|d| PendingDepositRow {
                 id: d.id.to_string(),
                 amount: d.amount_display(),
@@ -1170,11 +1173,10 @@ pub async fn transaction_detail(
         "Others".to_string()
     };
 
-    let can_post_or_void = matches!(
-        txn.transaction_type,
-        crate::domain::transaction::TransactionType::Deposit
-            | crate::domain::transaction::TransactionType::Transfer
-    ) && matches!(txn.status, TransactionStatus::Pending);
+    // Post and Void here go through the deposit service, which only accepts
+    // solo deposits. Pending transfers are posted and voided from their own
+    // page (/admin/transfers/{id}).
+    let can_post_or_void = txn.is_deposit() && txn.status == TransactionStatus::Pending;
 
     // Collect all non-ownership-taking fields first
     let transaction_type_label = txn.type_label().to_string();

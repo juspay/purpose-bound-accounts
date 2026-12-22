@@ -199,6 +199,74 @@ impl TransactionRepo {
         Ok(())
     }
 
+    /// Sets one row's status inside `tx`. Callers pass the state TigerBeetle
+    /// reported, so there is no status guard.
+    pub async fn update_status_in_tx(
+        &self,
+        tx: &mut PgTransaction<'_, Postgres>,
+        id: Uuid,
+        new_status: TransactionStatus,
+    ) -> Result<(), AppError> {
+        sqlx::query(r#"UPDATE transactions SET status = $2, updated_at = now() WHERE id = $1"#)
+            .bind(id)
+            .bind(new_status.as_str())
+            .execute(tx.as_mut())
+            .await?;
+        Ok(())
+    }
+
+    /// Sets the status of every row sharing `correlation_id` (both legs of a
+    /// transfer). Callers pass the state TigerBeetle reported, so there is no
+    /// status guard: it also corrects a row the poller voided too early.
+    pub async fn update_status_by_correlation(
+        &self,
+        correlation_id: Uuid,
+        new_status: TransactionStatus,
+    ) -> Result<(), AppError> {
+        sqlx::query(
+            r#"UPDATE transactions SET status = $2, updated_at = now() WHERE correlation_id = $1"#,
+        )
+        .bind(correlation_id)
+        .bind(new_status.as_str())
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    /// Voids one row only if it is still `pending`; returns whether a row
+    /// changed. The timeout poller writes from its own clock, not from
+    /// TigerBeetle, so it must only touch rows no request has resolved yet.
+    pub async fn void_if_pending(&self, id: Uuid) -> Result<bool, AppError> {
+        let result = sqlx::query(
+            r#"UPDATE transactions SET status = $2, updated_at = now()
+               WHERE id = $1 AND status = $3"#,
+        )
+        .bind(id)
+        .bind(TransactionStatus::Voided.as_str())
+        .bind(TransactionStatus::Pending.as_str())
+        .execute(&self.pool)
+        .await?;
+        Ok(result.rows_affected() > 0)
+    }
+
+    /// Voids every row sharing `correlation_id` that is still `pending`;
+    /// returns how many rows changed. The guarded twin of
+    /// `update_status_by_correlation`, for the timeout poller: it writes from
+    /// its own clock, not from TigerBeetle, so it must only touch legs no
+    /// request has resolved yet.
+    pub async fn void_pending_by_correlation(&self, correlation_id: Uuid) -> Result<u64, AppError> {
+        let result = sqlx::query(
+            r#"UPDATE transactions SET status = $2, updated_at = now()
+               WHERE correlation_id = $1 AND status = $3"#,
+        )
+        .bind(correlation_id)
+        .bind(TransactionStatus::Voided.as_str())
+        .bind(TransactionStatus::Pending.as_str())
+        .execute(&self.pool)
+        .await?;
+        Ok(result.rows_affected())
+    }
+
     pub async fn update_status(
         &self,
         id: Uuid,
@@ -247,6 +315,23 @@ impl TransactionRepo {
         .ok_or_else(|| AppError::TransactionNotFound(id.to_string()))?;
 
         Ok(row.into_domain())
+    }
+
+    /// The solo deposit `deposit_id` on `account_id`. Any other row, including
+    /// the PB-side leg of a transfer, is reported as `TransactionNotFound`: a
+    /// transfer leg shares its TigerBeetle transfer with the other leg, so
+    /// posting or voiding it through a deposit route would move the money and
+    /// update only one of the two rows.
+    pub async fn get_deposit(
+        &self,
+        deposit_id: Uuid,
+        account_id: Uuid,
+    ) -> Result<TransactionRecord, AppError> {
+        let txn = self.get_by_id(deposit_id, account_id).await?;
+        if !txn.is_deposit() {
+            return Err(AppError::TransactionNotFound(deposit_id.to_string()));
+        }
+        Ok(txn)
     }
 
     pub async fn get_transaction(&self, id: Uuid) -> Result<TransactionRecord, AppError> {

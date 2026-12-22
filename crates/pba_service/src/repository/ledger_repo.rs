@@ -737,27 +737,40 @@ fn datetime_to_system_time(dt: DateTime<Utc>) -> Option<SystemTime> {
     Some(SystemTime::UNIX_EPOCH + Duration::from_nanos(nanos.try_into().ok()?))
 }
 
-/// Classify a TigerBeetle error from post/void pending into an appropriate AppError.
-/// Returns `TbPendingAlreadyResolved` when the pending transfer was already posted
-/// or voided (safe to tolerate on idempotent retries). All other errors become the
-/// generic `TigerBeetleError`.
+/// Classify a TigerBeetle error from post/void pending into an AppError: the
+/// "already posted", "already voided" and "expired" outcomes get their own
+/// variants (see `TryFrom<CreateTransferErrorKind> for AppError`); anything
+/// else is the generic `TigerBeetleError`.
 fn classify_pending_resolution_error(
     e: tb::error::CreateTransfersError,
     context: &str,
 ) -> AppError {
     if let tb::error::CreateTransfersError::Api(ref api_err) = e {
-        let already_resolved = api_err.as_slice().iter().any(|individual| {
-            matches!(
-                individual.kind(),
-                CreateTransferErrorKind::PendingTransferAlreadyPosted
-                    | CreateTransferErrorKind::PendingTransferAlreadyVoided
-            )
-        });
-        if already_resolved {
-            return AppError::TbPendingAlreadyResolved;
+        if let Some(mapped) = api_err
+            .as_slice()
+            .iter()
+            .find_map(|individual| AppError::try_from(individual.kind()).ok())
+        {
+            return mapped;
         }
     }
     AppError::TigerBeetleError(format!("{context} failed: {e:?}"))
+}
+
+/// A TigerBeetle post/void outcome that isn't a failure of the ledger: the
+/// hold was already resolved, or expired. Any other kind is handed back as the
+/// error, for the caller to classify.
+impl TryFrom<CreateTransferErrorKind> for AppError {
+    type Error = CreateTransferErrorKind;
+
+    fn try_from(kind: CreateTransferErrorKind) -> Result<Self, Self::Error> {
+        match kind {
+            CreateTransferErrorKind::PendingTransferAlreadyPosted => Ok(Self::PendingAlreadyPosted),
+            CreateTransferErrorKind::PendingTransferAlreadyVoided => Ok(Self::PendingAlreadyVoided),
+            CreateTransferErrorKind::PendingTransferExpired => Ok(Self::PendingExpired),
+            other => Err(other),
+        }
+    }
 }
 
 /// Classify a TigerBeetle transfer error into an appropriate AppError.
@@ -777,4 +790,41 @@ fn classify_transfer_error(e: tb::error::CreateTransfersError, context: &str) ->
         }
     }
     AppError::TigerBeetleError(format!("{context} failed: {e:?}"))
+}
+
+#[cfg(test)]
+mod pending_resolution_tests {
+    use super::*;
+
+    #[test]
+    fn already_posted_has_its_own_error() {
+        assert!(matches!(
+            AppError::try_from(CreateTransferErrorKind::PendingTransferAlreadyPosted),
+            Ok(AppError::PendingAlreadyPosted)
+        ));
+    }
+
+    #[test]
+    fn already_voided_has_its_own_error() {
+        assert!(matches!(
+            AppError::try_from(CreateTransferErrorKind::PendingTransferAlreadyVoided),
+            Ok(AppError::PendingAlreadyVoided)
+        ));
+    }
+
+    #[test]
+    fn expired_has_its_own_error() {
+        assert!(matches!(
+            AppError::try_from(CreateTransferErrorKind::PendingTransferExpired),
+            Ok(AppError::PendingExpired)
+        ));
+    }
+
+    #[test]
+    fn other_kinds_are_handed_back() {
+        assert!(matches!(
+            AppError::try_from(CreateTransferErrorKind::ExceedsCredits),
+            Err(CreateTransferErrorKind::ExceedsCredits)
+        ));
+    }
 }

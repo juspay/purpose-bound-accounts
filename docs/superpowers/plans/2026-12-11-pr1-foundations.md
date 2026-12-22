@@ -27,7 +27,8 @@
 | Void of an expired hold | 500 for deposits and transfers. | 200 with the row `voided` (D3). |
 | Post that finds the hold already voided in TigerBeetle while PG still says pending | Payment refunds: rows marked `settled` (K3). Others: 409, row left `pending`. | 409 `TransactionNotPending`, rows `voided`. |
 | Repeating a deposit post or void | 409 `TransactionNotPending`. | 200 with the row unchanged (**D13**), like transfers and refunds already do. The opposite action still gets 409. |
-| Posting or voiding a transfer leg through a deposit endpoint | Posts the TigerBeetle transfer and updates only that one row. | 404 `TransactionNotFound`. |
+| Posting or voiding either leg of a transfer (the normal-account leg or the PB-side leg) through a deposit endpoint | Posts the TigerBeetle transfer and updates only that one row. | 404 `TransactionNotFound`. |
+| Posting or voiding a non-transfer row through a transfer endpoint | 409 `TransactionNotPending`. | 404 `TransactionNotFound`. |
 | Payment refund or reversal with a reused key and a different request | Returns the earlier row, or 500 if the key belongs to another operation (K2). | 409 `IdempotencyKeyConflict` naming the field that differs. |
 | Two concurrent payment refunds with the same key | The second gets 500 (unique index). | Both get the same refund. |
 
@@ -71,7 +72,7 @@
 
 | File | Change |
 |---|---|
-| `crates/pba_service/src/error.rs` | `smithy_error_type()`; `x-amzn-errortype` header; `TbPendingAlreadyResolved` → `TbPendingAlreadyPosted` / `TbPendingAlreadyVoided` / `TbPendingExpired`; `IdempotencyKeyConflict` |
+| `crates/pba_service/src/error.rs` | `smithy_error_type()`; `x-amzn-errortype` header; `TbPendingAlreadyResolved` → `PendingAlreadyPosted` / `PendingAlreadyVoided` / `PendingExpired`; `IdempotencyKeyConflict` |
 | `crates/pba_service/src/repository/ledger_repo.rs` | `map_pending_resolution_kind()`; `classify_pending_resolution_error` uses it |
 | `crates/pba_service/src/repository/transaction_repo.rs` | `update_status_by_correlation()`, `update_status_in_tx()` |
 | `crates/pba_service/src/domain/transaction.rs` | `TransactionRecord::is_deposit()` |
@@ -747,7 +748,7 @@ mod pending_resolution_tests {
     fn already_posted_has_its_own_error() {
         assert!(matches!(
             map_pending_resolution_kind(CreateTransferErrorKind::PendingTransferAlreadyPosted),
-            Some(AppError::TbPendingAlreadyPosted)
+            Some(AppError::PendingAlreadyPosted)
         ));
     }
 
@@ -755,7 +756,7 @@ mod pending_resolution_tests {
     fn already_voided_has_its_own_error() {
         assert!(matches!(
             map_pending_resolution_kind(CreateTransferErrorKind::PendingTransferAlreadyVoided),
-            Some(AppError::TbPendingAlreadyVoided)
+            Some(AppError::PendingAlreadyVoided)
         ));
     }
 
@@ -763,7 +764,7 @@ mod pending_resolution_tests {
     fn expired_has_its_own_error() {
         assert!(matches!(
             map_pending_resolution_kind(CreateTransferErrorKind::PendingTransferExpired),
-            Some(AppError::TbPendingExpired)
+            Some(AppError::PendingExpired)
         ));
     }
 
@@ -794,12 +795,12 @@ In `crates/pba_service/src/error.rs`:
    ```rust
        /// TigerBeetle: the pending transfer was already posted. Internal: the
        /// hold helpers fold it into a resolution; if it escapes it is a 409.
-       TbPendingAlreadyPosted,
+       PendingAlreadyPosted,
        /// TigerBeetle: the pending transfer was already voided. Internal, as above.
-       TbPendingAlreadyVoided,
+       PendingAlreadyVoided,
        /// TigerBeetle: the pending transfer timed out and its funds were released.
        /// Internal, as above.
-       TbPendingExpired,
+       PendingExpired,
    ```
 2. In `Display`, replace:
    ```rust
@@ -809,9 +810,9 @@ In `crates/pba_service/src/error.rs`:
    ```
    with:
    ```rust
-               Self::TbPendingAlreadyPosted => write!(f, "Pending TB transfer already posted"),
-               Self::TbPendingAlreadyVoided => write!(f, "Pending TB transfer already voided"),
-               Self::TbPendingExpired => write!(f, "Pending TB transfer expired"),
+               Self::PendingAlreadyPosted => write!(f, "Pending transfer already posted"),
+               Self::PendingAlreadyVoided => write!(f, "Pending transfer already voided"),
+               Self::PendingExpired => write!(f, "Pending transfer expired"),
    ```
 3. In `IntoResponse`, replace:
    ```rust
@@ -819,22 +820,22 @@ In `crates/pba_service/src/error.rs`:
    ```
    with:
    ```rust
-               AppError::TbPendingAlreadyPosted
-               | AppError::TbPendingAlreadyVoided
-               | AppError::TbPendingExpired => (StatusCode::CONFLICT, "TransactionNotPending"),
+               AppError::PendingAlreadyPosted
+               | AppError::PendingAlreadyVoided
+               | AppError::PendingExpired => (StatusCode::CONFLICT, "TransactionNotPending"),
    ```
 4. In `smithy_error_type`, replace `Self::TransactionNotPending(_) | Self::TbPendingAlreadyResolved => {` with:
    ```rust
                Self::TransactionNotPending(_)
-               | Self::TbPendingAlreadyPosted
-               | Self::TbPendingAlreadyVoided
-               | Self::TbPendingExpired => {
+               | Self::PendingAlreadyPosted
+               | Self::PendingAlreadyVoided
+               | Self::PendingExpired => {
    ```
 5. In `one_of_each()`, replace `AppError::TbPendingAlreadyResolved,` with:
    ```rust
-               AppError::TbPendingAlreadyPosted,
-               AppError::TbPendingAlreadyVoided,
-               AppError::TbPendingExpired,
+               AppError::PendingAlreadyPosted,
+               AppError::PendingAlreadyVoided,
+               AppError::PendingExpired,
    ```
 
 - [ ] **Step 4: Map the TigerBeetle kinds**
@@ -867,12 +868,12 @@ fn classify_pending_resolution_error(
 fn map_pending_resolution_kind(kind: CreateTransferErrorKind) -> Option<AppError> {
     match kind {
         CreateTransferErrorKind::PendingTransferAlreadyPosted => {
-            Some(AppError::TbPendingAlreadyPosted)
+            Some(AppError::PendingAlreadyPosted)
         }
         CreateTransferErrorKind::PendingTransferAlreadyVoided => {
-            Some(AppError::TbPendingAlreadyVoided)
+            Some(AppError::PendingAlreadyVoided)
         }
-        CreateTransferErrorKind::PendingTransferExpired => Some(AppError::TbPendingExpired),
+        CreateTransferErrorKind::PendingTransferExpired => Some(AppError::PendingExpired),
         _ => None,
     }
 }
@@ -890,7 +891,7 @@ with:
 
 ```rust
                     // Replaced by the hold helper in the next commits.
-                    Err(AppError::TbPendingAlreadyPosted | AppError::TbPendingAlreadyVoided) => {}
+                    Err(AppError::PendingAlreadyPosted | AppError::PendingAlreadyVoided) => {}
 ```
 
 - [ ] **Step 6: Run the tests to verify they pass**
@@ -1099,11 +1100,11 @@ mod tests {
     #[test]
     fn same_direction_error_is_already_applied() {
         assert_eq!(
-            resolution_from_error(HoldAction::Post, AppError::TbPendingAlreadyPosted).unwrap(),
+            resolution_from_error(HoldAction::Post, AppError::PendingAlreadyPosted).unwrap(),
             HoldResolution::AlreadyApplied
         );
         assert_eq!(
-            resolution_from_error(HoldAction::Void, AppError::TbPendingAlreadyVoided).unwrap(),
+            resolution_from_error(HoldAction::Void, AppError::PendingAlreadyVoided).unwrap(),
             HoldResolution::AlreadyApplied
         );
     }
@@ -1111,11 +1112,11 @@ mod tests {
     #[test]
     fn other_direction_error_is_opposite() {
         assert_eq!(
-            resolution_from_error(HoldAction::Post, AppError::TbPendingAlreadyVoided).unwrap(),
+            resolution_from_error(HoldAction::Post, AppError::PendingAlreadyVoided).unwrap(),
             HoldResolution::Opposite
         );
         assert_eq!(
-            resolution_from_error(HoldAction::Void, AppError::TbPendingAlreadyPosted).unwrap(),
+            resolution_from_error(HoldAction::Void, AppError::PendingAlreadyPosted).unwrap(),
             HoldResolution::Opposite
         );
     }
@@ -1124,7 +1125,7 @@ mod tests {
     fn expired_error_is_expired_for_both_actions() {
         for action in [HoldAction::Post, HoldAction::Void] {
             assert_eq!(
-                resolution_from_error(action, AppError::TbPendingExpired).unwrap(),
+                resolution_from_error(action, AppError::PendingExpired).unwrap(),
                 HoldResolution::Expired
             );
         }
@@ -1208,13 +1209,13 @@ pub fn resolution_from_error(
     err: AppError,
 ) -> Result<HoldResolution, AppError> {
     match (action, err) {
-        (HoldAction::Post, AppError::TbPendingAlreadyPosted)
-        | (HoldAction::Void, AppError::TbPendingAlreadyVoided) => {
+        (HoldAction::Post, AppError::PendingAlreadyPosted)
+        | (HoldAction::Void, AppError::PendingAlreadyVoided) => {
             Ok(HoldResolution::AlreadyApplied)
         }
-        (HoldAction::Post, AppError::TbPendingAlreadyVoided)
-        | (HoldAction::Void, AppError::TbPendingAlreadyPosted) => Ok(HoldResolution::Opposite),
-        (_, AppError::TbPendingExpired) => Ok(HoldResolution::Expired),
+        (HoldAction::Post, AppError::PendingAlreadyVoided)
+        | (HoldAction::Void, AppError::PendingAlreadyPosted) => Ok(HoldResolution::Opposite),
+        (_, AppError::PendingExpired) => Ok(HoldResolution::Expired),
         (_, other) => Err(other),
     }
 }
@@ -1962,7 +1963,9 @@ In `crates/pba_service/src/service/pb_payment_service.rs`:
     }
 ```
 
-If a TigerBeetle call fails partway through the loop, the transaction rolls back and the rows stay `pending`. A retry then hears "already posted" for the legs TigerBeetle already resolved and writes them, so the state still converges.
+If a TigerBeetle call fails partway through the loop, the transaction rolls back and the rows stay `pending`. If the caller retries the same action before the hold times out, the retry hears "already posted" (or "already voided") for the legs TigerBeetle already resolved and writes them, so the state converges. If nobody retries in time, the poller voids the still-pending rows from its own clock, and a leg TigerBeetle already posted stays posted in TigerBeetle but `voided` in PG (known gap; see the module doc of `service/hold.rs`).
+
+The two legs of a split refund are posted or voided in separate TigerBeetle calls, so the refund as a whole is not atomic: a post that straddles the timeout can leave one row `settled` and the other `voided` (409). Each row still matches TigerBeetle, and `resolve_refund` logs a warning when the legs disagree.
 
 - [ ] **Step 5: Run the refund scenarios**
 
@@ -2766,7 +2769,7 @@ Push with `git push -u origin pba-stack/1-foundations` and open the PR against `
 - **Status checks on post and void.** PR 2.
 - **Idempotency checks on deposits, payments, normal → PB transfers and withdrawals (D7).** Payments and transfers keep today's replay. Withdrawals get the check in PR 5.
 - **Concurrent reversals with the same key.** These still hit a unique index (500). PR 3 adds the row lock on the original transfer and moves the replay under it, the same way Task 10 does for refunds.
-- **The poller still writes `voided` from the clock rather than from TigerBeetle.** Its correlation update keeps `AND status = 'pending'`, so it never overwrites a posted row. Its solo-row path uses `update_status`, which has no guard; leaving that as it is.
+- **The poller still voids from the clock rather than asking TigerBeetle.** Both of its paths now only touch rows still `pending` (fixed during review), so it never overwrites a posted row.
 
 ## Found during research, not fixed here
 
@@ -2809,3 +2812,7 @@ On `main` each error had two names: the body's `error` code, set by the server (
 - **Now:** one match, `response_parts()`, returns the status and the shape name. The body's `error` and the `x-amzn-errortype` header both carry that name. Code that needs the name reads it from `response_parts()`: there is no separate `smithy_error_type()`.
 - **For callers that read the body's `error`:** it is now the shape name for every error. `InvalidMcc` becomes `InvalidMccError`; `PbAccountNotFound` and `NormalAccountNotFound` become `AccountNotFoundError`; a 5xx says `InternalServerError` instead of `DatabaseError` or `TigerBeetleError`. Whether the account is PB or normal is still in the message.
 - **Later plans** that say to add a variant to `smithy_error_type()` and to `into_response` mean one arm in `response_parts()`. Code in them that calls `smithy_error_type()` calls `response_parts().1`.
+
+## Changed after review: hold outcomes convert with `TryFrom`
+
+`map_pending_resolution_kind` is now `impl TryFrom<CreateTransferErrorKind> for AppError`, in `ledger_repo.rs`. "Already posted", "already voided" and "expired" convert to `PendingAlreadyPosted`, `PendingAlreadyVoided` and `PendingExpired`; any other kind comes back as the `Err`, for the caller to classify. Code in this plan and later plans that calls `map_pending_resolution_kind(kind)` means `AppError::try_from(kind).ok()`.

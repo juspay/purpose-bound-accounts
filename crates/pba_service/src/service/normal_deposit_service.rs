@@ -9,6 +9,7 @@ use crate::error::AppError;
 use crate::repository::ledger_repo::{LedgerRepo, TRUST_FUNDING_SOURCE_TB_ID};
 use crate::repository::normal_account_repo::NormalAccountRepo;
 use crate::repository::transaction_repo::TransactionRepo;
+use crate::service::hold::{resolve_single_row_hold, HoldAction};
 
 const NORMAL_DEPOSIT_TRANSFER_CODE: u16 = 110;
 const PENDING_NORMAL_DEPOSIT_TRANSFER_CODE: u16 = 111;
@@ -170,17 +171,16 @@ impl NormalDepositService {
     ) -> Result<TransactionRecord, AppError> {
         let txn = self
             .transaction_repo
-            .get_by_id(deposit_id, account_id)
+            .get_deposit(deposit_id, account_id)
             .await?;
-        if txn.status != TransactionStatus::Pending {
-            return Err(AppError::TransactionNotPending(deposit_id.to_string()));
-        }
-        self.ledger_repo
-            .post_pending_transfer(txn.tb_transfer_id)
-            .await?;
-        self.transaction_repo
-            .update_status(deposit_id, TransactionStatus::Posted)
-            .await
+        resolve_single_row_hold(
+            &self.ledger_repo,
+            &self.transaction_repo,
+            txn,
+            HoldAction::Post,
+            TransactionStatus::Posted,
+        )
+        .await
     }
 
     pub async fn void_deposit(
@@ -190,16 +190,15 @@ impl NormalDepositService {
     ) -> Result<TransactionRecord, AppError> {
         let txn = self
             .transaction_repo
-            .get_by_id(deposit_id, account_id)
+            .get_deposit(deposit_id, account_id)
             .await?;
-        if txn.status != TransactionStatus::Pending {
-            return Err(AppError::TransactionNotPending(deposit_id.to_string()));
-        }
-        self.ledger_repo
-            .void_pending_transfer(txn.tb_transfer_id)
-            .await?;
-        self.transaction_repo
-            .update_status(deposit_id, TransactionStatus::Voided)
-            .await
+        resolve_single_row_hold(
+            &self.ledger_repo,
+            &self.transaction_repo,
+            txn,
+            HoldAction::Void,
+            TransactionStatus::Posted,
+        )
+        .await
     }
 }
