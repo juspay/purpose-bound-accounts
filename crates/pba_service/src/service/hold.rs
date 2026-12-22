@@ -100,13 +100,11 @@ pub fn resolution_from_error(
     err: AppError,
 ) -> Result<HoldResolution, AppError> {
     match (action, err) {
-        (HoldAction::Post, AppError::TbPendingAlreadyPosted)
-        | (HoldAction::Void, AppError::TbPendingAlreadyVoided) => {
-            Ok(HoldResolution::AlreadyApplied)
-        }
-        (HoldAction::Post, AppError::TbPendingAlreadyVoided)
-        | (HoldAction::Void, AppError::TbPendingAlreadyPosted) => Ok(HoldResolution::Opposite),
-        (_, AppError::TbPendingExpired) => Ok(HoldResolution::Expired),
+        (HoldAction::Post, AppError::PendingAlreadyPosted)
+        | (HoldAction::Void, AppError::PendingAlreadyVoided) => Ok(HoldResolution::AlreadyApplied),
+        (HoldAction::Post, AppError::PendingAlreadyVoided)
+        | (HoldAction::Void, AppError::PendingAlreadyPosted) => Ok(HoldResolution::Opposite),
+        (_, AppError::PendingExpired) => Ok(HoldResolution::Expired),
         (_, other) => Err(other),
     }
 }
@@ -278,11 +276,11 @@ mod tests {
     #[test]
     fn same_direction_error_is_already_applied() {
         assert_eq!(
-            resolution_from_error(HoldAction::Post, AppError::TbPendingAlreadyPosted).unwrap(),
+            resolution_from_error(HoldAction::Post, AppError::PendingAlreadyPosted).unwrap(),
             HoldResolution::AlreadyApplied
         );
         assert_eq!(
-            resolution_from_error(HoldAction::Void, AppError::TbPendingAlreadyVoided).unwrap(),
+            resolution_from_error(HoldAction::Void, AppError::PendingAlreadyVoided).unwrap(),
             HoldResolution::AlreadyApplied
         );
     }
@@ -290,11 +288,11 @@ mod tests {
     #[test]
     fn other_direction_error_is_opposite() {
         assert_eq!(
-            resolution_from_error(HoldAction::Post, AppError::TbPendingAlreadyVoided).unwrap(),
+            resolution_from_error(HoldAction::Post, AppError::PendingAlreadyVoided).unwrap(),
             HoldResolution::Opposite
         );
         assert_eq!(
-            resolution_from_error(HoldAction::Void, AppError::TbPendingAlreadyPosted).unwrap(),
+            resolution_from_error(HoldAction::Void, AppError::PendingAlreadyPosted).unwrap(),
             HoldResolution::Opposite
         );
     }
@@ -303,7 +301,7 @@ mod tests {
     fn expired_error_is_expired_for_both_actions() {
         for action in [HoldAction::Post, HoldAction::Void] {
             assert_eq!(
-                resolution_from_error(action, AppError::TbPendingExpired).unwrap(),
+                resolution_from_error(action, AppError::PendingExpired).unwrap(),
                 HoldResolution::Expired
             );
         }

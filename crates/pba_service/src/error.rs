@@ -54,12 +54,12 @@ pub enum AppError {
     ExceedsBalance,
     /// TigerBeetle: the pending transfer was already posted. Internal: the
     /// hold helpers fold it into a resolution; if it escapes it is a 409.
-    TbPendingAlreadyPosted,
+    PendingAlreadyPosted,
     /// TigerBeetle: the pending transfer was already voided. Internal, as above.
-    TbPendingAlreadyVoided,
+    PendingAlreadyVoided,
     /// TigerBeetle: the pending transfer timed out and its funds were released.
     /// Internal, as above.
-    TbPendingExpired,
+    PendingExpired,
     TigerBeetleError(String),
     DatabaseError(String),
     Unauthorized(String),
@@ -117,9 +117,9 @@ impl std::fmt::Display for AppError {
                 write!(f, "Payment {id} has already been fully refunded")
             }
             Self::ExceedsBalance => write!(f, "Transfer exceeds available balance"),
-            Self::TbPendingAlreadyPosted => write!(f, "Pending TB transfer already posted"),
-            Self::TbPendingAlreadyVoided => write!(f, "Pending TB transfer already voided"),
-            Self::TbPendingExpired => write!(f, "Pending TB transfer expired"),
+            Self::PendingAlreadyPosted => write!(f, "Pending transfer already posted"),
+            Self::PendingAlreadyVoided => write!(f, "Pending transfer already voided"),
+            Self::PendingExpired => write!(f, "Pending transfer expired"),
             Self::TigerBeetleError(msg) => write!(f, "TigerBeetle error: {msg}"),
             Self::DatabaseError(msg) => write!(f, "Database error: {msg}"),
             Self::Unauthorized(msg) => write!(f, "Unauthorized: {msg}"),
@@ -150,9 +150,9 @@ impl AppError {
             Self::InvalidMcc { .. } => (StatusCode::UNPROCESSABLE_ENTITY, "InvalidMccError"),
             Self::TransactionNotFound(_) => (StatusCode::NOT_FOUND, "TransactionNotFoundError"),
             Self::TransactionNotPending(_)
-            | Self::TbPendingAlreadyPosted
-            | Self::TbPendingAlreadyVoided
-            | Self::TbPendingExpired => (StatusCode::CONFLICT, "TransactionNotPendingError"),
+            | Self::PendingAlreadyPosted
+            | Self::PendingAlreadyVoided
+            | Self::PendingExpired => (StatusCode::CONFLICT, "TransactionNotPendingError"),
             Self::FundingTypeRequired => (StatusCode::BAD_REQUEST, "FundingTypeRequiredError"),
             Self::TrustDepositRequiresTransfer => {
                 (StatusCode::BAD_REQUEST, "TrustDepositRequiresTransferError")
@@ -408,9 +408,9 @@ mod response_parts_tests {
             },
             AppError::PaymentFullyRefunded("t".into()),
             AppError::ExceedsBalance,
-            AppError::TbPendingAlreadyPosted,
-            AppError::TbPendingAlreadyVoided,
-            AppError::TbPendingExpired,
+            AppError::PendingAlreadyPosted,
+            AppError::PendingAlreadyVoided,
+            AppError::PendingExpired,
             AppError::TigerBeetleError("x".into()),
             AppError::DatabaseError("x".into()),
             AppError::Unauthorized("x".into()),

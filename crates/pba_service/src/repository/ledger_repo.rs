@@ -762,12 +762,12 @@ fn classify_pending_resolution_error(
 fn map_pending_resolution_kind(kind: CreateTransferErrorKind) -> Option<AppError> {
     match kind {
         CreateTransferErrorKind::PendingTransferAlreadyPosted => {
-            Some(AppError::TbPendingAlreadyPosted)
+            Some(AppError::PendingAlreadyPosted)
         }
         CreateTransferErrorKind::PendingTransferAlreadyVoided => {
-            Some(AppError::TbPendingAlreadyVoided)
+            Some(AppError::PendingAlreadyVoided)
         }
-        CreateTransferErrorKind::PendingTransferExpired => Some(AppError::TbPendingExpired),
+        CreateTransferErrorKind::PendingTransferExpired => Some(AppError::PendingExpired),
         _ => None,
     }
 }
@@ -799,7 +799,7 @@ mod pending_resolution_tests {
     fn already_posted_has_its_own_error() {
         assert!(matches!(
             map_pending_resolution_kind(CreateTransferErrorKind::PendingTransferAlreadyPosted),
-            Some(AppError::TbPendingAlreadyPosted)
+            Some(AppError::PendingAlreadyPosted)
         ));
     }
 
@@ -807,7 +807,7 @@ mod pending_resolution_tests {
     fn already_voided_has_its_own_error() {
         assert!(matches!(
             map_pending_resolution_kind(CreateTransferErrorKind::PendingTransferAlreadyVoided),
-            Some(AppError::TbPendingAlreadyVoided)
+            Some(AppError::PendingAlreadyVoided)
         ));
     }
 
@@ -815,7 +815,7 @@ mod pending_resolution_tests {
     fn expired_has_its_own_error() {
         assert!(matches!(
             map_pending_resolution_kind(CreateTransferErrorKind::PendingTransferExpired),
-            Some(AppError::TbPendingExpired)
+            Some(AppError::PendingExpired)
         ));
     }
 

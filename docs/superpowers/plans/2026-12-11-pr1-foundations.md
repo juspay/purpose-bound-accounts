@@ -72,7 +72,7 @@
 
 | File | Change |
 |---|---|
-| `crates/pba_service/src/error.rs` | `smithy_error_type()`; `x-amzn-errortype` header; `TbPendingAlreadyResolved` → `TbPendingAlreadyPosted` / `TbPendingAlreadyVoided` / `TbPendingExpired`; `IdempotencyKeyConflict` |
+| `crates/pba_service/src/error.rs` | `smithy_error_type()`; `x-amzn-errortype` header; `TbPendingAlreadyResolved` → `PendingAlreadyPosted` / `PendingAlreadyVoided` / `PendingExpired`; `IdempotencyKeyConflict` |
 | `crates/pba_service/src/repository/ledger_repo.rs` | `map_pending_resolution_kind()`; `classify_pending_resolution_error` uses it |
 | `crates/pba_service/src/repository/transaction_repo.rs` | `update_status_by_correlation()`, `update_status_in_tx()` |
 | `crates/pba_service/src/domain/transaction.rs` | `TransactionRecord::is_deposit()` |
@@ -748,7 +748,7 @@ mod pending_resolution_tests {
     fn already_posted_has_its_own_error() {
         assert!(matches!(
             map_pending_resolution_kind(CreateTransferErrorKind::PendingTransferAlreadyPosted),
-            Some(AppError::TbPendingAlreadyPosted)
+            Some(AppError::PendingAlreadyPosted)
         ));
     }
 
@@ -756,7 +756,7 @@ mod pending_resolution_tests {
     fn already_voided_has_its_own_error() {
         assert!(matches!(
             map_pending_resolution_kind(CreateTransferErrorKind::PendingTransferAlreadyVoided),
-            Some(AppError::TbPendingAlreadyVoided)
+            Some(AppError::PendingAlreadyVoided)
         ));
     }
 
@@ -764,7 +764,7 @@ mod pending_resolution_tests {
     fn expired_has_its_own_error() {
         assert!(matches!(
             map_pending_resolution_kind(CreateTransferErrorKind::PendingTransferExpired),
-            Some(AppError::TbPendingExpired)
+            Some(AppError::PendingExpired)
         ));
     }
 
@@ -795,12 +795,12 @@ In `crates/pba_service/src/error.rs`:
    ```rust
        /// TigerBeetle: the pending transfer was already posted. Internal: the
        /// hold helpers fold it into a resolution; if it escapes it is a 409.
-       TbPendingAlreadyPosted,
+       PendingAlreadyPosted,
        /// TigerBeetle: the pending transfer was already voided. Internal, as above.
-       TbPendingAlreadyVoided,
+       PendingAlreadyVoided,
        /// TigerBeetle: the pending transfer timed out and its funds were released.
        /// Internal, as above.
-       TbPendingExpired,
+       PendingExpired,
    ```
 2. In `Display`, replace:
    ```rust
@@ -810,9 +810,9 @@ In `crates/pba_service/src/error.rs`:
    ```
    with:
    ```rust
-               Self::TbPendingAlreadyPosted => write!(f, "Pending TB transfer already posted"),
-               Self::TbPendingAlreadyVoided => write!(f, "Pending TB transfer already voided"),
-               Self::TbPendingExpired => write!(f, "Pending TB transfer expired"),
+               Self::PendingAlreadyPosted => write!(f, "Pending transfer already posted"),
+               Self::PendingAlreadyVoided => write!(f, "Pending transfer already voided"),
+               Self::PendingExpired => write!(f, "Pending transfer expired"),
    ```
 3. In `IntoResponse`, replace:
    ```rust
@@ -820,22 +820,22 @@ In `crates/pba_service/src/error.rs`:
    ```
    with:
    ```rust
-               AppError::TbPendingAlreadyPosted
-               | AppError::TbPendingAlreadyVoided
-               | AppError::TbPendingExpired => (StatusCode::CONFLICT, "TransactionNotPending"),
+               AppError::PendingAlreadyPosted
+               | AppError::PendingAlreadyVoided
+               | AppError::PendingExpired => (StatusCode::CONFLICT, "TransactionNotPending"),
    ```
 4. In `smithy_error_type`, replace `Self::TransactionNotPending(_) | Self::TbPendingAlreadyResolved => {` with:
    ```rust
                Self::TransactionNotPending(_)
-               | Self::TbPendingAlreadyPosted
-               | Self::TbPendingAlreadyVoided
-               | Self::TbPendingExpired => {
+               | Self::PendingAlreadyPosted
+               | Self::PendingAlreadyVoided
+               | Self::PendingExpired => {
    ```
 5. In `one_of_each()`, replace `AppError::TbPendingAlreadyResolved,` with:
    ```rust
-               AppError::TbPendingAlreadyPosted,
-               AppError::TbPendingAlreadyVoided,
-               AppError::TbPendingExpired,
+               AppError::PendingAlreadyPosted,
+               AppError::PendingAlreadyVoided,
+               AppError::PendingExpired,
    ```
 
 - [ ] **Step 4: Map the TigerBeetle kinds**
@@ -868,12 +868,12 @@ fn classify_pending_resolution_error(
 fn map_pending_resolution_kind(kind: CreateTransferErrorKind) -> Option<AppError> {
     match kind {
         CreateTransferErrorKind::PendingTransferAlreadyPosted => {
-            Some(AppError::TbPendingAlreadyPosted)
+            Some(AppError::PendingAlreadyPosted)
         }
         CreateTransferErrorKind::PendingTransferAlreadyVoided => {
-            Some(AppError::TbPendingAlreadyVoided)
+            Some(AppError::PendingAlreadyVoided)
         }
-        CreateTransferErrorKind::PendingTransferExpired => Some(AppError::TbPendingExpired),
+        CreateTransferErrorKind::PendingTransferExpired => Some(AppError::PendingExpired),
         _ => None,
     }
 }
@@ -891,7 +891,7 @@ with:
 
 ```rust
                     // Replaced by the hold helper in the next commits.
-                    Err(AppError::TbPendingAlreadyPosted | AppError::TbPendingAlreadyVoided) => {}
+                    Err(AppError::PendingAlreadyPosted | AppError::PendingAlreadyVoided) => {}
 ```
 
 - [ ] **Step 6: Run the tests to verify they pass**
@@ -1100,11 +1100,11 @@ mod tests {
     #[test]
     fn same_direction_error_is_already_applied() {
         assert_eq!(
-            resolution_from_error(HoldAction::Post, AppError::TbPendingAlreadyPosted).unwrap(),
+            resolution_from_error(HoldAction::Post, AppError::PendingAlreadyPosted).unwrap(),
             HoldResolution::AlreadyApplied
         );
         assert_eq!(
-            resolution_from_error(HoldAction::Void, AppError::TbPendingAlreadyVoided).unwrap(),
+            resolution_from_error(HoldAction::Void, AppError::PendingAlreadyVoided).unwrap(),
             HoldResolution::AlreadyApplied
         );
     }
@@ -1112,11 +1112,11 @@ mod tests {
     #[test]
     fn other_direction_error_is_opposite() {
         assert_eq!(
-            resolution_from_error(HoldAction::Post, AppError::TbPendingAlreadyVoided).unwrap(),
+            resolution_from_error(HoldAction::Post, AppError::PendingAlreadyVoided).unwrap(),
             HoldResolution::Opposite
         );
         assert_eq!(
-            resolution_from_error(HoldAction::Void, AppError::TbPendingAlreadyPosted).unwrap(),
+            resolution_from_error(HoldAction::Void, AppError::PendingAlreadyPosted).unwrap(),
             HoldResolution::Opposite
         );
     }
@@ -1125,7 +1125,7 @@ mod tests {
     fn expired_error_is_expired_for_both_actions() {
         for action in [HoldAction::Post, HoldAction::Void] {
             assert_eq!(
-                resolution_from_error(action, AppError::TbPendingExpired).unwrap(),
+                resolution_from_error(action, AppError::PendingExpired).unwrap(),
                 HoldResolution::Expired
             );
         }
@@ -1209,13 +1209,13 @@ pub fn resolution_from_error(
     err: AppError,
 ) -> Result<HoldResolution, AppError> {
     match (action, err) {
-        (HoldAction::Post, AppError::TbPendingAlreadyPosted)
-        | (HoldAction::Void, AppError::TbPendingAlreadyVoided) => {
+        (HoldAction::Post, AppError::PendingAlreadyPosted)
+        | (HoldAction::Void, AppError::PendingAlreadyVoided) => {
             Ok(HoldResolution::AlreadyApplied)
         }
-        (HoldAction::Post, AppError::TbPendingAlreadyVoided)
-        | (HoldAction::Void, AppError::TbPendingAlreadyPosted) => Ok(HoldResolution::Opposite),
-        (_, AppError::TbPendingExpired) => Ok(HoldResolution::Expired),
+        (HoldAction::Post, AppError::PendingAlreadyVoided)
+        | (HoldAction::Void, AppError::PendingAlreadyPosted) => Ok(HoldResolution::Opposite),
+        (_, AppError::PendingExpired) => Ok(HoldResolution::Expired),
         (_, other) => Err(other),
     }
 }
