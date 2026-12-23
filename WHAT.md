@@ -125,3 +125,16 @@ the deposit via `reverses_transaction_id`; the deposit row is never changed.
 - In transaction lists a refund is a `deposit` row with `direction:
   outbound`, so a total of money in must look at `direction`, not at `type`
   alone.
+
+## Withdrawals
+
+A withdrawal moves money out of PBA: from a PB account's self pool, or from
+a normal account, to the withdrawal settlement account. PBA records it; the
+caller moves the real money.
+
+- A withdrawal is made at once and recorded `settled`.
+- Where the money goes (an IFSC with a masked account number, and/or a VPA)
+  is stored with the withdrawal for reconciliation and never interpreted.
+  The payout reference goes in `gateway_ref`.
+- The same idempotency key with the same account, amount and destination
+  returns the first withdrawal. Anything else with that key is refused.

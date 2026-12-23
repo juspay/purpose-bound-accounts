@@ -6,11 +6,20 @@ pub fn ser_withdraw_from_pb_account_input_input(
     if let Some(var_1) = &input.amount {
         object.key("amount").number(#[allow(clippy::useless_conversion)]::aws_smithy_types::Number::NegInt((*var_1).into()));
     }
-    if let Some(var_2) = &input.gateway_ref {
-        object.key("gateway_ref").string(var_2.as_str());
+    if let Some(var_2) = &input.destination_account_masked {
+        object.key("destination_account_masked").string(var_2.as_str());
     }
-    if let Some(var_3) = &input.idempotency_key {
-        object.key("idempotency_key").string(var_3.as_str());
+    if let Some(var_3) = &input.destination_ifsc {
+        object.key("destination_ifsc").string(var_3.as_str());
+    }
+    if let Some(var_4) = &input.destination_vpa {
+        object.key("destination_vpa").string(var_4.as_str());
+    }
+    if let Some(var_5) = &input.gateway_ref {
+        object.key("gateway_ref").string(var_5.as_str());
+    }
+    if let Some(var_6) = &input.idempotency_key {
+        object.key("idempotency_key").string(var_6.as_str());
     }
     Ok(())
 }

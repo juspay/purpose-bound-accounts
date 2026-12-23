@@ -5,19 +5,25 @@
 pub struct WithdrawFromNormalAccountInput  {
     #[allow(missing_docs)] // documentation missing in model
     pub account_id: ::std::option::Option<::std::string::String>,
-    /// Monetary amount in the smallest currency unit (e.g., paise for INR).
+    /// Monetary amount in the smallest currency unit (e.g., paise for INR); more than 0.
     pub amount: ::std::option::Option<i64>,
     #[allow(missing_docs)] // documentation missing in model
     pub gateway_ref: ::std::option::Option<::std::string::String>,
     #[allow(missing_docs)] // documentation missing in model
     pub idempotency_key: ::std::option::Option<::std::string::String>,
+    /// IFSC of the bank account the money goes to. Give it with `destination_account_masked`.
+    pub destination_ifsc: ::std::option::Option<::std::string::String>,
+    /// That bank account's number, masked (at most 20 characters).
+    pub destination_account_masked: ::std::option::Option<::std::string::String>,
+    /// The VPA the money goes to (`name@handle`, at most 255 characters).
+    pub destination_vpa: ::std::option::Option<::std::string::String>,
 }
 impl  WithdrawFromNormalAccountInput  {
     #[allow(missing_docs)] // documentation missing in model
     pub fn account_id(&self) -> ::std::option::Option<&str> {
         self.account_id.as_deref()
     }
-    /// Monetary amount in the smallest currency unit (e.g., paise for INR).
+    /// Monetary amount in the smallest currency unit (e.g., paise for INR); more than 0.
     pub fn amount(&self) -> ::std::option::Option<i64> {
         self.amount
     }
@@ -28,6 +34,18 @@ impl  WithdrawFromNormalAccountInput  {
     #[allow(missing_docs)] // documentation missing in model
     pub fn idempotency_key(&self) -> ::std::option::Option<&str> {
         self.idempotency_key.as_deref()
+    }
+    /// IFSC of the bank account the money goes to. Give it with `destination_account_masked`.
+    pub fn destination_ifsc(&self) -> ::std::option::Option<&str> {
+        self.destination_ifsc.as_deref()
+    }
+    /// That bank account's number, masked (at most 20 characters).
+    pub fn destination_account_masked(&self) -> ::std::option::Option<&str> {
+        self.destination_account_masked.as_deref()
+    }
+    /// The VPA the money goes to (`name@handle`, at most 255 characters).
+    pub fn destination_vpa(&self) -> ::std::option::Option<&str> {
+        self.destination_vpa.as_deref()
     }
 }
 impl WithdrawFromNormalAccountInput {
@@ -45,6 +63,9 @@ pub struct WithdrawFromNormalAccountInputBuilder {
     pub(crate) amount: ::std::option::Option<i64>,
     pub(crate) gateway_ref: ::std::option::Option<::std::string::String>,
     pub(crate) idempotency_key: ::std::option::Option<::std::string::String>,
+    pub(crate) destination_ifsc: ::std::option::Option<::std::string::String>,
+    pub(crate) destination_account_masked: ::std::option::Option<::std::string::String>,
+    pub(crate) destination_vpa: ::std::option::Option<::std::string::String>,
 }
 impl WithdrawFromNormalAccountInputBuilder {
     #[allow(missing_docs)] // documentation missing in model
@@ -61,17 +82,17 @@ impl WithdrawFromNormalAccountInputBuilder {
     pub fn get_account_id(&self) -> &::std::option::Option<::std::string::String> {
         &self.account_id
     }
-    /// Monetary amount in the smallest currency unit (e.g., paise for INR).
+    /// Monetary amount in the smallest currency unit (e.g., paise for INR); more than 0.
     /// This field is required.
     pub fn amount(mut self, input: i64) -> Self {
         self.amount = ::std::option::Option::Some(input);
         self
     }
-    /// Monetary amount in the smallest currency unit (e.g., paise for INR).
+    /// Monetary amount in the smallest currency unit (e.g., paise for INR); more than 0.
     pub fn set_amount(mut self, input: ::std::option::Option<i64>) -> Self {
         self.amount = input; self
     }
-    /// Monetary amount in the smallest currency unit (e.g., paise for INR).
+    /// Monetary amount in the smallest currency unit (e.g., paise for INR); more than 0.
     pub fn get_amount(&self) -> &::std::option::Option<i64> {
         &self.amount
     }
@@ -101,6 +122,45 @@ impl WithdrawFromNormalAccountInputBuilder {
     pub fn get_idempotency_key(&self) -> &::std::option::Option<::std::string::String> {
         &self.idempotency_key
     }
+    /// IFSC of the bank account the money goes to. Give it with `destination_account_masked`.
+    pub fn destination_ifsc(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
+        self.destination_ifsc = ::std::option::Option::Some(input.into());
+        self
+    }
+    /// IFSC of the bank account the money goes to. Give it with `destination_account_masked`.
+    pub fn set_destination_ifsc(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
+        self.destination_ifsc = input; self
+    }
+    /// IFSC of the bank account the money goes to. Give it with `destination_account_masked`.
+    pub fn get_destination_ifsc(&self) -> &::std::option::Option<::std::string::String> {
+        &self.destination_ifsc
+    }
+    /// That bank account's number, masked (at most 20 characters).
+    pub fn destination_account_masked(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
+        self.destination_account_masked = ::std::option::Option::Some(input.into());
+        self
+    }
+    /// That bank account's number, masked (at most 20 characters).
+    pub fn set_destination_account_masked(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
+        self.destination_account_masked = input; self
+    }
+    /// That bank account's number, masked (at most 20 characters).
+    pub fn get_destination_account_masked(&self) -> &::std::option::Option<::std::string::String> {
+        &self.destination_account_masked
+    }
+    /// The VPA the money goes to (`name@handle`, at most 255 characters).
+    pub fn destination_vpa(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
+        self.destination_vpa = ::std::option::Option::Some(input.into());
+        self
+    }
+    /// The VPA the money goes to (`name@handle`, at most 255 characters).
+    pub fn set_destination_vpa(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
+        self.destination_vpa = input; self
+    }
+    /// The VPA the money goes to (`name@handle`, at most 255 characters).
+    pub fn get_destination_vpa(&self) -> &::std::option::Option<::std::string::String> {
+        &self.destination_vpa
+    }
     /// Consumes the builder and constructs a [`WithdrawFromNormalAccountInput`](crate::operation::withdraw_from_normal_account::WithdrawFromNormalAccountInput).
     pub fn build(self) -> ::std::result::Result<crate::operation::withdraw_from_normal_account::WithdrawFromNormalAccountInput, ::aws_smithy_types::error::operation::BuildError> {
         ::std::result::Result::Ok(
@@ -112,6 +172,12 @@ impl WithdrawFromNormalAccountInputBuilder {
                 gateway_ref: self.gateway_ref
                 ,
                 idempotency_key: self.idempotency_key
+                ,
+                destination_ifsc: self.destination_ifsc
+                ,
+                destination_account_masked: self.destination_account_masked
+                ,
+                destination_vpa: self.destination_vpa
                 ,
             }
         )

@@ -143,6 +143,21 @@ if requested.should_capture("idempotency_key") {
                                 captured.insert("idempotency_key", value);
                             }
                         }
+if requested.should_capture("destination_ifsc") {
+                            if let ::std::option::Option::Some(value) = input.destination_ifsc.as_deref() {
+                                captured.insert("destination_ifsc", value);
+                            }
+                        }
+if requested.should_capture("destination_account_masked") {
+                            if let ::std::option::Option::Some(value) = input.destination_account_masked.as_deref() {
+                                captured.insert("destination_account_masked", value);
+                            }
+                        }
+if requested.should_capture("destination_vpa") {
+                            if let ::std::option::Option::Some(value) = input.destination_vpa.as_deref() {
+                                captured.insert("destination_vpa", value);
+                            }
+                        }
 
                     cfg.interceptor_state().store_put(captured);
                     ::std::result::Result::Ok(())

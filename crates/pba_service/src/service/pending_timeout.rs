@@ -216,6 +216,7 @@ fn plan_expiry(
 mod tests {
     use super::*;
     use crate::domain::account_kind::AccountKind;
+    use crate::domain::destination::Destination;
     use crate::domain::transaction::TransactionStatus::{Posted, Settled, Voided};
     use crate::domain::transaction::{TransactionDirection, TransactionType};
     use crate::service::hold::HoldResolution::{AlreadyApplied, Applied, Expired, Opposite};
@@ -242,6 +243,7 @@ mod tests {
             idempotency_key: None,
             correlation_id: None,
             reverses_transaction_id: None,
+            destination: Destination::default(),
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
         }

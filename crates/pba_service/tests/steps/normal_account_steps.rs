@@ -321,30 +321,8 @@ async fn deposit_fails_with(world: &mut PbaWorld, expected_kind: String) {
 }
 
 // ── Withdrawal ────────────────────────────────────────────────────────────────
-
-#[when(regex = r#"^I withdraw (\d+) paisa from the normal account$"#)]
-async fn withdraw_from_normal(world: &mut PbaWorld, amount: i64) {
-    let account_id = world
-        .last_normal_account_id
-        .as_ref()
-        .expect("No normal account ID")
-        .clone();
-    let result = world
-        .client
-        .withdraw_from_normal_account()
-        .account_id(&account_id)
-        .amount(amount)
-        .send()
-        .await;
-    match result {
-        Ok(_output) => {
-            world.last_error = None;
-        }
-        Err(e) => {
-            world.last_error = Some(crate::pba_error(&e));
-        }
-    }
-}
+//
+// The withdraw step is in `withdrawal_hold_steps`; these read the error it records.
 
 #[then("the withdrawal is successful")]
 async fn withdrawal_is_successful(world: &mut PbaWorld) {

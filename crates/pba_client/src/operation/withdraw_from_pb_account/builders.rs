@@ -19,7 +19,7 @@ impl crate::operation::withdraw_from_pb_account::builders::WithdrawFromPbAccount
                 }
 /// Fluent builder constructing a request to `WithdrawFromPBAccount`.
 ///
-/// Withdraw funds from the self-contribution pool only. Cannot withdraw from the others-contribution pool.
+/// Withdraw money from the self pool to a bank account outside PBA. Only the self pool can be withdrawn. Debits the self pool and credits the withdrawal settlement account. The account must allow money out (active or settling). If the self pool can give less than the amount now (its balance minus open holds), returns InsufficientFunds with the available amount. The destination fields record where the money goes; PBA stores and returns them and moves no real money. Put the payout reference in `gateway_ref`. Repeating a request with the same `idempotency_key` returns the first withdrawal, whatever `gateway_ref` the repeat sends. The same key with a different amount or destination returns IdempotencyKeyConflict.
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct WithdrawFromPBAccountFluentBuilder {
                 handle: ::std::sync::Arc<crate::client::Handle>,
@@ -151,6 +151,48 @@ impl WithdrawFromPBAccountFluentBuilder {
     #[allow(missing_docs)] // documentation missing in model
     pub fn get_gateway_ref(&self) -> &::std::option::Option<::std::string::String> {
                     self.inner.get_gateway_ref()
+                }
+    /// IFSC of the bank account the money goes to. Give it with `destination_account_masked`.
+    pub fn destination_ifsc(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
+                    self.inner = self.inner.destination_ifsc(input.into());
+                    self
+                }
+    /// IFSC of the bank account the money goes to. Give it with `destination_account_masked`.
+    pub fn set_destination_ifsc(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
+                    self.inner = self.inner.set_destination_ifsc(input);
+                    self
+                }
+    /// IFSC of the bank account the money goes to. Give it with `destination_account_masked`.
+    pub fn get_destination_ifsc(&self) -> &::std::option::Option<::std::string::String> {
+                    self.inner.get_destination_ifsc()
+                }
+    /// That bank account's number, masked (at most 20 characters).
+    pub fn destination_account_masked(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
+                    self.inner = self.inner.destination_account_masked(input.into());
+                    self
+                }
+    /// That bank account's number, masked (at most 20 characters).
+    pub fn set_destination_account_masked(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
+                    self.inner = self.inner.set_destination_account_masked(input);
+                    self
+                }
+    /// That bank account's number, masked (at most 20 characters).
+    pub fn get_destination_account_masked(&self) -> &::std::option::Option<::std::string::String> {
+                    self.inner.get_destination_account_masked()
+                }
+    /// The VPA the money goes to (`name@handle`, at most 255 characters).
+    pub fn destination_vpa(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
+                    self.inner = self.inner.destination_vpa(input.into());
+                    self
+                }
+    /// The VPA the money goes to (`name@handle`, at most 255 characters).
+    pub fn set_destination_vpa(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
+                    self.inner = self.inner.set_destination_vpa(input);
+                    self
+                }
+    /// The VPA the money goes to (`name@handle`, at most 255 characters).
+    pub fn get_destination_vpa(&self) -> &::std::option::Option<::std::string::String> {
+                    self.inner.get_destination_vpa()
                 }
 }
 

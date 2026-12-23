@@ -1235,6 +1235,7 @@ impl From<crate::operation::withdraw_from_pb_account::WithdrawFromPBAccountError
             crate::operation::withdraw_from_pb_account::WithdrawFromPBAccountError::IdempotencyKeyConflictError(inner) => Error::IdempotencyKeyConflictError(inner),
             crate::operation::withdraw_from_pb_account::WithdrawFromPBAccountError::AccountNotActiveError(inner) => Error::AccountNotActiveError(inner),
             crate::operation::withdraw_from_pb_account::WithdrawFromPBAccountError::InsufficientFundsError(inner) => Error::InsufficientFundsError(inner),
+            crate::operation::withdraw_from_pb_account::WithdrawFromPBAccountError::ValidationError(inner) => Error::ValidationError(inner),
             crate::operation::withdraw_from_pb_account::WithdrawFromPBAccountError::InternalServerError(inner) => Error::InternalServerError(inner),
             crate::operation::withdraw_from_pb_account::WithdrawFromPBAccountError::Unhandled(inner) => Error::Unhandled(inner),
         }

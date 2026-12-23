@@ -1,6 +1,7 @@
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
+use crate::domain::destination::Destination;
 use crate::error::AppError;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -216,6 +217,9 @@ pub struct TransactionRecord {
     pub idempotency_key: Option<String>,
     pub correlation_id: Option<Uuid>,
     pub reverses_transaction_id: Option<Uuid>,
+    /// Where a withdrawal pays out, as its caller gave it: an IFSC with a
+    /// masked account number, and/or a VPA. Empty on every other row.
+    pub destination: Destination,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -294,6 +298,7 @@ mod tests {
             idempotency_key: None,
             correlation_id: None,
             reverses_transaction_id: reverses,
+            destination: Destination::default(),
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
         }
