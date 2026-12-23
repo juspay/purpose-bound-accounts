@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 
 {% block title %}Transfer {{ transfer_id }} — PBA Admin{% endblock %}
-{% block breadcrumb %}<a href="{{ prefix }}/admin">PBA Admin</a> <span class="sep">/</span> <a href="{{ prefix }}/admin/normal-accounts">Normal Accounts</a> <span class="sep">/</span> <a href="{{ prefix }}/admin/normal-accounts/{{ source_account_id }}" class="mono">{{ source_account_id }}</a> <span class="sep">/</span> <span class="current">Transfer</span>{% endblock %}
+{% block breadcrumb %}<a href="{{ prefix }}/admin">PBA Admin</a> <span class="sep">/</span> <a href="{{ prefix }}{{ back.list_path }}">{{ back.list_label }}</a> <span class="sep">/</span> <a href="{{ prefix }}{{ back.account_path }}" class="mono">{{ back.account_id }}</a> <span class="sep">/</span> <span class="current">Transfer</span>{% endblock %}
 
 {% block content %}
 <div class="page-header" data-transfer-id="{{ transfer_id }}">
@@ -21,7 +21,7 @@
         {% if can_reverse %}
         <a href="{{ prefix }}/admin/transfers/{{ transfer_id }}/reverse" role="button" class="btn-sm outline" style="color: var(--danger); border-color: var(--danger);">Reverse (₹{{ remaining }} left)</a>
         {% endif %}
-        <a href="{{ prefix }}/admin/normal-accounts/{{ source_account_id }}" role="button" class="outline">← Back to account</a>
+        <a href="{{ prefix }}{{ back.account_path }}" role="button" class="outline" id="back-to-account">← Back to account</a>
     </div>
 </div>
 
@@ -38,7 +38,7 @@
     <article class="stat-card stat-primary">
         <p class="stat-label">Amount</p>
         <p class="stat-value">₹{{ amount }}</p>
-        <p class="stat-hint">Normal → PB transfer</p>
+        <p class="stat-hint" id="transfer-direction">{{ direction_label }}</p>
     </article>
 </div>
 
@@ -57,6 +57,8 @@
             <div class="mono">{% if gateway_ref.is_empty() %}<span class="muted">—</span>{% else %}{{ gateway_ref }}{% endif %}</div>
             <div>Description</div>
             <div>{% if description.is_empty() %}<span class="muted">—</span>{% else %}{{ description }}{% endif %}</div>
+            <div>Pool</div><div style="text-transform: capitalize;">{{ pool }}</div>
+            <div>Category</div><div id="transfer-category">{{ category }}</div>
         </div>
     </div>
 </article>
@@ -65,15 +67,15 @@
     <header>Accounts</header>
     <div class="grid" style="grid-template-columns: 1fr 1fr;">
         <div class="kv">
-            <div>Source (Normal)</div>
-            <div class="mono"><a href="{{ prefix }}/admin/normal-accounts/{{ source_account_id }}">{{ source_account_id }}</a></div>
-            <div>Source Holder</div><div class="mono">{{ source_holder_id }}</div>
+            <div>{{ normal.role }} (Normal)</div>
+            <div class="mono"><a href="{{ prefix }}/admin/normal-accounts/{{ normal.account_id }}">{{ normal.account_id }}</a></div>
+            <div>{{ normal.role }} Holder</div><div class="mono">{{ normal.holder_id }}</div>
         </div>
         <div class="kv">
-            <div>Destination (PB)</div>
-            <div class="mono"><a href="{{ prefix }}/admin/accounts/{{ dest_account_id }}">{{ dest_account_id }}</a></div>
-            <div>Destination Holder</div><div class="mono">{{ dest_holder_id }}</div>
-            <div>Purpose</div><div><span class="badge">{{ dest_purpose }}</span></div>
+            <div>{{ pb.role }} (PB)</div>
+            <div class="mono"><a href="{{ prefix }}/admin/accounts/{{ pb.account_id }}">{{ pb.account_id }}</a></div>
+            <div>{{ pb.role }} Holder</div><div class="mono">{{ pb.holder_id }}</div>
+            <div>Purpose</div><div><span class="badge">{{ pb_purpose }}</span></div>
         </div>
     </div>
 </article>

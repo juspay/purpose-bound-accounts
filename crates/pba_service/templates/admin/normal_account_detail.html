@@ -46,6 +46,7 @@
         <div class="kv">
             <div><strong>Account ID:</strong></div><div class="mono">{{ id }}</div>
             <div><strong>Holder ID:</strong></div><div class="mono">{{ holder_id }}</div>
+            <div><strong>Label:</strong></div><div id="normal-account-label">{% if let Some(l) = label %}{{ l }}{% else %}<span class="muted">—</span>{% endif %}</div>
             <div><strong>KYC Tier:</strong></div><div>{{ kyc_tier }}</div>
             <div><strong>Balance:</strong></div><div class="mono">₹{{ balance }}</div>
             <div><strong>Available:</strong></div><div class="mono" data-available="balance">₹{{ available }}</div>
