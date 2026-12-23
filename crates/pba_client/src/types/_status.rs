@@ -15,6 +15,7 @@
 ///     Status::Active => { /* ... */ },
 ///     Status::Closed => { /* ... */ },
 ///     Status::Frozen => { /* ... */ },
+///     Status::Settling => { /* ... */ },
 ///     other @ _ if other.as_str() == "NewFeature" => { /* handles a case for `NewFeature` */ },
 ///     _ => { /* ... */ },
 /// }
@@ -38,6 +39,12 @@
 /// - It might inadvertently shadow other intended match arms.
 ///
 /// Account status.
+/// - ACTIVE: every operation allowed.
+/// - SETTLING: money is being moved out. Refunds in, money out (withdrawals,
+/// reversals) and post or void of holds are allowed; deposits, transfers in,
+/// payments and transfers out are refused.
+/// - FROZEN: only post or void of existing holds.
+/// - CLOSED: nothing. Final.
 #[non_exhaustive]
 #[derive(::std::clone::Clone, ::std::cmp::Eq, ::std::cmp::Ord, ::std::cmp::PartialEq, ::std::cmp::PartialOrd, ::std::fmt::Debug, ::std::hash::Hash)]
 pub enum Status {
@@ -47,6 +54,8 @@ pub enum Status {
     Closed,
     #[allow(missing_docs)] // documentation missing in model
     Frozen,
+    #[allow(missing_docs)] // documentation missing in model
+    Settling,
     /// `Unknown` contains new variants that have been added since this code was generated.
     #[deprecated(note = "Don't directly match on `Unknown`. See the docs on this enum for the correct way to handle unknown variants.")]
     Unknown(crate::primitives::sealed_enum_unknown::UnknownVariantValue)
@@ -57,6 +66,7 @@ impl ::std::convert::From<&str> for Status {
                             "ACTIVE" => Status::Active,
 "CLOSED" => Status::Closed,
 "FROZEN" => Status::Frozen,
+"SETTLING" => Status::Settling,
 other => Status::Unknown(crate::primitives::sealed_enum_unknown::UnknownVariantValue(other.to_owned()))
                         }
                     }
@@ -75,12 +85,13 @@ impl Status {
     Status::Active => "ACTIVE",
     Status::Closed => "CLOSED",
     Status::Frozen => "FROZEN",
+    Status::Settling => "SETTLING",
     Status::Unknown(value) => value.as_str()
 }
                 }
                 /// Returns all the `&str` representations of the enum members.
                 pub const fn values() -> &'static [&'static str] {
-                    &["ACTIVE", "CLOSED", "FROZEN"]
+                    &["ACTIVE", "CLOSED", "FROZEN", "SETTLING"]
                 }
             }
 impl ::std::convert::AsRef<str> for Status {
@@ -106,6 +117,7 @@ impl ::std::fmt::Display for Status {
                                 Status::Active => write!(f, "ACTIVE"),
 Status::Closed => write!(f, "CLOSED"),
 Status::Frozen => write!(f, "FROZEN"),
+Status::Settling => write!(f, "SETTLING"),
 Status::Unknown(value) => write!(f, "{value}")
                             }
                         }

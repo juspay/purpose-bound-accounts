@@ -30,6 +30,8 @@
 //! TigerBeetle reports, so a hold TigerBeetle posted is recorded as posted
 //! even when the PG write of the post was lost.
 
+use std::future::Future;
+
 use crate::domain::transaction::{TransactionRecord, TransactionStatus};
 use crate::error::AppError;
 use crate::repository::ledger_repo::{LedgerRepo, LinkedEventOutcome};
@@ -84,6 +86,24 @@ pub fn check_row(
     } else {
         RowCheck::Conflict
     }
+}
+
+/// `check_row` for a hold recorded as several rows (a split refund's legs):
+/// already done when every row is, a conflict when any row went the other
+/// way, else pending.
+pub fn check_rows(
+    statuses: impl IntoIterator<Item = TransactionStatus>,
+    action: HoldAction,
+    posted_status: TransactionStatus,
+) -> RowCheck {
+    statuses
+        .into_iter()
+        .map(|status| check_row(status, action, posted_status))
+        .fold(RowCheck::AlreadyDone, |all, row| match (all, row) {
+            (RowCheck::Conflict, _) | (_, RowCheck::Conflict) => RowCheck::Conflict,
+            (RowCheck::Pending, _) | (_, RowCheck::Pending) => RowCheck::Pending,
+            (RowCheck::AlreadyDone, RowCheck::AlreadyDone) => RowCheck::AlreadyDone,
+        })
 }
 
 /// TigerBeetle's answer to a post or void.
@@ -315,6 +335,11 @@ fn seen_from(asked: HoldAction, sent: HoldAction, resolution: HoldResolution) ->
 
 /// Posts or voids a hold recorded as a single PG row (deposits).
 ///
+/// The row is checked first: a repeat of what was already applied answers
+/// with the row, and a row that went the other way answers 409, whatever the
+/// account's status now. Only a row still pending awaits `account_allows`
+/// (the account-status check) before TigerBeetle is asked.
+///
 /// Returns the row as TigerBeetle left it. Returns `TransactionNotPending` when
 /// the hold had already gone the other way, or expired before a post; even
 /// then the row is written with TigerBeetle's state first, so PG and
@@ -325,11 +350,12 @@ pub async fn resolve_single_row_hold(
     row: TransactionRecord,
     action: HoldAction,
     posted_status: TransactionStatus,
+    account_allows: impl Future<Output = Result<(), AppError>>,
 ) -> Result<TransactionRecord, AppError> {
     match check_row(row.status, action, posted_status) {
         RowCheck::AlreadyDone => return Ok(row),
         RowCheck::Conflict => return Err(AppError::TransactionNotPending(row.id.to_string())),
-        RowCheck::Pending => {}
+        RowCheck::Pending => account_allows.await?,
     }
     let resolution = ledger.resolve_hold(row.tb_transfer_id, action).await?;
     let update = plan_hold_update(action, resolution, posted_status);
@@ -515,6 +541,40 @@ mod tests {
         // A refund row recorded as `posted` is not the requested `settled`.
         assert_eq!(
             check_row(Posted, HoldAction::Post, Settled),
+            RowCheck::Conflict
+        );
+    }
+
+    // ── check_rows ──
+
+    #[test]
+    fn rows_all_in_the_requested_state_are_already_done() {
+        assert_eq!(
+            check_rows([Settled, Settled], HoldAction::Post, Settled),
+            RowCheck::AlreadyDone
+        );
+    }
+
+    #[test]
+    fn a_row_still_pending_asks_tigerbeetle() {
+        assert_eq!(
+            check_rows([Settled, Pending], HoldAction::Post, Settled),
+            RowCheck::Pending
+        );
+        assert_eq!(
+            check_rows([Pending, Pending], HoldAction::Void, Settled),
+            RowCheck::Pending
+        );
+    }
+
+    #[test]
+    fn a_row_in_the_other_final_state_conflicts() {
+        assert_eq!(
+            check_rows([Voided, Pending], HoldAction::Post, Settled),
+            RowCheck::Conflict
+        );
+        assert_eq!(
+            check_rows([Settled, Voided], HoldAction::Void, Settled),
             RowCheck::Conflict
         );
     }

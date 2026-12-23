@@ -2,6 +2,8 @@ use axum::http::{HeaderName, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
 
+use crate::domain::account::AccountStatus;
+
 #[derive(Debug, Serialize)]
 struct ErrorBody {
     error: String,
@@ -12,9 +14,7 @@ struct ErrorBody {
 pub enum AppError {
     PbAccountNotFound(String),
     PbAccountNotActive(String),
-    #[allow(dead_code)]
     NormalAccountNotFound(String),
-    #[allow(dead_code)]
     NormalAccountNotActive(String),
     PurposeTypeNotFound(String),
     InsufficientFunds {
@@ -52,6 +52,27 @@ pub enum AppError {
     /// An idempotency key was reused for a different request. The message
     /// names the key and what differs.
     IdempotencyKeyConflict(String),
+    /// The account can't move from `from` to `to` (nothing leaves Closed).
+    InvalidStatusTransition {
+        from: AccountStatus,
+        to: AccountStatus,
+    },
+    /// Closing refused: the account still holds `posted` across its
+    /// TigerBeetle accounts.
+    AccountNotEmpty {
+        posted: u64,
+    },
+    /// Closing refused: `pending` is held in open holds (pending credits and
+    /// debits) on the account.
+    AccountHasPendingTransactions {
+        pending: u64,
+    },
+    /// A status change waited too long for the account's row lock: another
+    /// status change holds it. A server error the caller retries.
+    StatusChangeInProgress,
+    /// TigerBeetle refused a transfer because an account in it is closed there:
+    /// the transfer raced the account's close.
+    AccountClosed,
     /// Transfer rejected by TigerBeetle because debit would exceed credits (overdraft).
     /// This is retryable with a fresh balance read.
     ExceedsBalance,
@@ -120,6 +141,24 @@ impl std::fmt::Display for AppError {
                 write!(f, "Payment {id} has already been fully refunded")
             }
             Self::IdempotencyKeyConflict(msg) => write!(f, "{msg}"),
+            Self::InvalidStatusTransition { from, to } => write!(
+                f,
+                "Cannot change account status from {} to {}",
+                from.as_str(),
+                to.as_str()
+            ),
+            Self::AccountNotEmpty { posted } => {
+                write!(f, "Account still holds {posted}; move it out before closing")
+            }
+            Self::AccountHasPendingTransactions { pending } => write!(
+                f,
+                "Account has {pending} in open holds; post or void them before closing"
+            ),
+            Self::StatusChangeInProgress => write!(
+                f,
+                "another status change on this account is in progress; retry"
+            ),
+            Self::AccountClosed => write!(f, "Account is closed in the ledger"),
             Self::ExceedsBalance => write!(f, "Transfer exceeds available balance"),
             Self::PendingAlreadyPosted => write!(f, "Pending transfer already posted"),
             Self::PendingAlreadyVoided => write!(f, "Pending transfer already voided"),
@@ -144,7 +183,7 @@ impl AppError {
             Self::PbAccountNotFound(_) | Self::NormalAccountNotFound(_) => {
                 (StatusCode::NOT_FOUND, "AccountNotFoundError")
             }
-            Self::PbAccountNotActive(_) | Self::NormalAccountNotActive(_) => {
+            Self::PbAccountNotActive(_) | Self::NormalAccountNotActive(_) | Self::AccountClosed => {
                 (StatusCode::CONFLICT, "AccountNotActiveError")
             }
             Self::PurposeTypeNotFound(_) => (StatusCode::NOT_FOUND, "PurposeTypeNotFoundError"),
@@ -179,7 +218,14 @@ impl AppError {
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "IdempotencyKeyConflictError",
             ),
-            Self::TigerBeetleError(_) | Self::DatabaseError(_) => {
+            Self::InvalidStatusTransition { .. } => {
+                (StatusCode::CONFLICT, "InvalidStatusTransitionError")
+            }
+            Self::AccountNotEmpty { .. } => (StatusCode::CONFLICT, "AccountNotEmptyError"),
+            Self::AccountHasPendingTransactions { .. } => {
+                (StatusCode::CONFLICT, "AccountHasPendingTransactionsError")
+            }
+            Self::StatusChangeInProgress | Self::TigerBeetleError(_) | Self::DatabaseError(_) => {
                 (StatusCode::INTERNAL_SERVER_ERROR, "InternalServerError")
             }
             Self::Unauthorized(_) => (StatusCode::UNAUTHORIZED, "UnauthorizedError"),
@@ -211,10 +257,17 @@ impl IntoResponse for AppError {
 /// only rows with a key.
 const IDEMPOTENCY_KEY_INDEX: &str = "uq_transactions_idempotency";
 
-/// A database error is a server error, except a used idempotency key.
-/// Requests that don't serialise on a row lock check the key, find nothing,
-/// and insert; if two carry the same key, the unique index rejects the one
-/// that commits second. That is a conflict for the caller.
+/// SQLSTATE `lock_not_available`: a lock wait ran past `lock_timeout`.
+const LOCK_NOT_AVAILABLE: &str = "55P03";
+
+/// A database error is a server error, except:
+/// - a used idempotency key. Requests that don't serialise on a row lock
+///   check the key, find nothing, and insert; if two carry the same key, the
+///   unique index rejects the one that commits second. That is a conflict
+///   for the caller.
+/// - a lock wait that ran past `lock_timeout`. Only status changes set one
+///   (`lock_timeout::set_lock_timeout`), so another status change holds the
+///   account: `StatusChangeInProgress`.
 impl From<sqlx::Error> for AppError {
     fn from(err: sqlx::Error) -> Self {
         match &err {
@@ -222,6 +275,9 @@ impl From<sqlx::Error> for AppError {
                 AppError::IdempotencyKeyConflict(
                     "idempotency key was already used by another request".into(),
                 )
+            }
+            sqlx::Error::Database(db) if db.code().as_deref() == Some(LOCK_NOT_AVAILABLE) => {
+                AppError::StatusChangeInProgress
             }
             _ => AppError::DatabaseError(err.to_string()),
         }
@@ -363,6 +419,22 @@ mod response_parts_tests {
     }
 
     #[tokio::test]
+    async fn a_status_change_that_waited_too_long_for_the_account_is_a_retryable_server_error() {
+        let resp = AppError::StatusChangeInProgress.into_response();
+        assert_eq!(resp.status(), axum::http::StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(
+            resp.headers().get("x-amzn-errortype").unwrap(),
+            "InternalServerError"
+        );
+        let body = body_json(resp).await;
+        assert_eq!(body["error"], "InternalServerError");
+        assert_eq!(
+            body["message"],
+            "another status change on this account is in progress; retry"
+        );
+    }
+
+    #[tokio::test]
     async fn response_names_the_shape_in_the_errortype_header() {
         let resp = AppError::PbAccountNotActive("acc-1".into()).into_response();
         assert_eq!(resp.status(), axum::http::StatusCode::CONFLICT);
@@ -431,6 +503,14 @@ mod response_parts_tests {
             },
             AppError::PaymentFullyRefunded("t".into()),
             AppError::IdempotencyKeyConflict("k".into()),
+            AppError::InvalidStatusTransition {
+                from: AccountStatus::Closed,
+                to: AccountStatus::Active,
+            },
+            AppError::AccountNotEmpty { posted: 1 },
+            AppError::AccountHasPendingTransactions { pending: 1 },
+            AppError::StatusChangeInProgress,
+            AppError::AccountClosed,
             AppError::ExceedsBalance,
             AppError::PendingAlreadyPosted,
             AppError::PendingAlreadyVoided,
@@ -493,27 +573,35 @@ mod response_parts_tests {
 mod sqlx_error_tests {
     use super::*;
     use sqlx::error::{DatabaseError, ErrorKind};
+    use std::borrow::Cow;
     use std::error::Error as StdError;
     use std::fmt;
 
-    /// A database error that names the constraint it violated.
+    /// A database error with a SQLSTATE code and, for a violation, the
+    /// constraint it violated.
     #[derive(Debug)]
-    struct ConstraintViolation(&'static str);
+    struct FakeDbError {
+        code: &'static str,
+        constraint: Option<&'static str>,
+    }
 
-    impl fmt::Display for ConstraintViolation {
+    impl fmt::Display for FakeDbError {
         fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-            write!(f, "duplicate key value violates \"{}\"", self.0)
+            write!(f, "database error {}", self.code)
         }
     }
 
-    impl StdError for ConstraintViolation {}
+    impl StdError for FakeDbError {}
 
-    impl DatabaseError for ConstraintViolation {
+    impl DatabaseError for FakeDbError {
         fn message(&self) -> &str {
-            "duplicate key value"
+            "database error"
+        }
+        fn code(&self) -> Option<Cow<'_, str>> {
+            Some(Cow::Borrowed(self.code))
         }
         fn constraint(&self) -> Option<&str> {
-            Some(self.0)
+            self.constraint
         }
         fn as_error(&self) -> &(dyn StdError + Send + Sync + 'static) {
             self
@@ -525,12 +613,24 @@ mod sqlx_error_tests {
             self
         }
         fn kind(&self) -> ErrorKind {
-            ErrorKind::UniqueViolation
+            ErrorKind::Other
         }
     }
 
+    /// A unique violation of `constraint`.
     fn violation(constraint: &'static str) -> sqlx::Error {
-        sqlx::Error::Database(Box::new(ConstraintViolation(constraint)))
+        sqlx::Error::Database(Box::new(FakeDbError {
+            code: "23505",
+            constraint: Some(constraint),
+        }))
+    }
+
+    /// A database error with SQLSTATE `code` and no constraint.
+    fn coded(code: &'static str) -> sqlx::Error {
+        sqlx::Error::Database(Box::new(FakeDbError {
+            code,
+            constraint: None,
+        }))
     }
 
     #[test]
@@ -553,6 +653,22 @@ mod sqlx_error_tests {
     fn non_database_error_is_a_database_error() {
         assert!(matches!(
             AppError::from(sqlx::Error::RowNotFound),
+            AppError::DatabaseError(_)
+        ));
+    }
+
+    #[test]
+    fn a_lock_wait_that_timed_out_is_a_status_change_in_progress() {
+        assert!(matches!(
+            AppError::from(coded(LOCK_NOT_AVAILABLE)),
+            AppError::StatusChangeInProgress
+        ));
+    }
+
+    #[test]
+    fn any_other_coded_error_is_a_database_error() {
+        assert!(matches!(
+            AppError::from(coded("40P01")),
             AppError::DatabaseError(_)
         ));
     }

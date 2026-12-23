@@ -55,7 +55,6 @@ Feature: Payments
 
   Scenario: Payment on a closed account is rejected
     Given a "health" account exists for holder "44444444-4444-4444-4444-444444444449" with origin IFSC "HDFC0044449" and account number "4444400099"
-    And the account has 10000 in self-pool and 5000 in others-pool
     And the account is closed
     When I attempt to pay 100 to merchant "PHARMACY001" with MCC "5912" described as "pharmacy"
     Then the payment should be rejected as account not active

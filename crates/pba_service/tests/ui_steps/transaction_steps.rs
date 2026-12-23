@@ -138,17 +138,22 @@ async fn when_view_pending_deposit_detail(world: &mut UiWorld) {
     sleep(Duration::from_millis(500)).await;
 }
 
-#[when("I click the Post button")]
-async fn when_click_post_button(world: &mut UiWorld) {
+#[when(regex = r"^I click the (Post|Void) button$")]
+async fn when_click_post_or_void_button(world: &mut UiWorld, button: String) {
     let page = world.ensure_page().await;
-    let js = r#"
-        (() => {
-            const form = document.querySelector("form[action$='/post']");
-            if (!form) throw new Error('Post form not found on detail page');
+    let js = format!(
+        r#"
+        (() => {{
+            const form = document.querySelector("form[action$='/{action}']");
+            if (!form) throw new Error('{button} form not found on detail page');
             form.submit();
-        })();
-    "#;
-    page.evaluate(js).await.expect("Failed to click Post");
+        }})();
+    "#,
+        action = button.to_ascii_lowercase()
+    );
+    page.evaluate(js.as_str())
+        .await
+        .unwrap_or_else(|e| panic!("Failed to click {button}: {e:?}"));
     sleep(Duration::from_millis(800)).await;
 }
 

@@ -674,7 +674,6 @@ impl TransactionRepo {
         Ok(Some(rows.into_iter().map(|r| r.into_domain()).collect()))
     }
 
-    #[allow(dead_code)]
     pub async fn find_by_correlation_id(
         &self,
         correlation_id: Uuid,

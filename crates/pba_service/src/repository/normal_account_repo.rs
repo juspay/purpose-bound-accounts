@@ -118,8 +118,39 @@ impl NormalAccountRepo {
         Ok(rows.into_iter().map(|r| r.into_domain()).collect())
     }
 
-    pub async fn update_status(
+    pub fn pool(&self) -> &PgPool {
+        &self.pool
+    }
+
+    /// The account, locked `FOR UPDATE` in `tx`, so status changes on it run
+    /// one at a time. A wait past the transaction's `lock_timeout` is
+    /// `StatusChangeInProgress`.
+    pub async fn get_account_for_update_in_tx(
         &self,
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        id: Uuid,
+    ) -> Result<NormalAccount, AppError> {
+        let row = sqlx::query_as::<_, NormalAccountRow>(
+            r#"
+            SELECT id, holder_id, origin_ifsc, origin_account_number,
+                   vpa, virtual_ifsc, virtual_account_number,
+                   tb_account_id::text as tb_account_id,
+                   kyc_tier, status, created_at, updated_at
+            FROM normal_accounts WHERE id = $1
+            FOR UPDATE
+            "#,
+        )
+        .bind(id)
+        .fetch_optional(tx.as_mut())
+        .await?
+        .ok_or_else(|| AppError::NormalAccountNotFound(id.to_string()))?;
+
+        Ok(row.into_domain())
+    }
+
+    pub async fn update_status_in_tx(
+        &self,
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
         id: Uuid,
         status: AccountStatus,
     ) -> Result<NormalAccount, AppError> {
@@ -135,7 +166,7 @@ impl NormalAccountRepo {
         )
         .bind(id)
         .bind(status.as_str())
-        .fetch_optional(&self.pool)
+        .fetch_optional(tx.as_mut())
         .await?
         .ok_or_else(|| AppError::NormalAccountNotFound(id.to_string()))?;
 
