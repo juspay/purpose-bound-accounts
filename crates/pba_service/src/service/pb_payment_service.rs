@@ -727,7 +727,11 @@ impl PbPaymentService {
         let outcome = self.resolve_refund_legs(&mut tx, &rows, action).await?;
         tx.commit().await?;
 
-        if outcome.statuses.windows(2).any(|pair| pair[0] != pair[1]) {
+        let legs_differ = outcome
+            .statuses
+            .split_first()
+            .is_some_and(|(first, rest)| rest.iter().any(|s| s != first));
+        if legs_differ {
             tracing::warn!(
                 refund_id = %refund_id,
                 statuses = ?outcome.statuses,
