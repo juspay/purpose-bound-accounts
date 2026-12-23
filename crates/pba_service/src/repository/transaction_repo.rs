@@ -242,40 +242,6 @@ impl TransactionRepo {
         Ok(())
     }
 
-    /// Voids one row only if it is still `pending`; returns whether a row
-    /// changed. The timeout poller writes from its own clock, not from
-    /// TigerBeetle, so it must only touch rows no request has resolved yet.
-    pub async fn void_if_pending(&self, id: Uuid) -> Result<bool, AppError> {
-        let result = sqlx::query(
-            r#"UPDATE transactions SET status = $2, updated_at = now()
-               WHERE id = $1 AND status = $3"#,
-        )
-        .bind(id)
-        .bind(TransactionStatus::Voided.as_str())
-        .bind(TransactionStatus::Pending.as_str())
-        .execute(&self.pool)
-        .await?;
-        Ok(result.rows_affected() > 0)
-    }
-
-    /// Voids every row sharing `correlation_id` that is still `pending`;
-    /// returns how many rows changed. The guarded twin of
-    /// `update_status_by_correlation`, for the timeout poller: it writes from
-    /// its own clock, not from TigerBeetle, so it must only touch legs no
-    /// request has resolved yet.
-    pub async fn void_pending_by_correlation(&self, correlation_id: Uuid) -> Result<u64, AppError> {
-        let result = sqlx::query(
-            r#"UPDATE transactions SET status = $2, updated_at = now()
-               WHERE correlation_id = $1 AND status = $3"#,
-        )
-        .bind(correlation_id)
-        .bind(TransactionStatus::Voided.as_str())
-        .bind(TransactionStatus::Pending.as_str())
-        .execute(&self.pool)
-        .await?;
-        Ok(result.rows_affected())
-    }
-
     pub async fn update_status(
         &self,
         id: Uuid,
@@ -616,6 +582,50 @@ impl TransactionRepo {
         .await?;
 
         Ok(rows.into_iter().map(|r| r.into_domain()).collect())
+    }
+
+    /// Locks every row of the hold `id` belongs to: the rows sharing
+    /// `correlation_id`, or the row alone when it has none. Rows another
+    /// transaction holds are skipped (`SKIP LOCKED`); if any is, returns
+    /// `None`, and the caller should leave the hold for now. Only refund
+    /// post and void lock their rows, so this sees a refund request in
+    /// flight, not a deposit or transfer one. Returns the rows whatever
+    /// their status.
+    pub async fn lock_pending_group_in_tx(
+        &self,
+        tx: &mut PgTransaction<'_, Postgres>,
+        id: Uuid,
+        correlation_id: Option<Uuid>,
+    ) -> Result<Option<Vec<TransactionRecord>>, AppError> {
+        let (filter, key) = match correlation_id {
+            Some(correlation_id) => ("correlation_id = $1", correlation_id),
+            None => ("id = $1", id),
+        };
+        let total: i64 =
+            sqlx::query_scalar(&format!("SELECT COUNT(*) FROM transactions WHERE {filter}"))
+                .bind(key)
+                .fetch_one(tx.as_mut())
+                .await?;
+        let rows = sqlx::query_as::<_, TransactionRow>(&format!(
+            r#"
+            SELECT id, account_id, account_kind, type, status, amount, pool, direction,
+                   source_ifsc, source_account, gateway_ref, timeout_seconds,
+                   merchant_id, merchant_mcc, description, funding_type,
+                   tb_transfer_id::text as tb_transfer_id, idempotency_key, correlation_id,
+                   reverses_transaction_id, created_at, updated_at
+            FROM transactions
+            WHERE {filter}
+            ORDER BY created_at ASC, id ASC
+            FOR UPDATE SKIP LOCKED
+            "#
+        ))
+        .bind(key)
+        .fetch_all(tx.as_mut())
+        .await?;
+        if rows.len() as i64 != total {
+            return Ok(None);
+        }
+        Ok(Some(rows.into_iter().map(|r| r.into_domain()).collect()))
     }
 
     #[allow(dead_code)]
