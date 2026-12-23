@@ -46,7 +46,7 @@ impl PbWithdrawalService {
                 .find_by_idempotency_key(AccountKind::Pb, account_id, key)
                 .await?
             {
-                return Ok(WithdrawalResult::from_row(existing));
+                return Ok(existing.into());
             }
         }
 
@@ -62,7 +62,7 @@ impl PbWithdrawalService {
                 error,
             )
             .await
-            .map(WithdrawalResult::from_row),
+            .map(WithdrawalResult::from),
             (recorded, _) => recorded,
         }
     }
@@ -151,9 +151,9 @@ pub struct WithdrawalResult {
     pub gateway_ref: Option<String>,
 }
 
-impl WithdrawalResult {
-    /// The result a replayed key returns: the withdrawal's own row.
-    fn from_row(row: TransactionRecord) -> Self {
+/// The result a replayed key returns: the withdrawal's own row.
+impl From<TransactionRecord> for WithdrawalResult {
+    fn from(row: TransactionRecord) -> Self {
         Self {
             account_id: row.account_id,
             amount: row.amount,

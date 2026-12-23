@@ -2837,3 +2837,8 @@ The review of the split PRs asked for 422 instead of 409 when a key is reused wi
 - **Why.** Such a request can't be processed as sent; it doesn't conflict with another request in progress. The IETF Idempotency-Key draft answers 422 for a reused key with a different request, and keeps 409 for a request still in progress. Same-key requests sent at once replay the first result here, so this service has no use for the 409 case.
 - **What changes.** `IntoResponse` answers `UNPROCESSABLE_ENTITY`, and `IdempotencyKeyConflictError` is `@httpError(422)`. Task 9's steps above still show 409. The error's name and body are unchanged, so SDK callers that match on it are unaffected.
 - **OpenAPI.** The document keeps one error schema per status, and `InsufficientFunds` is also 422, so operations that can return both show only `InsufficientFunds`. The 409 was already hidden the same way behind `AccountNotActive`.
+
+## Changed after review: conversions are `From` impls
+
+- **The used-key check is in `From<sqlx::Error>`.** `impl From<sqlx::Error> for AppError` turns a violation of `uq_transactions_idempotency` into `IdempotencyKeyConflict`, and any other database error into `DatabaseError` as before. The insert in `insert_in_tx` uses `?`, and `repository/insert_error.rs` (`map_insert_error`) is gone; its unit tests are in `error.rs`. The index covers only rows with a key, so the old check for a key was redundant. The message no longer repeats the key: `From` gets only the error. It reaches callers only on payment refunds; every other keyed create replays the committed row instead.
+- **`WithdrawalResult::from_row` is `impl From<TransactionRecord> for WithdrawalResult`.**

@@ -207,9 +207,24 @@ impl IntoResponse for AppError {
     }
 }
 
+/// The unique index that allows one idempotency key per account. It covers
+/// only rows with a key.
+const IDEMPOTENCY_KEY_INDEX: &str = "uq_transactions_idempotency";
+
+/// A database error is a server error, except a used idempotency key.
+/// Requests that don't serialise on a row lock check the key, find nothing,
+/// and insert; if two carry the same key, the unique index rejects the one
+/// that commits second. That is a conflict for the caller.
 impl From<sqlx::Error> for AppError {
     fn from(err: sqlx::Error) -> Self {
-        AppError::DatabaseError(err.to_string())
+        match &err {
+            sqlx::Error::Database(db) if db.constraint() == Some(IDEMPOTENCY_KEY_INDEX) => {
+                AppError::IdempotencyKeyConflict(
+                    "idempotency key was already used by another request".into(),
+                )
+            }
+            _ => AppError::DatabaseError(err.to_string()),
+        }
     }
 }
 
@@ -471,5 +486,74 @@ mod response_parts_tests {
                 "{label} maps to {shape}: model says {model}, server returns {server}"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod sqlx_error_tests {
+    use super::*;
+    use sqlx::error::{DatabaseError, ErrorKind};
+    use std::error::Error as StdError;
+    use std::fmt;
+
+    /// A database error that names the constraint it violated.
+    #[derive(Debug)]
+    struct ConstraintViolation(&'static str);
+
+    impl fmt::Display for ConstraintViolation {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            write!(f, "duplicate key value violates \"{}\"", self.0)
+        }
+    }
+
+    impl StdError for ConstraintViolation {}
+
+    impl DatabaseError for ConstraintViolation {
+        fn message(&self) -> &str {
+            "duplicate key value"
+        }
+        fn constraint(&self) -> Option<&str> {
+            Some(self.0)
+        }
+        fn as_error(&self) -> &(dyn StdError + Send + Sync + 'static) {
+            self
+        }
+        fn as_error_mut(&mut self) -> &mut (dyn StdError + Send + Sync + 'static) {
+            self
+        }
+        fn into_error(self: Box<Self>) -> Box<dyn StdError + Send + Sync + 'static> {
+            self
+        }
+        fn kind(&self) -> ErrorKind {
+            ErrorKind::UniqueViolation
+        }
+    }
+
+    fn violation(constraint: &'static str) -> sqlx::Error {
+        sqlx::Error::Database(Box::new(ConstraintViolation(constraint)))
+    }
+
+    #[test]
+    fn used_idempotency_key_is_a_conflict() {
+        assert!(matches!(
+            AppError::from(violation(IDEMPOTENCY_KEY_INDEX)),
+            AppError::IdempotencyKeyConflict(_)
+        ));
+    }
+
+    #[test]
+    fn other_constraint_is_a_database_error() {
+        assert!(matches!(
+            AppError::from(violation("transactions_pkey")),
+            AppError::DatabaseError(_)
+        ));
+    }
+
+    #[test]
+    fn non_database_error_is_a_database_error() {
+        assert!(matches!(
+            AppError::from(sqlx::Error::RowNotFound),
+            AppError::DatabaseError(_)
+        ));
     }
 }
