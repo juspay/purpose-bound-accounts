@@ -138,13 +138,19 @@ pub struct WithdrawalRequest {
     pub amount: u64,
     pub idempotency_key: Option<String>,
     pub gateway_ref: Option<String>,
+    #[serde(default)]
+    pub pending: bool,
+    /// Wider than a timeout can be, so an out-of-range value reaches the
+    /// range check (`Settlement::try_new`, 400) instead of failing to parse.
+    pub timeout_seconds: Option<i64>,
     pub destination_ifsc: Option<String>,
     pub destination_account_masked: Option<String>,
     pub destination_vpa: Option<String>,
 }
 
-/// The withdrawal a request asks for. A malformed destination is a
-/// `ValidationError` naming the field.
+/// The withdrawal a request asks for. A malformed destination, or a timeout
+/// without `pending` or out of range, is a `ValidationError` naming the
+/// field.
 impl<'a> TryFrom<&'a WithdrawalRequest> for crate::service::withdrawal_common::NewWithdrawal<'a> {
     type Error = crate::error::AppError;
 
@@ -157,6 +163,10 @@ impl<'a> TryFrom<&'a WithdrawalRequest> for crate::service::withdrawal_common::N
         .map_err(crate::error::AppError::Validation)?;
         Ok(Self {
             amount: req.amount,
+            settlement: crate::domain::transaction::Settlement::try_new(
+                req.pending,
+                req.timeout_seconds,
+            )?,
             destination,
             gateway_ref: req.gateway_ref.as_deref(),
             idempotency_key: req.idempotency_key.as_deref(),
@@ -615,6 +625,7 @@ mod refund_deposit_request_tests {
 #[cfg(test)]
 mod withdrawal_request_tests {
     use super::WithdrawalRequest;
+    use crate::domain::transaction::Settlement;
     use crate::error::AppError;
     use crate::service::withdrawal_common::NewWithdrawal;
 
@@ -631,10 +642,10 @@ mod withdrawal_request_tests {
     }
 
     #[test]
-    fn a_withdrawal_request_without_the_new_fields_has_no_destination() {
+    fn a_withdrawal_request_without_the_new_fields_withdraws_at_once() {
         let req = request(r#"{"amount": 100, "gateway_ref": "payout-1"}"#);
         let w = NewWithdrawal::try_from(&req).unwrap();
-        assert_eq!(w.amount, 100);
+        assert_eq!((w.amount, w.settlement), (100, Settlement::Immediate));
         assert!(w.destination.is_empty());
         assert_eq!(w.gateway_ref, Some("payout-1"));
         assert_eq!(w.idempotency_key, None);
@@ -645,5 +656,26 @@ mod withdrawal_request_tests {
         let req = request(r#"{"amount": 100, "destination_vpa": "holder"}"#);
         let message = validation_message(&req);
         assert!(message.contains("destination_vpa"), "{message}");
+    }
+
+    #[test]
+    fn a_timeout_out_of_range_still_parses_so_the_range_check_answers() {
+        let req = request(r#"{"amount": 100, "pending": true, "timeout_seconds": 3000000000}"#);
+        assert_eq!(req.timeout_seconds, Some(3_000_000_000));
+        let message = validation_message(&req);
+        assert!(
+            message.contains("timeout_seconds must be between 1 and 2147483647"),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn a_timeout_without_pending_is_a_validation_error() {
+        let req = request(r#"{"amount": 100, "timeout_seconds": 60}"#);
+        let message = validation_message(&req);
+        assert!(
+            message.contains("only valid when pending=true"),
+            "{message}"
+        );
     }
 }

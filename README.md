@@ -38,8 +38,12 @@ PostgreSQL (account metadata)  +  TigerBeetle (ledger / balances)
 | `POST` | `/accounts/{id}/deposits` | Deposit funds (auto-routed to self/others pool) |
 | `POST` | `/accounts/{id}/payments` | Pay a merchant (MCC-validated, others-first splitting) |
 | `POST` | `/accounts/{id}/withdrawals` | Withdraw from self-pool only |
-| `POST` | `/pb-accounts/{id}/withdrawals` | Withdraw from the self pool; stores the destination (IFSC and masked account number, or VPA) |
-| `POST` | `/normal-accounts/{id}/withdrawals` | Withdraw from a normal account; stores the destination |
+| `POST` | `/pb-accounts/{id}/withdrawals` | Withdraw from the self pool, at once or with `pending` behind a hold; stores the destination (IFSC and masked account number, or VPA) |
+| `POST` | `/pb-accounts/{id}/withdrawals/{id}/post` | Post a pending PB withdrawal (the payout succeeded) |
+| `POST` | `/pb-accounts/{id}/withdrawals/{id}/void` | Void a pending PB withdrawal (the payout failed) |
+| `POST` | `/normal-accounts/{id}/withdrawals` | Withdraw from a normal account, at once or with `pending` behind a hold; stores the destination |
+| `POST` | `/normal-accounts/{id}/withdrawals/{id}/post` | Post a pending normal-account withdrawal (the payout succeeded) |
+| `POST` | `/normal-accounts/{id}/withdrawals/{id}/void` | Void a pending normal-account withdrawal (the payout failed) |
 | `POST` | `/normal-accounts/{id}/transfers/{id}/reverse` | Reverse a posted transfer in whole or in part; multiple partials allowed (admin) |
 | `POST` | `/pb-accounts/{id}/payments/{id}/refund` | Refund a settled PB payment in whole or in part; multiple partials allowed (admin) |
 | `POST` | `/pb-accounts/{id}/deposits/{id}/refund` | Refund a posted deposit to its funding source, in whole or in part; multiple partials allowed; `pending` places a hold |
@@ -48,7 +52,8 @@ PostgreSQL (account metadata)  +  TigerBeetle (ledger / balances)
 
 **Errors.** Every error returns `{"error": "<name>", "message": "<text>"}` and an `x-amzn-errortype` header with the same name: its Smithy error shape, for example `AccountNotActiveError`. The generated SDK uses the header to return typed errors, and the Smithy model lists every error each operation can return.
 
-**Holds.** A pending deposit, transfer, reversal or refund is a hold. Posting or voiding it follows TigerBeetle:
+**Holds.** A pending deposit, transfer, reversal, refund or withdrawal is a hold. Posting or voiding it follows TigerBeetle:
+- A posted payment refund or withdrawal reads `settled`; any other posted hold reads `posted`.
 - Repeating the same action returns the hold unchanged.
 - The opposite action returns `409 TransactionNotPending`.
 - An expired hold is voided: posting it returns 409, voiding it returns the voided hold.

@@ -19,7 +19,7 @@ impl crate::operation::withdraw_from_pb_account::builders::WithdrawFromPbAccount
                 }
 /// Fluent builder constructing a request to `WithdrawFromPBAccount`.
 ///
-/// Withdraw money from the self pool to a bank account outside PBA. Only the self pool can be withdrawn. Debits the self pool and credits the withdrawal settlement account. The account must allow money out (active or settling). If the self pool can give less than the amount now (its balance minus open holds), returns InsufficientFunds with the available amount. The destination fields record where the money goes; PBA stores and returns them and moves no real money. Put the payout reference in `gateway_ref`. Repeating a request with the same `idempotency_key` returns the first withdrawal, whatever `gateway_ref` the repeat sends. The same key with a different amount or destination returns IdempotencyKeyConflict.
+/// Withdraw money from the self pool to a bank account outside PBA. Only the self pool can be withdrawn. Debits the self pool and credits the withdrawal settlement account. The account must allow money out (active or settling). If the self pool can give less than the amount now (its balance minus open holds), returns InsufficientFunds with the available amount. Without `pending`, the withdrawal is made at once and is `settled`. With `pending`, it is a hold that reserves the money: post it with PostPBAccountWithdrawal when the payout succeeds, void it with VoidPBAccountWithdrawal when it fails. A hold neither posted nor voided within `timeout_seconds` (default: the service's hold timeout) expires and is voided. The destination fields record where the money goes; PBA stores and returns them and moves no real money. Put the payout reference in `gateway_ref`. Repeating a request with the same `idempotency_key` returns the first withdrawal as it is now, whatever `pending`, `timeout_seconds` and `gateway_ref` the repeat sends. A hold may since have been posted, voided or expired, so read `status`. The same key with a different amount or destination returns IdempotencyKeyConflict.
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct WithdrawFromPBAccountFluentBuilder {
                 handle: ::std::sync::Arc<crate::client::Handle>,
@@ -151,6 +151,34 @@ impl WithdrawFromPBAccountFluentBuilder {
     #[allow(missing_docs)] // documentation missing in model
     pub fn get_gateway_ref(&self) -> &::std::option::Option<::std::string::String> {
                     self.inner.get_gateway_ref()
+                }
+    /// Place a hold instead of withdrawing at once. A hold's `amount` must be more than 0.
+    pub fn pending(mut self, input: bool) -> Self {
+                    self.inner = self.inner.pending(input);
+                    self
+                }
+    /// Place a hold instead of withdrawing at once. A hold's `amount` must be more than 0.
+    pub fn set_pending(mut self, input: ::std::option::Option<bool>) -> Self {
+                    self.inner = self.inner.set_pending(input);
+                    self
+                }
+    /// Place a hold instead of withdrawing at once. A hold's `amount` must be more than 0.
+    pub fn get_pending(&self) -> &::std::option::Option<bool> {
+                    self.inner.get_pending()
+                }
+    /// Seconds until the hold expires, from 1 to 2147483647; only with `pending: true`. Defaults to the service's hold timeout.
+    pub fn timeout_seconds(mut self, input: i32) -> Self {
+                    self.inner = self.inner.timeout_seconds(input);
+                    self
+                }
+    /// Seconds until the hold expires, from 1 to 2147483647; only with `pending: true`. Defaults to the service's hold timeout.
+    pub fn set_timeout_seconds(mut self, input: ::std::option::Option<i32>) -> Self {
+                    self.inner = self.inner.set_timeout_seconds(input);
+                    self
+                }
+    /// Seconds until the hold expires, from 1 to 2147483647; only with `pending: true`. Defaults to the service's hold timeout.
+    pub fn get_timeout_seconds(&self) -> &::std::option::Option<i32> {
+                    self.inner.get_timeout_seconds()
                 }
     /// IFSC of the bank account the money goes to. Give it with `destination_account_masked`.
     pub fn destination_ifsc(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {

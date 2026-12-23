@@ -13,10 +13,10 @@ use crate::service::idempotency::{check_replay, ReplayFingerprint};
 impl NewWithdrawal<'_> {
     /// Returns `existing`, the row `key` already made, if this request,
     /// sent with `key` to the account `account_id` of `account_kind`, matches
-    /// it: the same account, amount and destination. `gateway_ref` is not
-    /// compared. A key another operation used (a deposit, a payment …)
-    /// differs by its type. Anything else is `IdempotencyKeyConflict`, naming
-    /// the field.
+    /// it: the same account, amount and destination. The settlement and
+    /// `gateway_ref` are not compared. A key another operation used (a
+    /// deposit, a payment …) differs by its type. Anything else is
+    /// `IdempotencyKeyConflict`, naming the field.
     pub(super) fn replay(
         &self,
         existing: TransactionRecord,
@@ -79,7 +79,7 @@ fn destination_fields(destination: &Destination) -> Vec<(&'static str, String)> 
 mod tests {
     use super::super::tests::{bank_account, same_request, withdrawal_row, ACCOUNT, WITHDRAWAL};
     use super::*;
-    use crate::domain::transaction::{TransactionDirection, TransactionStatus};
+    use crate::domain::transaction::{Settlement, TransactionDirection, TransactionStatus};
 
     fn replay_pb(
         existing: TransactionRecord,
@@ -103,8 +103,11 @@ mod tests {
     }
 
     #[test]
-    fn the_payout_reference_is_not_compared() {
+    fn the_settlement_and_the_payout_reference_are_not_compared() {
         let request = NewWithdrawal {
+            settlement: Settlement::Pending {
+                timeout_seconds: Some(60),
+            },
             gateway_ref: Some("payout-2"),
             ..same_request()
         };

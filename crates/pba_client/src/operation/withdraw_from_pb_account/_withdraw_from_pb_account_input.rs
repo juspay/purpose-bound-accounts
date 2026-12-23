@@ -11,6 +11,10 @@ pub struct WithdrawFromPbAccountInput  {
     pub idempotency_key: ::std::option::Option<::std::string::String>,
     #[allow(missing_docs)] // documentation missing in model
     pub gateway_ref: ::std::option::Option<::std::string::String>,
+    /// Place a hold instead of withdrawing at once. A hold's `amount` must be more than 0.
+    pub pending: ::std::option::Option<bool>,
+    /// Seconds until the hold expires, from 1 to 2147483647; only with `pending: true`. Defaults to the service's hold timeout.
+    pub timeout_seconds: ::std::option::Option<i32>,
     /// IFSC of the bank account the money goes to. Give it with `destination_account_masked`.
     pub destination_ifsc: ::std::option::Option<::std::string::String>,
     /// That bank account's number, masked (at most 20 characters).
@@ -34,6 +38,14 @@ impl  WithdrawFromPbAccountInput  {
     #[allow(missing_docs)] // documentation missing in model
     pub fn gateway_ref(&self) -> ::std::option::Option<&str> {
         self.gateway_ref.as_deref()
+    }
+    /// Place a hold instead of withdrawing at once. A hold's `amount` must be more than 0.
+    pub fn pending(&self) -> ::std::option::Option<bool> {
+        self.pending
+    }
+    /// Seconds until the hold expires, from 1 to 2147483647; only with `pending: true`. Defaults to the service's hold timeout.
+    pub fn timeout_seconds(&self) -> ::std::option::Option<i32> {
+        self.timeout_seconds
     }
     /// IFSC of the bank account the money goes to. Give it with `destination_account_masked`.
     pub fn destination_ifsc(&self) -> ::std::option::Option<&str> {
@@ -63,6 +75,8 @@ pub struct WithdrawFromPbAccountInputBuilder {
     pub(crate) amount: ::std::option::Option<i64>,
     pub(crate) idempotency_key: ::std::option::Option<::std::string::String>,
     pub(crate) gateway_ref: ::std::option::Option<::std::string::String>,
+    pub(crate) pending: ::std::option::Option<bool>,
+    pub(crate) timeout_seconds: ::std::option::Option<i32>,
     pub(crate) destination_ifsc: ::std::option::Option<::std::string::String>,
     pub(crate) destination_account_masked: ::std::option::Option<::std::string::String>,
     pub(crate) destination_vpa: ::std::option::Option<::std::string::String>,
@@ -122,6 +136,32 @@ impl WithdrawFromPbAccountInputBuilder {
     pub fn get_gateway_ref(&self) -> &::std::option::Option<::std::string::String> {
         &self.gateway_ref
     }
+    /// Place a hold instead of withdrawing at once. A hold's `amount` must be more than 0.
+    pub fn pending(mut self, input: bool) -> Self {
+        self.pending = ::std::option::Option::Some(input);
+        self
+    }
+    /// Place a hold instead of withdrawing at once. A hold's `amount` must be more than 0.
+    pub fn set_pending(mut self, input: ::std::option::Option<bool>) -> Self {
+        self.pending = input; self
+    }
+    /// Place a hold instead of withdrawing at once. A hold's `amount` must be more than 0.
+    pub fn get_pending(&self) -> &::std::option::Option<bool> {
+        &self.pending
+    }
+    /// Seconds until the hold expires, from 1 to 2147483647; only with `pending: true`. Defaults to the service's hold timeout.
+    pub fn timeout_seconds(mut self, input: i32) -> Self {
+        self.timeout_seconds = ::std::option::Option::Some(input);
+        self
+    }
+    /// Seconds until the hold expires, from 1 to 2147483647; only with `pending: true`. Defaults to the service's hold timeout.
+    pub fn set_timeout_seconds(mut self, input: ::std::option::Option<i32>) -> Self {
+        self.timeout_seconds = input; self
+    }
+    /// Seconds until the hold expires, from 1 to 2147483647; only with `pending: true`. Defaults to the service's hold timeout.
+    pub fn get_timeout_seconds(&self) -> &::std::option::Option<i32> {
+        &self.timeout_seconds
+    }
     /// IFSC of the bank account the money goes to. Give it with `destination_account_masked`.
     pub fn destination_ifsc(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
         self.destination_ifsc = ::std::option::Option::Some(input.into());
@@ -172,6 +212,10 @@ impl WithdrawFromPbAccountInputBuilder {
                 idempotency_key: self.idempotency_key
                 ,
                 gateway_ref: self.gateway_ref
+                ,
+                pending: self.pending
+                ,
+                timeout_seconds: self.timeout_seconds
                 ,
                 destination_ifsc: self.destination_ifsc
                 ,

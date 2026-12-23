@@ -330,6 +330,28 @@ pub async fn withdraw(
     Ok((axum::http::StatusCode::CREATED, Json(result.into())))
 }
 
+pub async fn post_withdrawal(
+    State(state): State<AppState>,
+    Path((account_id, withdrawal_id)): Path<(Uuid, Uuid)>,
+) -> Result<Json<WithdrawalResponse>, AppError> {
+    let result = state
+        .pb_withdrawal_service
+        .post_withdrawal(account_id, withdrawal_id)
+        .await?;
+    Ok(Json(result.into()))
+}
+
+pub async fn void_withdrawal(
+    State(state): State<AppState>,
+    Path((account_id, withdrawal_id)): Path<(Uuid, Uuid)>,
+) -> Result<Json<WithdrawalResponse>, AppError> {
+    let result = state
+        .pb_withdrawal_service
+        .void_withdrawal(account_id, withdrawal_id)
+        .await?;
+    Ok(Json(result.into()))
+}
+
 // ── Transactions ──
 
 pub async fn list_transactions(

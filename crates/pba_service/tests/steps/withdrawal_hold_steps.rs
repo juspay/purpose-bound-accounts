@@ -1,6 +1,9 @@
 //! Steps for the PB and normal-account withdrawal operations
-//! (`WithdrawFromPBAccount`, `WithdrawFromNormalAccount`). Each records the
+//! (`WithdrawFromPBAccount`, `WithdrawFromNormalAccount` and their post and
+//! void), which withdraw at once or behind a hold. Each records the
 //! withdrawal it got back (`world.last_withdrawal`) or the error.
+
+use std::str::FromStr;
 
 use cucumber::{then, when};
 
@@ -8,19 +11,49 @@ use super::reversal_steps::single_attempt;
 use crate::common::AccountKind;
 use crate::PbaWorld;
 
+/// Post or void, as the features write it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Action {
+    Post,
+    Void,
+}
+
+impl FromStr for Action {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "post" => Ok(Self::Post),
+            "void" => Ok(Self::Void),
+            other => Err(format!("Unknown action {other:?}")),
+        }
+    }
+}
+
 /// One withdrawal a step asks for.
 #[derive(Debug, Clone, Default)]
 struct Ask {
     amount: i64,
+    pending: bool,
+    timeout_seconds: Option<i32>,
     idempotency_key: Option<String>,
     ifsc: Option<String>,
     account: Option<String>,
+    vpa: Option<String>,
 }
 
 impl Ask {
     fn now(amount: i64) -> Self {
         Self {
             amount,
+            ..Self::default()
+        }
+    }
+
+    fn hold(amount: i64) -> Self {
+        Self {
+            amount,
+            pending: true,
             ..Self::default()
         }
     }
@@ -89,13 +122,42 @@ async fn withdraw_pb(world: &mut PbaWorld, ask: Ask) {
         .withdraw_from_pb_account()
         .account_id(pb_id(world))
         .amount(ask.amount)
+        .pending(ask.pending)
+        .set_timeout_seconds(ask.timeout_seconds)
         .set_idempotency_key(ask.idempotency_key)
         .set_destination_ifsc(ask.ifsc)
         .set_destination_account_masked(ask.account)
+        .set_destination_vpa(ask.vpa)
         .send()
         .await
         .map(|out| seen!(out))
         .map_err(|e| crate::pba_error(&e));
+    record(world, result);
+}
+
+/// Posts or voids the last withdrawal through the PB routes, on the PB
+/// account `account`.
+async fn resolve_pb(world: &mut PbaWorld, action: Action, account: String) {
+    let client = world.client.clone();
+    let withdrawal = withdrawal_id(world);
+    let result = match action {
+        Action::Post => client
+            .post_pb_account_withdrawal()
+            .account_id(account)
+            .withdrawal_id(withdrawal)
+            .send()
+            .await
+            .map(|out| seen!(out))
+            .map_err(|e| crate::pba_error(&e)),
+        Action::Void => client
+            .void_pb_account_withdrawal()
+            .account_id(account)
+            .withdrawal_id(withdrawal)
+            .send()
+            .await
+            .map(|out| seen!(out))
+            .map_err(|e| crate::pba_error(&e)),
+    };
     record(world, result);
 }
 
@@ -149,6 +211,54 @@ async fn withdraw_from_pb_to_bank_with_key(
     withdraw_pb(world, ask).await;
 }
 
+#[when(regex = r"^I (?:attempt to )?place a hold to withdraw (\d+) paisa from the PB account$")]
+async fn hold_from_pb(world: &mut PbaWorld, amount: i64) {
+    withdraw_pb(world, Ask::hold(amount)).await;
+}
+
+#[when(
+    regex = r"^I place a hold to withdraw (\d+) paisa from the PB account with timeout (\d+) seconds?$"
+)]
+async fn hold_from_pb_with_timeout(world: &mut PbaWorld, amount: i64, timeout_seconds: i32) {
+    let ask = Ask {
+        timeout_seconds: Some(timeout_seconds),
+        ..Ask::hold(amount)
+    };
+    withdraw_pb(world, ask).await;
+}
+
+#[when(
+    regex = r#"^I (?:attempt to )?place a hold to withdraw (\d+) paisa from the PB account to VPA "([^"]*)"$"#
+)]
+async fn hold_from_pb_to_vpa(world: &mut PbaWorld, amount: i64, vpa: String) {
+    let ask = Ask {
+        vpa: Some(vpa),
+        ..Ask::hold(amount)
+    };
+    withdraw_pb(world, ask).await;
+}
+
+#[when(regex = r"^I (?:attempt to )?(post|void) the PB withdrawal$")]
+async fn resolve_pb_withdrawal(world: &mut PbaWorld, action: Action) {
+    let account = pb_id(world);
+    resolve_pb(world, action, account).await;
+}
+
+#[when("I attempt to post the last deposit as a PB withdrawal")]
+async fn post_deposit_as_pb_withdrawal(world: &mut PbaWorld) {
+    let deposit = world.last_deposit_id.clone().expect("No deposit recorded");
+    let result = world
+        .client
+        .post_pb_account_withdrawal()
+        .account_id(pb_id(world))
+        .withdrawal_id(deposit)
+        .send()
+        .await
+        .map(|out| seen!(out))
+        .map_err(|e| crate::pba_error(&e));
+    record(world, result);
+}
+
 #[then(regex = r#"^the withdrawal is "([^"]*)"$"#)]
 async fn withdrawal_is(world: &mut PbaWorld, expected: String) {
     let seen = last_withdrawal(world);
@@ -166,6 +276,20 @@ async fn destination_is_bank(world: &mut PbaWorld, ifsc: String, account: String
             seen.vpa.as_deref()
         ),
         (Some(ifsc.as_str()), Some(account.as_str()), None),
+        "{seen:?}"
+    );
+}
+
+#[then(regex = r#"^the withdrawal's destination is VPA "([^"]*)"$"#)]
+async fn destination_is_vpa(world: &mut PbaWorld, vpa: String) {
+    let seen = last_withdrawal(world);
+    assert_eq!(
+        (
+            seen.ifsc.as_deref(),
+            seen.account.as_deref(),
+            seen.vpa.as_deref()
+        ),
+        (None, None, Some(vpa.as_str())),
         "{seen:?}"
     );
 }
@@ -233,13 +357,41 @@ async fn withdraw_normal(world: &mut PbaWorld, ask: Ask) {
         .withdraw_from_normal_account()
         .account_id(normal_id(world))
         .amount(ask.amount)
+        .pending(ask.pending)
+        .set_timeout_seconds(ask.timeout_seconds)
         .set_idempotency_key(ask.idempotency_key)
         .set_destination_ifsc(ask.ifsc)
         .set_destination_account_masked(ask.account)
+        .set_destination_vpa(ask.vpa)
         .send()
         .await
         .map(|out| seen!(out))
         .map_err(|e| crate::pba_error(&e));
+    record(world, result);
+}
+
+/// Posts or voids the last withdrawal through the normal-account routes.
+async fn resolve_normal(world: &mut PbaWorld, action: Action) {
+    let client = world.client.clone();
+    let (account, withdrawal) = (normal_id(world), withdrawal_id(world));
+    let result = match action {
+        Action::Post => client
+            .post_normal_account_withdrawal()
+            .account_id(account)
+            .withdrawal_id(withdrawal)
+            .send()
+            .await
+            .map(|out| seen!(out))
+            .map_err(|e| crate::pba_error(&e)),
+        Action::Void => client
+            .void_normal_account_withdrawal()
+            .account_id(account)
+            .withdrawal_id(withdrawal)
+            .send()
+            .await
+            .map(|out| seen!(out))
+            .map_err(|e| crate::pba_error(&e)),
+    };
     record(world, result);
 }
 
@@ -274,6 +426,82 @@ async fn withdraw_from_normal_to_bank(
         ..Ask::now(amount)
     };
     withdraw_normal(world, ask).await;
+}
+
+#[when(regex = r"^I (?:attempt to )?place a hold to withdraw (\d+) paisa from the normal account$")]
+async fn hold_from_normal(world: &mut PbaWorld, amount: i64) {
+    withdraw_normal(world, Ask::hold(amount)).await;
+}
+
+#[when(
+    regex = r"^I place a hold to withdraw (\d+) paisa from the normal account with timeout (\d+) seconds?$"
+)]
+async fn hold_from_normal_with_timeout(world: &mut PbaWorld, amount: i64, timeout_seconds: i32) {
+    let ask = Ask {
+        timeout_seconds: Some(timeout_seconds),
+        ..Ask::hold(amount)
+    };
+    withdraw_normal(world, ask).await;
+}
+
+#[when(
+    regex = r#"^I (?:attempt to )?place a hold to withdraw (\d+) paisa from the normal account to VPA "([^"]*)"$"#
+)]
+async fn hold_from_normal_to_vpa(world: &mut PbaWorld, amount: i64, vpa: String) {
+    let ask = Ask {
+        vpa: Some(vpa),
+        ..Ask::hold(amount)
+    };
+    withdraw_normal(world, ask).await;
+}
+
+#[when(regex = r"^I (?:attempt to )?(post|void) the normal withdrawal$")]
+async fn resolve_normal_withdrawal(world: &mut PbaWorld, action: Action) {
+    resolve_normal(world, action).await;
+}
+
+/// The PB route with the normal account's id: the row is found on that
+/// account, but it isn't a PB withdrawal.
+#[when("I attempt to post the normal withdrawal through the PB withdrawal endpoint")]
+async fn post_normal_withdrawal_through_pb_route(world: &mut PbaWorld) {
+    let account = normal_id(world);
+    resolve_pb(world, Action::Post, account).await;
+}
+
+/// A withdrawal from the PB or normal account, as `kind` names it.
+async fn withdraw_from(world: &mut PbaWorld, kind: AccountKind, ask: Ask) {
+    match kind {
+        AccountKind::Pb => withdraw_pb(world, ask).await,
+        AccountKind::Normal => withdraw_normal(world, ask).await,
+    }
+}
+
+/// A withdrawal made at once that names a hold's timeout.
+#[when(
+    regex = r"^I attempt to withdraw (\d+) paisa from the (PB|normal) account with timeout (\d+) seconds?$"
+)]
+async fn withdraw_at_once_with_timeout(
+    world: &mut PbaWorld,
+    amount: i64,
+    kind: AccountKind,
+    timeout_seconds: i32,
+) {
+    let ask = Ask {
+        timeout_seconds: Some(timeout_seconds),
+        ..Ask::now(amount)
+    };
+    withdraw_from(world, kind, ask).await;
+}
+
+#[when(
+    regex = r#"^I place a hold to withdraw (\d+) paisa from the (PB|normal) account with idempotency key "([^"]*)"$"#
+)]
+async fn hold_with_key(world: &mut PbaWorld, amount: i64, kind: AccountKind, key: String) {
+    let ask = Ask {
+        idempotency_key: Some(key),
+        ..Ask::hold(amount)
+    };
+    withdraw_from(world, kind, ask).await;
 }
 
 /// Sends one withdrawal of `amount` from the PB or normal account `account`

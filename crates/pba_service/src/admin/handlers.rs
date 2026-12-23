@@ -9,7 +9,7 @@ use uuid::Uuid;
 use crate::domain::banking::{AccountNumber, Ifsc};
 use crate::domain::destination::Destination;
 use crate::domain::purpose::PurposeType;
-use crate::domain::transaction::{TransactionRecord, TransactionStatus};
+use crate::domain::transaction::{Settlement, TransactionRecord, TransactionStatus};
 use crate::service::withdrawal_common::NewWithdrawal;
 use crate::AppState;
 
@@ -749,6 +749,7 @@ pub async fn process_withdrawal(
     let gateway_ref = form.gateway_ref.as_deref().filter(|s| !s.is_empty());
     let request = NewWithdrawal {
         amount: form.amount,
+        settlement: Settlement::Immediate,
         destination: Destination::default(),
         gateway_ref,
         idempotency_key: None,

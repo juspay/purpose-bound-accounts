@@ -21,6 +21,12 @@ pub fn ser_withdraw_from_pb_account_input_input(
     if let Some(var_6) = &input.idempotency_key {
         object.key("idempotency_key").string(var_6.as_str());
     }
+    if let Some(var_7) = &input.pending {
+        object.key("pending").boolean(*var_7);
+    }
+    if let Some(var_8) = &input.timeout_seconds {
+        object.key("timeout_seconds").number(#[allow(clippy::useless_conversion)]::aws_smithy_types::Number::NegInt((*var_8).into()));
+    }
     Ok(())
 }
 
