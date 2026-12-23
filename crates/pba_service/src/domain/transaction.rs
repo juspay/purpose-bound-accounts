@@ -147,6 +147,11 @@ impl Settlement {
     }
 }
 
+/// An amount in paisa as rupees, with two decimals: `12345` is `123.45`.
+pub fn format_paisa(paisa: u64) -> String {
+    format!("{}.{:02}", paisa / 100, paisa % 100)
+}
+
 #[derive(Debug, Clone)]
 pub struct TransactionRecord {
     pub id: Uuid,
@@ -187,7 +192,7 @@ impl TransactionRecord {
     }
 
     pub fn amount_display(&self) -> String {
-        format!("{}.{:02}", self.amount / 100, self.amount % 100)
+        format_paisa(self.amount)
     }
 
     pub fn type_label(&self) -> &'static str {
@@ -373,6 +378,13 @@ mod tests {
             TransactionType::Transfer.posted_status(),
             TransactionStatus::Posted
         );
+    }
+
+    #[test]
+    fn paisa_show_as_rupees_with_two_decimals() {
+        assert_eq!(format_paisa(0), "0.00");
+        assert_eq!(format_paisa(5), "0.05");
+        assert_eq!(format_paisa(12345), "123.45");
     }
 
     #[test]

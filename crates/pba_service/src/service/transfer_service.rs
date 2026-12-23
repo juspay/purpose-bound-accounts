@@ -321,7 +321,7 @@ impl TransferService {
     /// A row on this account that isn't a transfer is reported as not found,
     /// the same rule the deposit routes apply to rows that aren't deposits.
     /// The accounts' status is checked only while the hold is still pending.
-    async fn resolve_transfer(
+    pub async fn resolve_transfer(
         &self,
         source_normal_id: Uuid,
         transfer_id: Uuid,

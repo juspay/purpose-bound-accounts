@@ -40,6 +40,11 @@ async fn send_form_twice(world: &mut UiWorld, form_selector: &str, amount_paisa:
     );
 }
 
+#[when(regex = r"^I send the reverse form twice with amount (\d+)$")]
+async fn send_reverse_form_twice(world: &mut UiWorld, amount_paisa: u64) {
+    send_form_twice(world, "form[action$='/reverse']", amount_paisa).await;
+}
+
 #[when(regex = r"^I send the refund form twice with amount (\d+)$")]
 async fn send_refund_form_twice(world: &mut UiWorld, amount_paisa: u64) {
     send_form_twice(world, "form[action$='/refund']", amount_paisa).await;

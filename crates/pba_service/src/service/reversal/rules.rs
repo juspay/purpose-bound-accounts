@@ -68,7 +68,7 @@ impl TransactionRecord {
 
     /// What is left to reverse of this transfer, given its reversals. The
     /// same rule as `TransactionRepo::sum_reversals_of_in_tx`, for rows read
-    /// without the original's row lock: replays.
+    /// without the original's row lock: replays and the admin pages.
     pub fn remaining_reversible(&self, reversals: &[TransactionRecord]) -> u64 {
         let reversed: u64 = reversals
             .iter()

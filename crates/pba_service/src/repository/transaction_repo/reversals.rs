@@ -9,33 +9,6 @@ use crate::domain::transaction::TransactionRecord;
 use crate::error::AppError;
 
 impl TransactionRepo {
-    /// One of the pending or posted reversal rows, if any, whose
-    /// `reverses_transaction_id` matches the given original transfer's
-    /// source-side row id: the normal-side row of a reversal (the only row in a
-    /// reversal pair that carries `reverses_transaction_id`).
-    pub async fn find_reversal_of(
-        &self,
-        original_source_id: Uuid,
-    ) -> Result<Option<TransactionRecord>, AppError> {
-        let row = sqlx::query_as::<_, TransactionRow>(
-            r#"
-            SELECT id, account_id, account_kind, type, status, amount, pool, direction,
-                   source_ifsc, source_account, gateway_ref, timeout_seconds,
-                   merchant_id, merchant_mcc, description, funding_type,
-                   tb_transfer_id::text as tb_transfer_id, idempotency_key, correlation_id,
-                   reverses_transaction_id, created_at, updated_at
-            FROM transactions
-            WHERE reverses_transaction_id = $1
-              AND status IN ('pending', 'posted')
-            "#,
-        )
-        .bind(original_source_id)
-        .fetch_optional(&self.pool)
-        .await?;
-
-        Ok(row.map(|r| r.into_domain()))
-    }
-
     /// Every row that reverses `original_row_id`, oldest first, whatever its
     /// type and status: the legs of a payment refund, the normal-side row of a
     /// transfer reversal.

@@ -4,7 +4,7 @@
 {% block breadcrumb %}<a href="{{ prefix }}/admin">PBA Admin</a> <span class="sep">/</span> <a href="{{ prefix }}/admin/normal-accounts">Normal Accounts</a> <span class="sep">/</span> <a href="{{ prefix }}/admin/normal-accounts/{{ source_account_id }}" class="mono">{{ source_account_id }}</a> <span class="sep">/</span> <span class="current">Transfer</span>{% endblock %}
 
 {% block content %}
-<div class="page-header">
+<div class="page-header" data-transfer-id="{{ transfer_id }}">
     <div>
         <h1 class="page-title">Transfer Detail</h1>
         <p class="page-subtitle mono">{{ transfer_id }}</p>
@@ -19,11 +19,15 @@
         </form>
         {% endif %}
         {% if can_reverse %}
-        <a href="{{ prefix }}/admin/transfers/{{ transfer_id }}/reverse" role="button" class="btn-sm outline" style="color: var(--danger); border-color: var(--danger);">Reverse</a>
+        <a href="{{ prefix }}/admin/transfers/{{ transfer_id }}/reverse" role="button" class="btn-sm outline" style="color: var(--danger); border-color: var(--danger);">Reverse (₹{{ remaining }} left)</a>
         {% endif %}
         <a href="{{ prefix }}/admin/normal-accounts/{{ source_account_id }}" role="button" class="outline">← Back to account</a>
     </div>
 </div>
+
+{% if let Some(failure) = action_error %}
+<div class="error-box" id="action-error"><strong>{{ failure.action }} failed:</strong> {{ failure.message }}</div>
+{% endif %}
 
 <div class="grid">
     <article class="stat-card {% if status == "posted" %}stat-success{% else if status == "pending" %}stat-warn{% else if status == "voided" %}stat-danger{% else %}stat-primary{% endif %}">
@@ -74,12 +78,44 @@
     </div>
 </article>
 
-{% if let Some(rid) = reversed_by_id %}
+{% if let Some(reversals) = reversals %}
+{% if !reversals.is_empty() %}
 <article>
-    <header>Reversed</header>
-    <p>This transfer has been reversed:
-        <a href="{{ prefix }}/admin/transactions/{{ rid }}" class="mono">{{ rid }}</a>
-    </p>
+    <header>Reversals — ₹<span id="remaining-reversible">{{ remaining }}</span> left to reverse</header>
+    <p class="muted">Reversed by the transactions below, oldest first. Pending reversals count toward the amount reversed; a voided one frees its amount.</p>
+    <table>
+        <thead>
+            <tr><th>When</th><th>Amount</th><th>Status</th><th>Reversal id</th><th>Actions</th></tr>
+        </thead>
+        <tbody>
+            {% for r in reversals %}
+            <tr data-reversal-id="{{ r.id }}" data-status="{{ r.status }}">
+                <td>{{ r.created_at }}</td>
+                <td>{% if r.status == "voided" %}<s>₹{{ r.amount }}</s>{% else %}₹{{ r.amount }}{% endif %}</td>
+                <td><span class="{{ r.status_class }}">{{ r.status }}</span></td>
+                <td><a href="{{ prefix }}/admin/transactions/{{ r.id }}" class="mono">{{ r.id }}</a></td>
+                <td>
+                    {% if r.is_pending %}
+                    <form method="post" action="{{ prefix }}/admin/transfers/{{ r.id }}/void" class="inline-form">
+                        <input type="hidden" name="return_to" value="/admin/transfers/{{ transfer_id }}">
+                        <button type="submit" class="btn-sm outline" style="color: var(--danger); border-color: var(--danger);">Void</button>
+                    </form>
+                    <form method="post" action="{{ prefix }}/admin/transfers/{{ r.id }}/post" class="inline-form">
+                        <input type="hidden" name="return_to" value="/admin/transfers/{{ transfer_id }}">
+                        <button type="submit" class="btn-sm" style="background: var(--success);">Post</button>
+                    </form>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</article>
+{% endif %}
+{% else %}
+<article style="border-left: 4px solid var(--pico-color-amber-500); padding: 1rem;">
+    <strong>Reversal data unavailable.</strong>
+    The reversals of this transfer could not be read, so the amount left to reverse is unknown and the Reverse button is hidden. Reload the page to retry.
 </article>
 {% endif %}
 
