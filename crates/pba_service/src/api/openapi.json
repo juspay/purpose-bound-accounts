@@ -1620,7 +1620,7 @@
         },
         "/normal-accounts/{account_id}/transfers/{transfer_id}/reverse": {
             "post": {
-                "description": "Reverse a posted normal→PB transfer.\n\nRecords a new compensating transaction pair (PB others-pool debit + normal\naccount credit) plus a new TB transfer in the opposite direction. The\noriginal transfer rows are not mutated; the reversal links back via\n`reverses_transaction_id` on the normal-side reversal row.\n\nOnly `posted` transfers can be reversed. Pending transfers should be\ncancelled via VoidNormalAccountTransfer. At most one reversal per original\ntransfer. Both source and destination accounts must be Active. The PB\nothers-pool must have sufficient balance; if not, returns InsufficientFunds\nwith the available amount.",
+                "description": "Reverse a posted normal→PB transfer, in whole or in part.\n\nRecords a new compensating transaction pair (PB others-pool debit + normal\naccount credit) plus a new TB transfer in the opposite direction. The\noriginal transfer rows are not mutated; the reversal links back via\n`reverses_transaction_id` on the normal-side reversal row.\n\nOnly `posted` transfers can be reversed. Pending transfers should be\ncancelled via VoidNormalAccountTransfer. A transfer can be reversed in\nparts, more than once, until its whole amount is reversed: pending and\nposted reversals count toward it, a voided one frees its amount. The\nnormal account must allow refunds in and the PB account money out (active\nor settling). The PB others-pool must have sufficient balance; if not,\nreturns InsufficientFunds with the available amount.",
                 "operationId": "ReverseNormalAccountTransfer",
                 "requestBody": {
                     "content": {
@@ -1692,11 +1692,11 @@
                         }
                     },
                     "409": {
-                        "description": "TransferAlreadyReversedError 409 response",
+                        "description": "TransferFullyReversedError 409 response",
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/TransferAlreadyReversedErrorResponseContent"
+                                    "$ref": "#/components/schemas/TransferFullyReversedErrorResponseContent"
                                 }
                             }
                         }
@@ -4721,6 +4721,10 @@
                         "type": "number",
                         "description": "Monetary amount in the smallest currency unit (e.g., paise for INR)."
                     },
+                    "remaining_reversible": {
+                        "type": "number",
+                        "description": "What is left to reverse of the original transfer after this reversal.\nA replay with the same idempotency key reports what is left now."
+                    },
                     "status": {
                         "type": "string"
                     },
@@ -4740,6 +4744,7 @@
                     "destination_account_id",
                     "original_amount",
                     "original_transfer_id",
+                    "remaining_reversible",
                     "reversal_id",
                     "source_account_id",
                     "status"
@@ -4881,9 +4886,9 @@
                     "withdrawal"
                 ]
             },
-            "TransferAlreadyReversedErrorResponseContent": {
+            "TransferFullyReversedErrorResponseContent": {
                 "type": "object",
-                "description": "The transfer has already been reversed.",
+                "description": "The whole amount of the transfer has been reversed: its pending and posted\nreversals add up to it. Voiding a pending reversal frees its amount.",
                 "properties": {
                     "error": {
                         "type": "string"

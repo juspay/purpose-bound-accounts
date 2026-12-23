@@ -664,6 +664,7 @@ async fn reverse_transfer(world: &mut PbaWorld, amount: i64) {
             world.last_reversal_status = Some(output.status().to_string());
             world.last_reversal_correlation_id = Some(output.correlation_id().to_string());
             world.last_reversal_original_amount = Some(output.original_amount());
+            world.last_reversal_remaining = Some(output.remaining_reversible());
             world.last_error = None;
         }
         Err(e) => {
@@ -708,6 +709,7 @@ async fn reverse_transfer_with_idempotency(
             world.last_reversal_status = Some(output.status().to_string());
             world.last_reversal_correlation_id = Some(output.correlation_id().to_string());
             world.last_reversal_original_amount = Some(output.original_amount());
+            world.last_reversal_remaining = Some(output.remaining_reversible());
             world.last_error = None;
         }
         Err(e) => {
@@ -871,6 +873,7 @@ async fn initiate_pending_reversal(world: &mut PbaWorld, amount: i64) {
             world.last_reversal_id = Some(out.reversal_id().to_string());
             world.last_reversal_correlation_id = Some(out.correlation_id().to_string());
             world.last_reversal_status = Some(out.status().to_string());
+            world.last_reversal_remaining = Some(out.remaining_reversible());
             world.last_error = None;
         }
         Err(e) => {
@@ -1008,6 +1011,7 @@ async fn initiate_pending_reversal_with_timeout(
             world.last_reversal_id = Some(out.reversal_id().to_string());
             world.last_reversal_correlation_id = Some(out.correlation_id().to_string());
             world.last_reversal_status = Some(out.status().to_string());
+            world.last_reversal_remaining = Some(out.remaining_reversible());
             world.last_error = None;
         }
         Err(e) => {
