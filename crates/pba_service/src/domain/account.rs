@@ -31,6 +31,8 @@ pub enum Operation {
     TransferToPb,
     /// A refund of a payment, back into the PB account.
     PaymentRefund,
+    /// A refund of a deposit, out of the PB account.
+    DepositRefund,
     /// A withdrawal out of the account.
     Withdrawal,
     /// A transfer reversal taking money back out of the PB account.
@@ -49,6 +51,7 @@ impl Operation {
             Self::TransferIn => "transfers in",
             Self::TransferToPb => "transfers to PB accounts",
             Self::PaymentRefund => "payment refunds",
+            Self::DepositRefund => "deposit refunds",
             Self::Withdrawal => "withdrawals",
             Self::ReversalOut => "transfer reversals out",
             Self::ReversalIn => "transfer reversals in",
@@ -86,6 +89,7 @@ impl AccountStatus {
     /// | transfers in             | yes    | no       | no     | no     |
     /// | transfers to PB accounts | yes    | no       | no     | no     |
     /// | payment refunds          | yes    | yes      | no     | no     |
+    /// | deposit refunds          | yes    | yes      | no     | no     |
     /// | withdrawals              | yes    | yes      | no     | no     |
     /// | transfer reversals out   | yes    | yes      | no     | no     |
     /// | transfer reversals in    | yes    | yes      | no     | no     |
@@ -97,6 +101,7 @@ impl AccountStatus {
             | Operation::TransferIn
             | Operation::TransferToPb => self == Self::Active,
             Operation::PaymentRefund
+            | Operation::DepositRefund
             | Operation::Withdrawal
             | Operation::ReversalOut
             | Operation::ReversalIn => matches!(self, Self::Active | Self::Settling),
@@ -257,8 +262,8 @@ mod tests {
 
     use crate::domain::account::AccountStatus::{Active, Closed, Frozen, Settling};
     use crate::domain::account::Operation::{
-        Deposit, Payment, PaymentRefund, PostOrVoidHold, ReversalIn, ReversalOut, TransferIn,
-        TransferToPb, Withdrawal,
+        Deposit, DepositRefund, Payment, PaymentRefund, PostOrVoidHold, ReversalIn, ReversalOut,
+        TransferIn, TransferToPb, Withdrawal,
     };
 
     /// The rule table of design C1, row by row.
@@ -270,6 +275,7 @@ mod tests {
             (TransferIn, [true, false, false, false]),
             (TransferToPb, [true, false, false, false]),
             (PaymentRefund, [true, true, false, false]),
+            (DepositRefund, [true, true, false, false]),
             (Withdrawal, [true, true, false, false]),
             (ReversalOut, [true, true, false, false]),
             (ReversalIn, [true, true, false, false]),

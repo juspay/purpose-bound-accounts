@@ -76,7 +76,8 @@ pub struct ReplayFingerprint {
 
 impl ReplayFingerprint {
     /// A request that undoes `amount` of the earlier transaction `original` on
-    /// one account: a payment refund or a transfer reversal.
+    /// one account: a payment refund, a deposit refund or a transfer
+    /// reversal.
     pub fn refund(
         transaction_type: TransactionType,
         account_kind: AccountKind,
@@ -131,8 +132,8 @@ fn first_difference(a: &ReplayFingerprint, b: &ReplayFingerprint) -> Option<&'st
     None
 }
 
-/// For operations that undo an earlier transaction (payment refunds and
-/// transfer reversals): a replayed key must belong to a row of
+/// For operations that undo an earlier transaction (payment refunds, deposit
+/// refunds and transfer reversals): a replayed key must belong to a row of
 /// `expected_type` that undoes something. Returns the id of the transaction
 /// that row undoes. Anything else (a deposit, a payment, a normal transfer)
 /// means the key was used for a different operation.

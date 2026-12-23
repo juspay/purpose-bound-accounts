@@ -1,6 +1,8 @@
-//! Post and void of a transfer hold from an admin page: the page the
-//! browser goes back to, and what that page shows when the action fails.
+//! Post and void of a hold from an admin page (a transfer's or a
+//! transaction's): the page the browser goes back to, and what that page
+//! shows when the action fails.
 
+use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::error::AppError;
@@ -14,6 +16,16 @@ const MAX_RETURN_PATH: usize = 200;
 /// act on.
 pub const HOLD_ACTION_FAILED: &str =
     "The request failed on the server. Try again; if it keeps failing, see the service log.";
+
+/// The form a Post or Void button sends.
+#[derive(Deserialize, Default)]
+pub struct HoldActionForm {
+    /// The admin page the action was sent from, to go back to: the original
+    /// transfer's page when a reversal listed there is posted or voided, the
+    /// deposit's page when a refund listed there is.
+    #[serde(default)]
+    pub return_to: Option<String>,
+}
 
 /// `value`, if it is an admin page to send the browser back to: a relative
 /// path under `/admin/`, made only of letters, digits, `-`, `_` and single
@@ -34,23 +46,29 @@ pub fn transfer_page(path: &str) -> Option<Uuid> {
     Uuid::parse_str(path.strip_prefix("/admin/transfers/")?).ok()
 }
 
-/// What a transfer page shows when a post or void fails.
+/// The transaction whose page `path` is (`/admin/transactions/{id}`), if it
+/// is one.
+pub fn transaction_page(path: &str) -> Option<Uuid> {
+    Uuid::parse_str(path.strip_prefix("/admin/transactions/")?).ok()
+}
+
+/// What a transfer or transaction page shows when a post or void fails.
 pub struct ActionFailure {
     pub action: HoldAction,
     pub message: String,
 }
 
 impl ActionFailure {
-    /// Logs a failed post or void of `transfer_id` and keeps what the page
-    /// shows. A server failure (a 5xx) is logged at `error` and shown as
-    /// `HOLD_ACTION_FAILED`; a refusal is logged at `warn` and shown with its
-    /// reason.
-    pub fn new(action: HoldAction, transfer_id: Uuid, err: &AppError) -> Self {
+    /// Logs a failed post or void of the hold `hold_id` (a transfer or a
+    /// transaction) and keeps what the page shows. A server failure (a 5xx)
+    /// is logged at `error` and shown as `HOLD_ACTION_FAILED`; a refusal is
+    /// logged at `warn` and shown with its reason.
+    pub fn new(action: HoldAction, hold_id: Uuid, err: &AppError) -> Self {
         let message = if err.response_parts().0.is_server_error() {
-            tracing::error!(transfer_id = %transfer_id, action = %action, error = %err, "Transfer hold action failed");
+            tracing::error!(hold_id = %hold_id, action = %action, error = %err, "Hold action failed");
             HOLD_ACTION_FAILED.to_string()
         } else {
-            tracing::warn!(transfer_id = %transfer_id, action = %action, error = %err, "Transfer hold action refused");
+            tracing::warn!(hold_id = %hold_id, action = %action, error = %err, "Hold action refused");
             err.to_string()
         };
         Self { action, message }
@@ -107,6 +125,20 @@ mod tests {
         );
         assert_eq!(transfer_page(&format!("{path}/reverse")), None);
         assert_eq!(transfer_page("/admin/normal-accounts/x"), None);
+    }
+
+    #[test]
+    fn a_transaction_page_names_its_transaction() {
+        let path = format!("/admin/transactions/{TRANSFER}");
+        assert_eq!(
+            transaction_page(&path),
+            Some(Uuid::parse_str(TRANSFER).unwrap())
+        );
+        assert_eq!(transaction_page(&format!("{path}/post")), None);
+        assert_eq!(
+            transaction_page(&format!("/admin/transfers/{TRANSFER}")),
+            None
+        );
     }
 
     #[test]

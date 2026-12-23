@@ -39,6 +39,9 @@ const INTERNAL_TRANSFER_CODE: u16 = 400;
 const PENDING_INTERNAL_TRANSFER_CODE: u16 = 401;
 pub const INTERNAL_TRANSFER_REVERSAL_CODE: u16 = 410;
 pub const PAYMENT_REFUND_CODE: u16 = 210;
+/// Transfer code of deposit refunds, pending and posted: from a deposit's pool
+/// back to its funding source.
+pub const DEPOSIT_REFUND_CODE: u16 = 150;
 /// Counterparty of the zero-amount pending transfers that close accounts.
 pub const ACCOUNT_CLOSING_TB_ID: u128 = u128::MAX - 15;
 /// Transfer code of those closing transfers.
@@ -228,7 +231,22 @@ impl LedgerRepo {
         amount: u64,
         transfer_code: u16,
     ) -> Result<(), AppError> {
-        let transfer = tb::Transfer::new(generate_transfer_id())
+        self.create_posted_transfer(debit_account_id, credit_account_id, amount, transfer_code)
+            .await
+            .map(drop)
+    }
+
+    /// Create a posted transfer. Returns its TB transfer ID, for a caller
+    /// that records it.
+    pub async fn create_posted_transfer(
+        &self,
+        debit_account_id: u128,
+        credit_account_id: u128,
+        amount: u64,
+        transfer_code: u16,
+    ) -> Result<u128, AppError> {
+        let transfer_id = generate_transfer_id();
+        let transfer = tb::Transfer::new(transfer_id)
             .with_debit_account_id(debit_account_id)
             .with_credit_account_id(credit_account_id)
             .with_amount(amount as u128)
@@ -240,8 +258,12 @@ impl LedgerRepo {
             .await
             .map_err(|e| classify_transfer_error(e, "create_transfer"))?;
 
-        tracing::info!(debit = %debit_account_id, credit = %credit_account_id, amount, code = transfer_code, "Created TB transfer");
-        Ok(())
+        tracing::info!(
+            debit = %debit_account_id, credit = %credit_account_id,
+            amount, code = transfer_code, transfer_id = %transfer_id,
+            "Created TB transfer"
+        );
+        Ok(transfer_id)
     }
 
     #[allow(clippy::too_many_arguments)]

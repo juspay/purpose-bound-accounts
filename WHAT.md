@@ -91,3 +91,37 @@ authorising new spend. The merchant settlement sentinel has no balance
 constraint at TigerBeetle, so refunds never fail with `InsufficientFunds`;
 over-amount cases are caught with `RefundAmountInvalid` before TigerBeetle
 is touched.
+
+## Refunding a deposit
+
+A posted deposit can be refunded to where it came from. The refund debits
+the deposit's pool and credits the deposit's funding source: a self-funded
+deposit goes back to the self funding source, a third-party deposit to the
+third-party funding source, and a trust-funded deposit made directly (before
+trust money had to come through a normal-account transfer) to the trust
+funding source. The refund is a new outbound deposit row that links back to
+the deposit via `reverses_transaction_id`; the deposit row is never changed.
+
+- A deposit can be refunded in parts, more than once, until its whole amount
+  is refunded. Pending and posted refunds count toward that amount; a voided
+  refund frees its share.
+- Only posted deposits can be refunded. The PB-side leg of a normal-account
+  transfer (funding type trust, with a `correlation_id`) is undone by
+  reversing the transfer instead (`DepositNotRefundable`, reason
+  `use_transfer_reversal`).
+- The PB account must allow money out: active or settling.
+- If the pool holds less than the amount, because payments or withdrawals
+  spent it, the refund is rejected with `InsufficientFunds` and the amount
+  available.
+- With `pending`, the refund is a hold: posted or voided later through
+  `POST /pb-accounts/{id}/deposit-refunds/{id}/post|void`, or voided by the
+  timeout poller. `timeout_seconds` is taken only with `pending`, from 1 to
+  2147483647 seconds; a description is at most 256 characters. Anything else
+  is `ValidationError`.
+- A retried request without an `idempotency_key` makes a second refund; send
+  the same key to get the first one back.
+- Admins refund from the deposit's transaction page, which lists its refunds
+  with Post and Void for pending ones.
+- In transaction lists a refund is a `deposit` row with `direction:
+  outbound`, so a total of money in must look at `direction`, not at `type`
+  alone.

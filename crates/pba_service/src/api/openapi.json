@@ -626,6 +626,7 @@
         },
         "/accounts/{account_id}/transactions": {
             "get": {
+                "description": "Same rows as ListPBAccountTransactions: read `direction` with `type`, as\na deposit refund is a `deposit` row with `direction: outbound`.",
                 "operationId": "ListTransactions",
                 "deprecated": true,
                 "parameters": [
@@ -1354,7 +1355,7 @@
         },
         "/normal-accounts/{account_id}/transactions": {
             "get": {
-                "description": "List transactions for a normal account with offset/limit pagination.",
+                "description": "List transactions for a normal account with offset/limit pagination.\n\nRead `direction` with `type`: a `transfer` row is money out (a transfer to\na PB account) or money in (a reversal of one, which names the transfer in\n`reverses_transaction_id`).",
                 "operationId": "ListNormalAccountTransactions",
                 "parameters": [
                     {
@@ -2082,6 +2083,158 @@
                 }
             }
         },
+        "/pb-accounts/{account_id}/deposit-refunds/{refund_id}/post": {
+            "post": {
+                "description": "Post a pending deposit refund: the money leaves the pool. Posting a posted\nrefund returns it unchanged; posting a voided or expired one returns\nTransactionNotPending.",
+                "operationId": "PostPBAccountDepositRefund",
+                "parameters": [
+                    {
+                        "name": "account_id",
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    },
+                    {
+                        "name": "refund_id",
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "PostPBAccountDepositRefund 200 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PostPBAccountDepositRefundResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "UnauthorizedError 401 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "TransactionNotFoundError 404 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TransactionNotFoundErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "TransactionNotPendingError 409 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TransactionNotPendingErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "InternalServerError 500 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/pb-accounts/{account_id}/deposit-refunds/{refund_id}/void": {
+            "post": {
+                "description": "Void a pending deposit refund: the hold is released and its amount can be\nrefunded again. Voiding a voided or expired refund returns it voided;\nvoiding a posted one returns TransactionNotPending.",
+                "operationId": "VoidPBAccountDepositRefund",
+                "parameters": [
+                    {
+                        "name": "account_id",
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    },
+                    {
+                        "name": "refund_id",
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "VoidPBAccountDepositRefund 200 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/VoidPBAccountDepositRefundResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "UnauthorizedError 401 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "TransactionNotFoundError 404 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TransactionNotFoundErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "TransactionNotPendingError 409 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TransactionNotPendingErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "InternalServerError 500 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/pb-accounts/{account_id}/deposits": {
             "post": {
                 "description": "Deposit funds into a purpose-bound account.\nAutomatically routes to self-contribution or others-contribution pool\nbased on whether the source matches the account's origin bank.\nSet `pending` to true for two-phase deposits (pending → post/void).",
@@ -2239,6 +2392,112 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/TransactionNotPendingErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "InternalServerError 500 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/pb-accounts/{account_id}/deposits/{deposit_id}/refund": {
+            "post": {
+                "description": "Refund a posted deposit to where it came from, in whole or in part.\n\nDebits the deposit's pool and credits the deposit's funding source: a\nself-funded deposit goes back to the self funding source, a third-party\ndeposit to the third-party funding source, and a trust-funded deposit made\ndirectly (before trust money had to come through a normal-account\ntransfer) to the trust funding source. Records one new outbound deposit\nrow that links to the deposit; the deposit itself is not changed.\n\nA deposit can be refunded in parts, more than once, until its whole amount\nis refunded: pending and posted refunds count toward it, a voided one frees\nits amount. Only posted deposits can be refunded; the PB-side leg of a\nnormal-account transfer (funding type `trust`, with a `correlation_id`) is\nundone with ReverseNormalAccountTransfer. The account must allow money out\n(active or settling). If the pool holds less than the amount, returns\nInsufficientFunds with the available amount.\n\nSet `pending` to place a hold, then post or void it with\nPostPBAccountDepositRefund or VoidPBAccountDepositRefund. Repeating a\nrequest with the same `idempotency_key` returns the first refund; a retry\nwithout a key makes a second refund.\n\nIn transaction lists the refund is a `deposit` row with `direction:\noutbound` that names the deposit in `reverses_transaction_id`.",
+                "operationId": "RefundPBAccountDeposit",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RefundPBAccountDepositRequestContent"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "parameters": [
+                    {
+                        "name": "account_id",
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    },
+                    {
+                        "name": "deposit_id",
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "RefundPBAccountDeposit 201 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RefundPBAccountDepositResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "ValidationError 400 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "UnauthorizedError 401 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "TransactionNotFoundError 404 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TransactionNotFoundErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "DepositFullyRefundedError 409 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DepositFullyRefundedErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "InsufficientFundsError 422 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InsufficientFundsErrorResponseContent"
                                 }
                             }
                         }
@@ -2775,7 +3034,7 @@
         },
         "/pb-accounts/{account_id}/transactions": {
             "get": {
-                "description": "List transactions for a purpose-bound account with offset/limit pagination.",
+                "description": "List transactions for a purpose-bound account with offset/limit pagination.\n\nA row's `type` names its kind of transaction, not which way the money\nwent: a deposit refund is a `deposit` row with `direction: outbound`. To\ntotal the money that came in, count `inbound` rows only. Refund and\nreversal rows name the row they undo in `reverses_transaction_id`.",
                 "operationId": "ListPBAccountTransactions",
                 "parameters": [
                     {
@@ -3033,7 +3292,7 @@
         },
         "/transactions": {
             "get": {
-                "description": "List all transactions across all accounts with offset/limit pagination.",
+                "description": "List all transactions across all accounts with offset/limit pagination.\n\nAs for ListPBAccountTransactions, read `direction` with `type`: a deposit\nrefund is a `deposit` row with `direction: outbound`.",
                 "operationId": "ListAllTransactions",
                 "parameters": [
                     {
@@ -3372,6 +3631,22 @@
                     "purpose_code",
                     "status",
                     "updated_at"
+                ]
+            },
+            "DepositFullyRefundedErrorResponseContent": {
+                "type": "object",
+                "description": "The whole deposit has been refunded: its pending and posted refunds add up\nto it. Voiding a pending refund frees its amount.",
+                "properties": {
+                    "error": {
+                        "type": "string"
+                    },
+                    "message": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "error",
+                    "message"
                 ]
             },
             "DepositRequestContent": {
@@ -4443,6 +4718,65 @@
                     "transfer_id"
                 ]
             },
+            "PostPBAccountDepositRefundResponseContent": {
+                "type": "object",
+                "properties": {
+                    "refund_id": {
+                        "type": "string",
+                        "description": "Post or void a pending refund with this id."
+                    },
+                    "original_deposit_id": {
+                        "type": "string"
+                    },
+                    "account_id": {
+                        "type": "string"
+                    },
+                    "pool": {
+                        "type": "string",
+                        "description": "The pool the refund debits: the deposit's (`self` or `others`)."
+                    },
+                    "funding_type": {
+                        "type": "string",
+                        "description": "The deposit's funding type (`self`, `third_party`, or `trust` for a\ntrust-funded deposit made directly): the refund credits that funding\nsource."
+                    },
+                    "amount": {
+                        "type": "number",
+                        "description": "Monetary amount in the smallest currency unit (e.g., paise for INR)."
+                    },
+                    "original_amount": {
+                        "type": "number",
+                        "description": "The deposit's amount."
+                    },
+                    "remaining_refundable": {
+                        "type": "number",
+                        "description": "What is left to refund of the deposit after this refund. A replay, a\npost or a void reports what is left now."
+                    },
+                    "status": {
+                        "type": "string",
+                        "description": "`pending`, `posted` or `voided`."
+                    },
+                    "gateway_ref": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "description": "ISO 8601 date-time.",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "account_id",
+                    "amount",
+                    "created_at",
+                    "funding_type",
+                    "original_amount",
+                    "original_deposit_id",
+                    "pool",
+                    "refund_id",
+                    "remaining_refundable",
+                    "status"
+                ]
+            },
             "PostPBAccountDepositResponseContent": {
                 "type": "object",
                 "properties": {
@@ -4584,6 +4918,94 @@
                 "required": [
                     "error",
                     "message"
+                ]
+            },
+            "RefundPBAccountDepositRequestContent": {
+                "type": "object",
+                "properties": {
+                    "amount": {
+                        "type": "number",
+                        "description": "Monetary amount in the smallest currency unit (e.g., paise for INR)."
+                    },
+                    "pending": {
+                        "type": "boolean"
+                    },
+                    "timeout_seconds": {
+                        "type": "number",
+                        "description": "Seconds until the hold expires, from 1 to 2147483647; only with\n`pending: true`. Defaults to the service's hold timeout."
+                    },
+                    "description": {
+                        "type": "string",
+                        "description": "At most 256 characters."
+                    },
+                    "gateway_ref": {
+                        "type": "string"
+                    },
+                    "idempotency_key": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "amount"
+                ]
+            },
+            "RefundPBAccountDepositResponseContent": {
+                "type": "object",
+                "properties": {
+                    "refund_id": {
+                        "type": "string",
+                        "description": "Post or void a pending refund with this id."
+                    },
+                    "original_deposit_id": {
+                        "type": "string"
+                    },
+                    "account_id": {
+                        "type": "string"
+                    },
+                    "pool": {
+                        "type": "string",
+                        "description": "The pool the refund debits: the deposit's (`self` or `others`)."
+                    },
+                    "funding_type": {
+                        "type": "string",
+                        "description": "The deposit's funding type (`self`, `third_party`, or `trust` for a\ntrust-funded deposit made directly): the refund credits that funding\nsource."
+                    },
+                    "amount": {
+                        "type": "number",
+                        "description": "Monetary amount in the smallest currency unit (e.g., paise for INR)."
+                    },
+                    "original_amount": {
+                        "type": "number",
+                        "description": "The deposit's amount."
+                    },
+                    "remaining_refundable": {
+                        "type": "number",
+                        "description": "What is left to refund of the deposit after this refund. A replay, a\npost or a void reports what is left now."
+                    },
+                    "status": {
+                        "type": "string",
+                        "description": "`pending`, `posted` or `voided`."
+                    },
+                    "gateway_ref": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "description": "ISO 8601 date-time.",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "account_id",
+                    "amount",
+                    "created_at",
+                    "funding_type",
+                    "original_amount",
+                    "original_deposit_id",
+                    "pool",
+                    "refund_id",
+                    "remaining_refundable",
+                    "status"
                 ]
             },
             "RefundPBAccountPaymentRequestContent": {
@@ -4859,6 +5281,10 @@
                     },
                     "correlation_id": {
                         "type": "string"
+                    },
+                    "reverses_transaction_id": {
+                        "type": "string",
+                        "description": "On a refund or reversal row: the row it undoes. A deposit refund\nnames its deposit, a payment refund the payment row it refunds, and\nthe normal account's row of a transfer reversal the transfer's row.\nAbsent on other rows."
                     },
                     "created_at": {
                         "type": "string",
@@ -5324,6 +5750,65 @@
                     "source_account_id",
                     "status",
                     "transfer_id"
+                ]
+            },
+            "VoidPBAccountDepositRefundResponseContent": {
+                "type": "object",
+                "properties": {
+                    "refund_id": {
+                        "type": "string",
+                        "description": "Post or void a pending refund with this id."
+                    },
+                    "original_deposit_id": {
+                        "type": "string"
+                    },
+                    "account_id": {
+                        "type": "string"
+                    },
+                    "pool": {
+                        "type": "string",
+                        "description": "The pool the refund debits: the deposit's (`self` or `others`)."
+                    },
+                    "funding_type": {
+                        "type": "string",
+                        "description": "The deposit's funding type (`self`, `third_party`, or `trust` for a\ntrust-funded deposit made directly): the refund credits that funding\nsource."
+                    },
+                    "amount": {
+                        "type": "number",
+                        "description": "Monetary amount in the smallest currency unit (e.g., paise for INR)."
+                    },
+                    "original_amount": {
+                        "type": "number",
+                        "description": "The deposit's amount."
+                    },
+                    "remaining_refundable": {
+                        "type": "number",
+                        "description": "What is left to refund of the deposit after this refund. A replay, a\npost or a void reports what is left now."
+                    },
+                    "status": {
+                        "type": "string",
+                        "description": "`pending`, `posted` or `voided`."
+                    },
+                    "gateway_ref": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "description": "ISO 8601 date-time.",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "account_id",
+                    "amount",
+                    "created_at",
+                    "funding_type",
+                    "original_amount",
+                    "original_deposit_id",
+                    "pool",
+                    "refund_id",
+                    "remaining_refundable",
+                    "status"
                 ]
             },
             "VoidPBAccountDepositRequestContent": {

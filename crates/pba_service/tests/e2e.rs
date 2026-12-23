@@ -113,6 +113,14 @@ pub struct PbaWorld {
     concurrent_outcomes: Option<Vec<String>>,
     /// Each concurrent reversal's reversal id, or its error kind
     concurrent_reversals: Option<Vec<Result<String, String>>>,
+    /// Last deposit refund the service returned
+    last_deposit_refund: Option<DepositRefundResult>,
+    /// The deposit refund recorded before the last one, to compare a replay
+    previous_deposit_refund: Option<DepositRefundResult>,
+    /// Each concurrent deposit refund's refund id, or its error kind
+    concurrent_deposit_refunds: Option<Vec<Result<String, String>>>,
+    /// Posted credits of a funding source, noted before a refund
+    noted_funding_source_credits: Option<u128>,
     /// Connection to the e2e database, opened on first use by steps that
     /// read or rewrite rows directly (see `steps::hold_steps`)
     db: Option<sqlx::PgPool>,
@@ -124,6 +132,15 @@ pub struct PaymentResult {
     pub amount: i64,
     pub from_others: i64,
     pub from_self: i64,
+}
+
+/// A deposit refund the service returned: its id, status and what it left
+/// to refund.
+#[derive(Debug, Clone)]
+pub struct DepositRefundResult {
+    pub id: String,
+    pub status: String,
+    pub remaining: i64,
 }
 
 #[derive(Debug, Clone)]
@@ -286,6 +303,10 @@ impl Default for PbaWorld {
             concurrent_refund_correlation_ids: None,
             concurrent_outcomes: None,
             concurrent_reversals: None,
+            last_deposit_refund: None,
+            previous_deposit_refund: None,
+            concurrent_deposit_refunds: None,
+            noted_funding_source_credits: None,
             db: None,
         }
     }
