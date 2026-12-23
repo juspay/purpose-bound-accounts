@@ -74,7 +74,7 @@ pub async fn update_account_status(
     Json(req): Json<UpdateStatusRequest>,
 ) -> Result<Json<AccountResponse>, AppError> {
     let status = AccountStatus::from_str(&req.status)
-        .ok_or_else(|| AppError::DatabaseError(format!("Invalid status: {}", req.status)))?;
+        .ok_or_else(|| AppError::Validation(format!("invalid status: {}", req.status)))?;
     let account = state
         .pb_account_service
         .update_status(account_id, status)

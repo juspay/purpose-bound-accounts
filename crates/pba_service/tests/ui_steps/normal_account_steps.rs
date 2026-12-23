@@ -81,6 +81,12 @@ async fn create_normal_account_via_ui(world: &mut UiWorld, holder_id: &str) -> O
 
 /// Navigate to the deposit form, fill it, and submit.
 async fn do_normal_deposit(world: &mut UiWorld, amount: u64) -> bool {
+    submit_normal_deposit(world, amount, false).await
+}
+
+/// Navigate to the deposit form, fill it (ticking "Pending" when `pending`),
+/// and submit. True once the page is back on the account.
+async fn submit_normal_deposit(world: &mut UiWorld, amount: u64, pending: bool) -> bool {
     let account_id = world
         .account_id
         .clone()
@@ -104,6 +110,14 @@ async fn do_normal_deposit(world: &mut UiWorld, amount: u64) -> bool {
         .type_str(&amount.to_string())
         .await
         .expect("Failed to type amount");
+    if pending {
+        page.find_element("input[name='pending']")
+            .await
+            .expect("Could not find the pending checkbox on normal deposit form")
+            .click()
+            .await
+            .expect("Failed to tick the pending checkbox");
+    }
 
     let submit = page
         .find_element("button[type='submit']")
@@ -233,6 +247,12 @@ async fn given_normal_account_exists(world: &mut UiWorld, holder_id: String) {
             );
         }
     }
+}
+
+#[given(regex = r#"^the normal account has a pending deposit of (\d+)$"#)]
+async fn given_normal_account_has_pending_deposit(world: &mut UiWorld, amount: u64) {
+    let ok = submit_normal_deposit(world, amount, true).await;
+    assert!(ok, "The pending normal deposit stayed on the form page");
 }
 
 #[given(

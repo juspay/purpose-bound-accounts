@@ -5,7 +5,7 @@
 pub struct UpdateAccountStatusInput  {
     #[allow(missing_docs)] // documentation missing in model
     pub account_id: ::std::option::Option<::std::string::String>,
-    /// Account status.
+    /// Account status. - ACTIVE: every operation allowed. - SETTLING: money is being moved out. Refunds in, money out (withdrawals, reversals) and post or void of holds are allowed; deposits, transfers in, payments and transfers out are refused. - FROZEN: only post or void of existing holds. - CLOSED: nothing. Final.
     pub status: ::std::option::Option<crate::types::Status>,
 }
 impl  UpdateAccountStatusInput  {
@@ -13,7 +13,7 @@ impl  UpdateAccountStatusInput  {
     pub fn account_id(&self) -> ::std::option::Option<&str> {
         self.account_id.as_deref()
     }
-    /// Account status.
+    /// Account status. - ACTIVE: every operation allowed. - SETTLING: money is being moved out. Refunds in, money out (withdrawals, reversals) and post or void of holds are allowed; deposits, transfers in, payments and transfers out are refused. - FROZEN: only post or void of existing holds. - CLOSED: nothing. Final.
     pub fn status(&self) -> ::std::option::Option<&crate::types::Status> {
         self.status.as_ref()
     }
@@ -47,17 +47,17 @@ impl UpdateAccountStatusInputBuilder {
     pub fn get_account_id(&self) -> &::std::option::Option<::std::string::String> {
         &self.account_id
     }
-    /// Account status.
+    /// Account status. - ACTIVE: every operation allowed. - SETTLING: money is being moved out. Refunds in, money out (withdrawals, reversals) and post or void of holds are allowed; deposits, transfers in, payments and transfers out are refused. - FROZEN: only post or void of existing holds. - CLOSED: nothing. Final.
     /// This field is required.
     pub fn status(mut self, input: crate::types::Status) -> Self {
         self.status = ::std::option::Option::Some(input);
         self
     }
-    /// Account status.
+    /// Account status. - ACTIVE: every operation allowed. - SETTLING: money is being moved out. Refunds in, money out (withdrawals, reversals) and post or void of holds are allowed; deposits, transfers in, payments and transfers out are refused. - FROZEN: only post or void of existing holds. - CLOSED: nothing. Final.
     pub fn set_status(mut self, input: ::std::option::Option<crate::types::Status>) -> Self {
         self.status = input; self
     }
-    /// Account status.
+    /// Account status. - ACTIVE: every operation allowed. - SETTLING: money is being moved out. Refunds in, money out (withdrawals, reversals) and post or void of holds are allowed; deposits, transfers in, payments and transfers out are refused. - FROZEN: only post or void of existing holds. - CLOSED: nothing. Final.
     pub fn get_status(&self) -> &::std::option::Option<crate::types::Status> {
         &self.status
     }

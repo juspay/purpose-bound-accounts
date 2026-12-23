@@ -22,20 +22,22 @@
 | Area | Before | After |
 |---|---|---|
 | Post or void of a refund split across both pools | One TigerBeetle call per leg. A post that straddles the timeout, or a leg resolved behind PBA's back, can leave one leg `settled` and the other `voided` (409). | Both legs go as one linked TigerBeetle batch: both or neither. If a leg can't be posted, every leg still pending is voided: 409 `TransactionNotPending`, both rows `voided` (**D14**). |
-| A timed-out hold that TigerBeetle had posted (the PG write of the post was lost) | The poller marks the rows `voided`; every later post answers 409 though the money moved. | The poller voids through TigerBeetle, hears "already posted", and records the rows `posted` (`settled` for payment, refund and withdrawal rows). Logged at `error` (**D15**). |
+| A timed-out hold that TigerBeetle had posted (the PG write of the post was lost) | The poller marks the rows `voided`; every later post answers 409 though the money moved. | The poller voids through TigerBeetle, hears "already posted", and records the rows `posted` (`settled` for payment, refund and withdrawal rows). Logged at `warn`: the PG write of the post was lost, or a post request is still writing it (deposit and transfer post/void don't lock their rows) (**D15**). |
 | A timed-out hold while TigerBeetle can't be reached | Rows marked `voided` anyway. | Rows stay `pending` until TigerBeetle answers (**D15**). |
 | `GET /pb-accounts/{id}/balance`, `GET /accounts/{id}/balance` | `self_contribution`, `others_contribution`, `total`, `pending_self`, `pending_others`. | Same fields, plus `pending_debits_self`, `pending_debits_others`, `available_self`, `available_others`, `available_total`. |
 | `GET /normal-accounts/{id}/balance` | `balance`, `pending`. | Same fields, plus `pending_debits`, `available`. |
 | Payment split | Others pool first, by posted balance. A hold on the others pool made TigerBeetle refuse the split: 422 after three retries. | Others pool first, by available balance; the rest from self. |
+| `InsufficientFunds` from payments | `available` is the posted total of both pools. | `available` is the available total: posted minus pending debits, across both pools. |
 | `InsufficientFunds` from withdrawals, reversals and normal → PB transfers | `available` is the posted balance; a request refused by TigerBeetle gets a message with no `available`. | `available` is posted minus pending debits. A request over it is refused before TigerBeetle, with that figure. |
 | `PATCH .../status` | Accepts `active`, `frozen`, `closed`. | Also accepts `settling`: refunds in, money out and post/void of holds allowed; deposits, transfers in, payments and transfers out refused. |
-| Post or void of a hold | Never checks status. | Refused with 409 `AccountNotActive` when an account the hold touches is `closed`. Frozen and settling accounts still post and void. |
+| Post or void of a hold | Never checks status. | The rows are checked first: a repeat of a post or void already applied answers 200 with the rows (D13), and a hold that went the other way 409 `TransactionNotPending`, whatever the account's status. A hold still pending is refused with 409 `AccountNotActive` when an account it touches is `closed`. Frozen and settling accounts still post and void. |
 | `AccountNotActive` message | `PB account not active: {id}`. | Same code and prefix, plus the status and what it refuses: `PB account not active: {id} is settling, which does not allow money in`. |
 | Unknown status on the PB status endpoints | 500 `DatabaseError` (K7). | 400 `ValidationError`. |
 | Status transitions | Any, including Closed → Active. | Active, Settling and Frozen move freely among themselves; any of them may close; nothing leaves Closed (409 `InvalidStatusTransition`). Setting the current status again returns 200 unchanged. |
 | Closing an account | Always allowed, with money or holds. | Only when every TigerBeetle account behind it has no posted balance and no pending credits or debits: else 409 `AccountNotEmpty` or `AccountHasPendingTransactions`. The TigerBeetle accounts close too. |
 | A transfer that reaches TigerBeetle after the account closed there | — | 409 `AccountNotActive` (TigerBeetle refuses it), not a 500. |
-| Admin | Balance only; Close and Freeze with no confirmation; a refused change is silently ignored. | Available shown; Settle and Resume buttons; confirmation on Close and Freeze; the refusal reason shown; normal accounts can be settled and closed. |
+| A status change while another one on the same account is stuck (for example on TigerBeetle) | — | Waits at most 15 s for the account, then 500 `InternalServerError`: "another status change on this account is in progress; retry". |
+| Admin | Balance only; Close and Freeze with no confirmation; a refused change is silently ignored. | Available shown; Settle and Resume buttons; confirmation on Close and Freeze; the refusal reason shown (a server failure shows a generic message and is logged at `error`); normal accounts can be settled and closed. |
 
 ---
 
@@ -1013,8 +1015,10 @@ In `crates/pba_service/src/repository/transaction_repo.rs`, after `find_timed_ou
     /// Locks every row of the hold `id` belongs to: the rows sharing
     /// `correlation_id`, or the row alone when it has none. Rows another
     /// transaction holds are skipped (`SKIP LOCKED`); if any is, returns
-    /// `None`, because a request is resolving the hold and the caller should
-    /// leave it for now. Returns the rows whatever their status.
+    /// `None`, and the caller should leave the hold for now. Only refund
+    /// post and void lock their rows, so this sees a refund request in
+    /// flight, not a deposit or transfer one. Returns the rows whatever
+    /// their status.
     pub async fn lock_pending_group_in_tx(
         &self,
         tx: &mut PgTransaction<'_, Postgres>,
@@ -4985,8 +4989,8 @@ Push with `git push -u origin pba-stack/2-account-status` and open the PR agains
 ## Found during research, not fixed here
 
 - **The five sentinel accounts are created as one linked chain** (`init_sentinel_accounts`). TigerBeetle fails a chain as a whole when any account in it already exists, so a sentinel added to the chain later is never created on a ledger where the others exist. This PR creates the account-closing sentinel in its own call and leaves the chain as is.
-- **TigerBeetle client calls have no timeout.** While TigerBeetle is unreachable, the poller's cycle waits on its call (rows stay `pending`, as D15 wants), and so do requests.
-- **`classify_transfer_error` reads `LinkedEventFailed` as an overdraft** for every linked create, whatever made the chain fail. This PR puts closed accounts first; other causes still read as `ExceedsBalance`.
+- **TigerBeetle client calls outside a status change have no timeout.** While TigerBeetle is unreachable, the poller's cycle waits on its call (rows stay `pending`, as D15 wants), and so do requests. Status changes bound theirs: each TigerBeetle call on the close path waits at most 10 s (`LEDGER_CALL_TIMEOUT`; running out is a lost answer and reopens), and the wait for the account's row lock at most 15 s (`STATUS_CHANGE_LOCK_TIMEOUT`; then 500 `InternalServerError`, "another status change on this account is in progress; retry").
+- **`classify_transfer_error` reads `LinkedEventFailed` as an overdraft** for every linked create, whatever made the chain fail. This PR puts closed accounts first; other causes still read as `ExceedsBalance`. The close has its own classifier (`classify_close_error`): every refusal of a close is a 500 `TigerBeetleError` naming the event that failed.
 - **The admin transfer form lists every PB account**, settling, frozen and closed ones included; the service refuses the transfer.
 - **The TigerBeetle close-account recipe** says pending transfers on a closed account "can't be posted or voided"; the reference and the 0.16.78 state machine allow voiding them. This plan follows the state machine.
 
@@ -4998,7 +5002,7 @@ Push with `git push -u origin pba-stack/2-account-status` and open the PR agains
 | A / D14. `resolve_holds`, `plan_linked_retry` with its five unit cases | 1 |
 | A / D14. `resolve_refund_legs` through `resolve_holds`; warning kept; "Known limitation" removed | 1 |
 | A / D15. `TransactionType::posted_status()` and its tests | 2 |
-| A / D15. Poller: lock with `SKIP LOCKED`, void distinct non-zero ids through `resolve_holds`, write `plan_hold_update(Void, …, posted_status)`, log repairs at `error`, rows stay pending when TigerBeetle doesn't answer, zero-id rows voided in PG with a warning, no status check | 2 |
+| A / D15. Poller: lock with `SKIP LOCKED`, void distinct non-zero ids through `resolve_holds`, write `plan_hold_update(Void, …, posted_status)`, log a hold found posted at `warn`, rows stay pending when TigerBeetle doesn't answer, zero-id rows voided in PG with a warning, no status check | 2 |
 | A. `lock_pending_group_in_tx`; `void_if_pending` and `void_pending_by_correlation` removed | 2 |
 | A tests: two-leg refund post after timeout still 409 with both legs voided; deposit, transfer and two-leg refund recorded as posted by the poller | 1, 2 (existing scenario kept green; three new ones) |
 | B. `PoolBalance` pending debits and `available_*`; `SingleBalance::pending_debits` and `available()`; split on available; `InsufficientFunds` with available; DTOs, handlers, Smithy | 3 |

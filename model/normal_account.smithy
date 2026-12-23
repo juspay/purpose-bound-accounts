@@ -63,6 +63,9 @@ operation UpdateNormalAccountStatus with [AccountOperation] {
     output := with [NormalAccountMixin] {}
     errors: [
         ValidationError
+        InvalidStatusTransitionError
+        AccountNotEmptyError
+        AccountHasPendingTransactionsError
     ]
 }
 

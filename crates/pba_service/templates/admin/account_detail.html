@@ -13,10 +13,16 @@
         {% if status == "active" %}
         <a href="{{ prefix }}/admin/accounts/{{ id }}/deposit" role="button" class="outline">Deposit</a>
         <a href="{{ prefix }}/admin/accounts/{{ id }}/payment" role="button" class="outline">Pay merchant</a>
+        {% endif %}
+        {% if status == "active" || status == "settling" %}
         <a href="{{ prefix }}/admin/accounts/{{ id }}/withdrawal" role="button">Withdraw</a>
         {% endif %}
     </div>
 </div>
+
+{% if let Some(err) = status_error %}
+<div class="error-box" id="status-error"><strong>Status not changed:</strong> {{ err }}</div>
+{% endif %}
 
 <div class="grid">
     <article class="stat-card stat-success">
@@ -47,30 +53,33 @@
     </article>
     <article class="stat-card">
         <p class="stat-label">Status</p>
-        <p class="stat-value {{ status_class }}" style="font-size: 1.125rem; padding-top: 0.5rem; text-transform: capitalize;">{{ status }}</p>
-        <p class="stat-hint">
+        <p class="stat-value {{ status_class }}" data-status="{{ status }}" style="font-size: 1.125rem; padding-top: 0.5rem; text-transform: capitalize;">{{ status }}</p>
+        <div class="stat-hint">
             {% if status != "closed" %}
-                {% if status == "active" %}
-                <form method="post" action="{{ prefix }}/admin/accounts/{{ id }}/status" class="inline-form">
+                {% if status != "active" %}
+                <form method="post" action="{{ prefix }}/admin/accounts/{{ id }}/status" class="inline-form status-form">
+                    <input type="hidden" name="status" value="active">
+                    <button type="submit" class="btn btn-xs">{% if status == "settling" %}Resume{% else %}Activate{% endif %}</button>
+                </form>
+                {% endif %}
+                {% if status != "settling" %}
+                <form method="post" action="{{ prefix }}/admin/accounts/{{ id }}/status" class="inline-form status-form">
+                    <input type="hidden" name="status" value="settling">
+                    <button type="submit" class="btn btn-xs secondary">Settle</button>
+                </form>
+                {% endif %}
+                {% if status != "frozen" %}
+                <form method="post" action="{{ prefix }}/admin/accounts/{{ id }}/status" class="inline-form status-form" onsubmit="return confirm('Freeze this account? Only posting or voiding existing holds stays allowed until it is reactivated.');">
                     <input type="hidden" name="status" value="frozen">
                     <button type="submit" class="btn btn-xs secondary">Freeze</button>
                 </form>
-                <form method="post" action="{{ prefix }}/admin/accounts/{{ id }}/status" class="inline-form">
-                    <input type="hidden" name="status" value="closed">
-                    <button type="submit" class="btn btn-xs btn-danger">Close</button>
-                </form>
-                {% else if status == "frozen" %}
-                <form method="post" action="{{ prefix }}/admin/accounts/{{ id }}/status" class="inline-form">
-                    <input type="hidden" name="status" value="active">
-                    <button type="submit" class="btn btn-xs">Activate</button>
-                </form>
-                <form method="post" action="{{ prefix }}/admin/accounts/{{ id }}/status" class="inline-form">
-                    <input type="hidden" name="status" value="closed">
-                    <button type="submit" class="btn btn-xs btn-danger">Close</button>
-                </form>
                 {% endif %}
+                <form method="post" action="{{ prefix }}/admin/accounts/{{ id }}/status" class="inline-form status-form" onsubmit="return confirm('Close this account? A closed account cannot be reopened. It closes only when it holds no money and no pending holds.');">
+                    <input type="hidden" name="status" value="closed">
+                    <button type="submit" class="btn btn-xs btn-danger">Close</button>
+                </form>
             {% endif %}
-        </p>
+        </div>
     </article>
 </div>
 
