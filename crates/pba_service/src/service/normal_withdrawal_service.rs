@@ -9,7 +9,7 @@ use crate::error::AppError;
 use crate::repository::ledger_repo::{LedgerRepo, WITHDRAWAL_SETTLEMENT_TB_ID};
 use crate::repository::normal_account_repo::NormalAccountRepo;
 use crate::repository::transaction_repo::TransactionRepo;
-use crate::service::idempotency::committed_row_or;
+use crate::service::idempotency::committed_row_or_err;
 
 const NORMAL_WITHDRAWAL_TRANSFER_CODE: u16 = 310;
 
@@ -54,7 +54,7 @@ impl NormalWithdrawalService {
             .await;
         match (recorded, idempotency_key) {
             (Err(error), Some(key)) => {
-                committed_row_or(
+                committed_row_or_err(
                     &self.transaction_repo,
                     AccountKind::Normal,
                     account_id,

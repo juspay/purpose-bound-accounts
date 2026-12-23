@@ -15,7 +15,7 @@ use crate::repository::pb_account_repo::PbAccountRepo;
 use crate::repository::transaction_repo::TransactionRepo;
 use crate::service::hold::{check_row, plan_hold_update, resolve_hold, HoldAction, RowCheck};
 use crate::service::idempotency::{
-    check_replay, committed_row_or, ensure_refund_row, ReplayFingerprint,
+    check_replay, committed_row_or_err, ensure_refund_row, ReplayFingerprint,
 };
 
 const MAX_RETRIES: u32 = 3;
@@ -110,7 +110,7 @@ impl TransferService {
             .await;
         match (recorded, idempotency_key) {
             (Err(error), Some(key)) => {
-                let existing = committed_row_or(
+                let existing = committed_row_or_err(
                     &self.transaction_repo,
                     AccountKind::Normal,
                     source_normal_id,
@@ -478,7 +478,7 @@ impl TransferService {
             .await;
         match (recorded, idempotency_key) {
             (Err(error), Some(key)) => {
-                let existing = committed_row_or(
+                let existing = committed_row_or_err(
                     &self.transaction_repo,
                     AccountKind::Normal,
                     source_normal_id,

@@ -10,7 +10,7 @@ use crate::repository::ledger_repo::{LedgerRepo, TRUST_FUNDING_SOURCE_TB_ID};
 use crate::repository::normal_account_repo::NormalAccountRepo;
 use crate::repository::transaction_repo::TransactionRepo;
 use crate::service::hold::{resolve_single_row_hold, HoldAction};
-use crate::service::idempotency::committed_row_or;
+use crate::service::idempotency::committed_row_or_err;
 
 const NORMAL_DEPOSIT_TRANSFER_CODE: u16 = 110;
 const PENDING_NORMAL_DEPOSIT_TRANSFER_CODE: u16 = 111;
@@ -69,7 +69,7 @@ impl NormalDepositService {
             .await;
         match (recorded, idempotency_key) {
             (Err(error), Some(key)) => {
-                committed_row_or(
+                committed_row_or_err(
                     &self.transaction_repo,
                     AccountKind::Normal,
                     account_id,

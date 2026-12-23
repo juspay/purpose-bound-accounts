@@ -13,7 +13,7 @@ use crate::repository::ledger_repo::{
 use crate::repository::pb_account_repo::PbAccountRepo;
 use crate::repository::transaction_repo::TransactionRepo;
 use crate::service::hold::{resolve_single_row_hold, HoldAction};
-use crate::service::idempotency::committed_row_or;
+use crate::service::idempotency::committed_row_or_err;
 
 const DEPOSIT_TRANSFER_CODE: u16 = 100;
 const PENDING_DEPOSIT_TRANSFER_CODE: u16 = 101;
@@ -88,7 +88,7 @@ impl PbDepositService {
             .await;
         match (recorded, idempotency_key) {
             (Err(error), Some(key)) => {
-                committed_row_or(
+                committed_row_or_err(
                     &self.transaction_repo,
                     AccountKind::Pb,
                     account_id,

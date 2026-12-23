@@ -9,7 +9,7 @@ use crate::error::AppError;
 use crate::repository::ledger_repo::{LedgerRepo, WITHDRAWAL_SETTLEMENT_TB_ID};
 use crate::repository::pb_account_repo::PbAccountRepo;
 use crate::repository::transaction_repo::TransactionRepo;
-use crate::service::idempotency::committed_row_or;
+use crate::service::idempotency::committed_row_or_err;
 
 const WITHDRAWAL_TRANSFER_CODE: u16 = 300;
 
@@ -54,7 +54,7 @@ impl PbWithdrawalService {
             .record_withdrawal(account_id, amount, idempotency_key, gateway_ref)
             .await;
         match (recorded, idempotency_key) {
-            (Err(error), Some(key)) => committed_row_or(
+            (Err(error), Some(key)) => committed_row_or_err(
                 &self.transaction_repo,
                 AccountKind::Pb,
                 account_id,

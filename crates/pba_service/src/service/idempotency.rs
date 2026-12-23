@@ -10,7 +10,7 @@
 //! any money moves, or one of their checks sees the balance or state the
 //! first request changed. A failed request with a key looks the key up again
 //! and replays the row it finds, as a retry sent afterwards would
-//! (`committed_row_or`).
+//! (`committed_row_or_err`).
 
 use uuid::Uuid;
 
@@ -24,7 +24,7 @@ use crate::repository::transaction_repo::TransactionRepo;
 /// `error` when there is none. The failed request's transaction is already
 /// dropped, so this read holds no other connection. A failed lookup is
 /// logged and `error` is returned.
-pub async fn committed_row_or(
+pub async fn committed_row_or_err(
     transactions: &TransactionRepo,
     account_kind: AccountKind,
     account_id: Uuid,
