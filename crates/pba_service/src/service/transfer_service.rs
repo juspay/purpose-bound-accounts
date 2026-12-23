@@ -14,6 +14,9 @@ use crate::repository::normal_account_repo::NormalAccountRepo;
 use crate::repository::pb_account_repo::PbAccountRepo;
 use crate::repository::transaction_repo::TransactionRepo;
 use crate::service::hold::{check_row, plan_hold_update, resolve_hold, HoldAction, RowCheck};
+use crate::service::idempotency::{
+    check_replay, committed_row_or_err, ensure_refund_row, ReplayFingerprint,
+};
 
 const MAX_RETRIES: u32 = 3;
 
@@ -87,24 +90,78 @@ impl TransferService {
                 .find_by_idempotency_key(AccountKind::Normal, source_normal_id, key)
                 .await?
             {
-                let correlation_id = existing.correlation_id.ok_or_else(|| {
-                    AppError::DatabaseError(
-                        "transfer source row missing correlation_id".to_string(),
-                    )
-                })?;
-                let legs = self
-                    .transaction_repo
-                    .find_by_correlation_id(correlation_id)
-                    .await?;
-                if legs.len() != 2 {
-                    return Err(AppError::DatabaseError(
-                        "transfer correlation has != 2 legs".to_string(),
-                    ));
-                }
-                return Ok(self.legs_to_result(&legs, source_normal_id, destination_pb_id));
+                return self
+                    .replay_transfer(existing, source_normal_id, destination_pb_id)
+                    .await;
             }
         }
 
+        let recorded = self
+            .record_transfer(
+                source_normal_id,
+                destination_pb_id,
+                amount,
+                pending,
+                gateway_ref,
+                timeout_seconds,
+                description,
+                idempotency_key,
+            )
+            .await;
+        match (recorded, idempotency_key) {
+            (Err(error), Some(key)) => {
+                let existing = committed_row_or_err(
+                    &self.transaction_repo,
+                    AccountKind::Normal,
+                    source_normal_id,
+                    key,
+                    error,
+                )
+                .await?;
+                self.replay_transfer(existing, source_normal_id, destination_pb_id)
+                    .await
+            }
+            (recorded, _) => recorded,
+        }
+    }
+
+    /// The transfer a replayed key returns: both legs of the transfer whose
+    /// source row carries the key.
+    async fn replay_transfer(
+        &self,
+        existing: TransactionRecord,
+        source_normal_id: Uuid,
+        destination_pb_id: Uuid,
+    ) -> Result<TransferResult, AppError> {
+        let correlation_id = existing.correlation_id.ok_or_else(|| {
+            AppError::DatabaseError("transfer source row missing correlation_id".to_string())
+        })?;
+        let legs = self
+            .transaction_repo
+            .find_by_correlation_id(correlation_id)
+            .await?;
+        if legs.len() != 2 {
+            return Err(AppError::DatabaseError(
+                "transfer correlation has != 2 legs".to_string(),
+            ));
+        }
+        Ok(self.legs_to_result(&legs, source_normal_id, destination_pb_id))
+    }
+
+    /// Records a new transfer. On an error, the caller looks the idempotency
+    /// key up again: a concurrent request may have committed it meanwhile.
+    #[allow(clippy::too_many_arguments)]
+    async fn record_transfer(
+        &self,
+        source_normal_id: Uuid,
+        destination_pb_id: Uuid,
+        amount: u64,
+        pending: bool,
+        gateway_ref: Option<&str>,
+        timeout_seconds: Option<u32>,
+        description: Option<&str>,
+        idempotency_key: Option<&str>,
+    ) -> Result<TransferResult, AppError> {
         let source = self
             .normal_account_repo
             .get_account(source_normal_id)
@@ -395,31 +452,68 @@ impl TransferService {
                 .find_by_idempotency_key(AccountKind::Normal, source_normal_id, key)
                 .await?
             {
-                let correlation_id = existing.correlation_id.ok_or_else(|| {
-                    AppError::DatabaseError(
-                        "reversal source row missing correlation_id".to_string(),
+                return self
+                    .replay_reversal(
+                        existing,
+                        source_normal_id,
+                        original_transfer_id,
+                        amount,
+                        key,
                     )
-                })?;
-                let legs = self
-                    .transaction_repo
-                    .find_by_correlation_id(correlation_id)
-                    .await?;
-                if legs.len() != 2 {
-                    return Err(AppError::DatabaseError(
-                        "reversal correlation has != 2 legs".to_string(),
-                    ));
-                }
-                let mut result = self.reversal_legs_to_result(&legs, source_normal_id);
-                // Best-effort lookup of the original amount via the reverses_transaction_id link.
-                if let Some(orig_id) = legs.iter().find_map(|l| l.reverses_transaction_id) {
-                    if let Ok(orig) = self.transaction_repo.get_transaction(orig_id).await {
-                        result.original_amount = orig.amount;
-                    }
-                }
-                return Ok(result);
+                    .await;
             }
         }
 
+        let recorded = self
+            .record_reversal(
+                source_normal_id,
+                original_transfer_id,
+                amount,
+                pending,
+                timeout_seconds,
+                gateway_ref,
+                description,
+                idempotency_key,
+            )
+            .await;
+        match (recorded, idempotency_key) {
+            (Err(error), Some(key)) => {
+                let existing = committed_row_or_err(
+                    &self.transaction_repo,
+                    AccountKind::Normal,
+                    source_normal_id,
+                    key,
+                    error,
+                )
+                .await?;
+                self.replay_reversal(
+                    existing,
+                    source_normal_id,
+                    original_transfer_id,
+                    amount,
+                    key,
+                )
+                .await
+            }
+            (recorded, _) => recorded,
+        }
+    }
+
+    /// Records a new reversal (steps 2 onwards). On an error, the caller
+    /// looks the idempotency key up again: a concurrent request may have
+    /// committed it meanwhile.
+    #[allow(clippy::too_many_arguments)]
+    async fn record_reversal(
+        &self,
+        source_normal_id: Uuid,
+        original_transfer_id: Uuid,
+        amount: u64,
+        pending: bool,
+        timeout_seconds: Option<u32>,
+        gateway_ref: Option<&str>,
+        description: Option<&str>,
+        idempotency_key: Option<&str>,
+    ) -> Result<ReversalResult, AppError> {
         // Step 2: Load and validate the original source row.
         let original = self
             .transaction_repo
@@ -638,6 +732,57 @@ impl TransferService {
             }
             Err(e) => Err(e),
         }
+    }
+
+    /// Returns the reversal an idempotency key already made, if this request
+    /// matches it. Refuses the key if it was used for anything else. The key is
+    /// stored on the normal-side reversal row, which links to the original.
+    async fn replay_reversal(
+        &self,
+        existing: TransactionRecord,
+        source_normal_id: Uuid,
+        original_transfer_id: Uuid,
+        amount: u64,
+        key: &str,
+    ) -> Result<ReversalResult, AppError> {
+        let stored_original = ensure_refund_row(&existing, TransactionType::Transfer, key)?;
+        check_replay(
+            &ReplayFingerprint::refund(
+                TransactionType::Transfer,
+                AccountKind::Normal,
+                existing.account_id,
+                stored_original,
+                existing.amount,
+            ),
+            &ReplayFingerprint::refund(
+                TransactionType::Transfer,
+                AccountKind::Normal,
+                source_normal_id,
+                original_transfer_id,
+                amount,
+            ),
+            key,
+        )?;
+
+        let correlation_id = existing.correlation_id.ok_or_else(|| {
+            AppError::DatabaseError("reversal source row missing correlation_id".to_string())
+        })?;
+        let legs = self
+            .transaction_repo
+            .find_by_correlation_id(correlation_id)
+            .await?;
+        if legs.len() != 2 {
+            return Err(AppError::DatabaseError(
+                "reversal correlation has != 2 legs".to_string(),
+            ));
+        }
+        let mut result = self.reversal_legs_to_result(&legs, source_normal_id);
+        result.original_amount = self
+            .transaction_repo
+            .get_transaction(original_transfer_id)
+            .await?
+            .amount;
+        Ok(result)
     }
 
     fn reversal_legs_to_result(

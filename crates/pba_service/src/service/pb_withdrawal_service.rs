@@ -1,11 +1,15 @@
 use std::sync::Arc;
 use uuid::Uuid;
 
-use crate::domain::transaction::{TransactionDirection, TransactionStatus, TransactionType};
+use crate::domain::account_kind::AccountKind;
+use crate::domain::transaction::{
+    TransactionDirection, TransactionRecord, TransactionStatus, TransactionType,
+};
 use crate::error::AppError;
 use crate::repository::ledger_repo::{LedgerRepo, WITHDRAWAL_SETTLEMENT_TB_ID};
 use crate::repository::pb_account_repo::PbAccountRepo;
 use crate::repository::transaction_repo::TransactionRepo;
+use crate::service::idempotency::committed_row_or_err;
 
 const WITHDRAWAL_TRANSFER_CODE: u16 = 300;
 
@@ -39,21 +43,39 @@ impl PbWithdrawalService {
         if let Some(key) = idempotency_key {
             if let Some(existing) = self
                 .transaction_repo
-                .find_by_idempotency_key(
-                    crate::domain::account_kind::AccountKind::Pb,
-                    account_id,
-                    key,
-                )
+                .find_by_idempotency_key(AccountKind::Pb, account_id, key)
                 .await?
             {
-                return Ok(WithdrawalResult {
-                    account_id: existing.account_id,
-                    amount: existing.amount,
-                    gateway_ref: existing.gateway_ref,
-                });
+                return Ok(existing.into());
             }
         }
 
+        let recorded = self
+            .record_withdrawal(account_id, amount, idempotency_key, gateway_ref)
+            .await;
+        match (recorded, idempotency_key) {
+            (Err(error), Some(key)) => committed_row_or_err(
+                &self.transaction_repo,
+                AccountKind::Pb,
+                account_id,
+                key,
+                error,
+            )
+            .await
+            .map(WithdrawalResult::from),
+            (recorded, _) => recorded,
+        }
+    }
+
+    /// Records a new withdrawal. On an error, the caller looks the idempotency
+    /// key up again: a concurrent request may have committed it meanwhile.
+    async fn record_withdrawal(
+        &self,
+        account_id: Uuid,
+        amount: u64,
+        idempotency_key: Option<&str>,
+        gateway_ref: Option<&str>,
+    ) -> Result<WithdrawalResult, AppError> {
         let account = self.account_repo.get_account(account_id).await?;
 
         if !account.status.is_active() {
@@ -127,4 +149,15 @@ pub struct WithdrawalResult {
     pub account_id: Uuid,
     pub amount: u64,
     pub gateway_ref: Option<String>,
+}
+
+/// The result a replayed key returns: the withdrawal's own row.
+impl From<TransactionRecord> for WithdrawalResult {
+    fn from(row: TransactionRecord) -> Self {
+        Self {
+            account_id: row.account_id,
+            amount: row.amount,
+            gateway_ref: row.gateway_ref,
+        }
+    }
 }

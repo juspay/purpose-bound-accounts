@@ -251,6 +251,8 @@ pub enum DepositToNormalAccountError {
     UnauthorizedError(crate::types::error::UnauthorizedError),
     #[allow(missing_docs)] // documentation missing in model
     AccountNotFoundError(crate::types::error::AccountNotFoundError),
+    /// The idempotency key was already used for a different request; the message names what differs. Use a new key for a new request. A request repeated with the same key gets the first result instead, even when both are sent at the same moment.
+    IdempotencyKeyConflictError(crate::types::error::IdempotencyKeyConflictError),
     #[allow(missing_docs)] // documentation missing in model
     AccountNotActiveError(crate::types::error::AccountNotActiveError),
     /// The request is malformed or a field is out of range.
@@ -284,6 +286,7 @@ impl DepositToNormalAccountError {
         match self {
             Self::UnauthorizedError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::AccountNotFoundError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
+            Self::IdempotencyKeyConflictError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::AccountNotActiveError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::ValidationError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::InternalServerError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
@@ -297,6 +300,10 @@ impl DepositToNormalAccountError {
     /// Returns `true` if the error kind is `DepositToNormalAccountError::AccountNotFoundError`.
     pub fn is_account_not_found_error(&self) -> bool {
         matches!(self, Self::AccountNotFoundError(_))
+    }
+    /// Returns `true` if the error kind is `DepositToNormalAccountError::IdempotencyKeyConflictError`.
+    pub fn is_idempotency_key_conflict_error(&self) -> bool {
+        matches!(self, Self::IdempotencyKeyConflictError(_))
     }
     /// Returns `true` if the error kind is `DepositToNormalAccountError::AccountNotActiveError`.
     pub fn is_account_not_active_error(&self) -> bool {
@@ -318,6 +325,9 @@ impl ::std::error::Error for DepositToNormalAccountError {
             ::std::option::Option::Some(_inner)
             ,
             Self::AccountNotFoundError(_inner) =>
+            ::std::option::Option::Some(_inner)
+            ,
+            Self::IdempotencyKeyConflictError(_inner) =>
             ::std::option::Option::Some(_inner)
             ,
             Self::AccountNotActiveError(_inner) =>
@@ -342,6 +352,9 @@ impl ::std::fmt::Display for DepositToNormalAccountError {
             _inner.fmt(f)
             ,
             Self::AccountNotFoundError(_inner) =>
+            _inner.fmt(f)
+            ,
+            Self::IdempotencyKeyConflictError(_inner) =>
             _inner.fmt(f)
             ,
             Self::AccountNotActiveError(_inner) =>
@@ -378,6 +391,9 @@ impl ::aws_smithy_types::error::metadata::ProvideErrorMetadata for DepositToNorm
             ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
             ,
             Self::AccountNotFoundError(_inner) =>
+            ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
+            ,
+            Self::IdempotencyKeyConflictError(_inner) =>
             ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
             ,
             Self::AccountNotActiveError(_inner) =>

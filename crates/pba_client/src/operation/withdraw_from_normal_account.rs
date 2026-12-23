@@ -251,6 +251,8 @@ pub enum WithdrawFromNormalAccountError {
     UnauthorizedError(crate::types::error::UnauthorizedError),
     #[allow(missing_docs)] // documentation missing in model
     AccountNotFoundError(crate::types::error::AccountNotFoundError),
+    /// The idempotency key was already used for a different request; the message names what differs. Use a new key for a new request. A request repeated with the same key gets the first result instead, even when both are sent at the same moment.
+    IdempotencyKeyConflictError(crate::types::error::IdempotencyKeyConflictError),
     #[allow(missing_docs)] // documentation missing in model
     AccountNotActiveError(crate::types::error::AccountNotActiveError),
     #[allow(missing_docs)] // documentation missing in model
@@ -286,6 +288,7 @@ impl WithdrawFromNormalAccountError {
         match self {
             Self::UnauthorizedError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::AccountNotFoundError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
+            Self::IdempotencyKeyConflictError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::AccountNotActiveError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::InsufficientFundsError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::ValidationError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
@@ -300,6 +303,10 @@ impl WithdrawFromNormalAccountError {
     /// Returns `true` if the error kind is `WithdrawFromNormalAccountError::AccountNotFoundError`.
     pub fn is_account_not_found_error(&self) -> bool {
         matches!(self, Self::AccountNotFoundError(_))
+    }
+    /// Returns `true` if the error kind is `WithdrawFromNormalAccountError::IdempotencyKeyConflictError`.
+    pub fn is_idempotency_key_conflict_error(&self) -> bool {
+        matches!(self, Self::IdempotencyKeyConflictError(_))
     }
     /// Returns `true` if the error kind is `WithdrawFromNormalAccountError::AccountNotActiveError`.
     pub fn is_account_not_active_error(&self) -> bool {
@@ -327,6 +334,9 @@ impl ::std::error::Error for WithdrawFromNormalAccountError {
             Self::AccountNotFoundError(_inner) =>
             ::std::option::Option::Some(_inner)
             ,
+            Self::IdempotencyKeyConflictError(_inner) =>
+            ::std::option::Option::Some(_inner)
+            ,
             Self::AccountNotActiveError(_inner) =>
             ::std::option::Option::Some(_inner)
             ,
@@ -352,6 +362,9 @@ impl ::std::fmt::Display for WithdrawFromNormalAccountError {
             _inner.fmt(f)
             ,
             Self::AccountNotFoundError(_inner) =>
+            _inner.fmt(f)
+            ,
+            Self::IdempotencyKeyConflictError(_inner) =>
             _inner.fmt(f)
             ,
             Self::AccountNotActiveError(_inner) =>
@@ -391,6 +404,9 @@ impl ::aws_smithy_types::error::metadata::ProvideErrorMetadata for WithdrawFromN
             ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
             ,
             Self::AccountNotFoundError(_inner) =>
+            ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
+            ,
+            Self::IdempotencyKeyConflictError(_inner) =>
             ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
             ,
             Self::AccountNotActiveError(_inner) =>

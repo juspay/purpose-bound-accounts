@@ -13,6 +13,8 @@ pub enum Error {
     DepositNotPendingError(crate::types::error::DepositNotPendingError),
     /// A deposit without origin bank details must say who funded it (`funding_type`).
     FundingTypeRequiredError(crate::types::error::FundingTypeRequiredError),
+    /// The idempotency key was already used for a different request; the message names what differs. Use a new key for a new request. A request repeated with the same key gets the first result instead, even when both are sent at the same moment.
+    IdempotencyKeyConflictError(crate::types::error::IdempotencyKeyConflictError),
     #[allow(missing_docs)] // documentation missing in model
     InsufficientFundsError(crate::types::error::InsufficientFundsError),
     /// An unexpected failure in the service, its database or its ledger. Retry with the same idempotency key where the operation takes one.
@@ -60,6 +62,7 @@ impl ::std::fmt::Display for Error {
             Error::DepositNotFoundError(inner) => inner.fmt(f),
             Error::DepositNotPendingError(inner) => inner.fmt(f),
             Error::FundingTypeRequiredError(inner) => inner.fmt(f),
+            Error::IdempotencyKeyConflictError(inner) => inner.fmt(f),
             Error::InsufficientFundsError(inner) => inner.fmt(f),
             Error::InternalServerError(inner) => inner.fmt(f),
             Error::InvalidMccError(inner) => inner.fmt(f),
@@ -96,6 +99,7 @@ Self::AccountNotFoundError(inner) => inner.meta(),
 Self::DepositNotFoundError(inner) => inner.meta(),
 Self::DepositNotPendingError(inner) => inner.meta(),
 Self::FundingTypeRequiredError(inner) => inner.meta(),
+Self::IdempotencyKeyConflictError(inner) => inner.meta(),
 Self::InsufficientFundsError(inner) => inner.meta(),
 Self::InternalServerError(inner) => inner.meta(),
 Self::InvalidMccError(inner) => inner.meta(),
@@ -204,6 +208,7 @@ impl From<crate::operation::deposit::DepositError> for Error {
         match err {
             crate::operation::deposit::DepositError::UnauthorizedError(inner) => Error::UnauthorizedError(inner),
             crate::operation::deposit::DepositError::AccountNotFoundError(inner) => Error::AccountNotFoundError(inner),
+            crate::operation::deposit::DepositError::IdempotencyKeyConflictError(inner) => Error::IdempotencyKeyConflictError(inner),
             crate::operation::deposit::DepositError::AccountNotActiveError(inner) => Error::AccountNotActiveError(inner),
             crate::operation::deposit::DepositError::FundingTypeRequiredError(inner) => Error::FundingTypeRequiredError(inner),
             crate::operation::deposit::DepositError::TrustDepositRequiresTransferError(inner) => Error::TrustDepositRequiresTransferError(inner),
@@ -230,6 +235,7 @@ impl From<crate::operation::deposit_to_normal_account::DepositToNormalAccountErr
         match err {
             crate::operation::deposit_to_normal_account::DepositToNormalAccountError::UnauthorizedError(inner) => Error::UnauthorizedError(inner),
             crate::operation::deposit_to_normal_account::DepositToNormalAccountError::AccountNotFoundError(inner) => Error::AccountNotFoundError(inner),
+            crate::operation::deposit_to_normal_account::DepositToNormalAccountError::IdempotencyKeyConflictError(inner) => Error::IdempotencyKeyConflictError(inner),
             crate::operation::deposit_to_normal_account::DepositToNormalAccountError::AccountNotActiveError(inner) => Error::AccountNotActiveError(inner),
             crate::operation::deposit_to_normal_account::DepositToNormalAccountError::ValidationError(inner) => Error::ValidationError(inner),
             crate::operation::deposit_to_normal_account::DepositToNormalAccountError::InternalServerError(inner) => Error::InternalServerError(inner),
@@ -255,6 +261,7 @@ impl From<crate::operation::deposit_to_pb_account::DepositToPBAccountError> for 
         match err {
             crate::operation::deposit_to_pb_account::DepositToPBAccountError::UnauthorizedError(inner) => Error::UnauthorizedError(inner),
             crate::operation::deposit_to_pb_account::DepositToPBAccountError::AccountNotFoundError(inner) => Error::AccountNotFoundError(inner),
+            crate::operation::deposit_to_pb_account::DepositToPBAccountError::IdempotencyKeyConflictError(inner) => Error::IdempotencyKeyConflictError(inner),
             crate::operation::deposit_to_pb_account::DepositToPBAccountError::AccountNotActiveError(inner) => Error::AccountNotActiveError(inner),
             crate::operation::deposit_to_pb_account::DepositToPBAccountError::FundingTypeRequiredError(inner) => Error::FundingTypeRequiredError(inner),
             crate::operation::deposit_to_pb_account::DepositToPBAccountError::TrustDepositRequiresTransferError(inner) => Error::TrustDepositRequiresTransferError(inner),
@@ -575,6 +582,7 @@ impl From<crate::operation::make_payment::MakePaymentError> for Error {
         match err {
             crate::operation::make_payment::MakePaymentError::UnauthorizedError(inner) => Error::UnauthorizedError(inner),
             crate::operation::make_payment::MakePaymentError::AccountNotFoundError(inner) => Error::AccountNotFoundError(inner),
+            crate::operation::make_payment::MakePaymentError::IdempotencyKeyConflictError(inner) => Error::IdempotencyKeyConflictError(inner),
             crate::operation::make_payment::MakePaymentError::AccountNotActiveError(inner) => Error::AccountNotActiveError(inner),
             crate::operation::make_payment::MakePaymentError::InvalidMccError(inner) => Error::InvalidMccError(inner),
             crate::operation::make_payment::MakePaymentError::InsufficientFundsError(inner) => Error::InsufficientFundsError(inner),
@@ -601,6 +609,7 @@ impl From<crate::operation::make_pb_account_payment::MakePBAccountPaymentError> 
         match err {
             crate::operation::make_pb_account_payment::MakePBAccountPaymentError::UnauthorizedError(inner) => Error::UnauthorizedError(inner),
             crate::operation::make_pb_account_payment::MakePBAccountPaymentError::AccountNotFoundError(inner) => Error::AccountNotFoundError(inner),
+            crate::operation::make_pb_account_payment::MakePBAccountPaymentError::IdempotencyKeyConflictError(inner) => Error::IdempotencyKeyConflictError(inner),
             crate::operation::make_pb_account_payment::MakePBAccountPaymentError::AccountNotActiveError(inner) => Error::AccountNotActiveError(inner),
             crate::operation::make_pb_account_payment::MakePBAccountPaymentError::InvalidMccError(inner) => Error::InvalidMccError(inner),
             crate::operation::make_pb_account_payment::MakePBAccountPaymentError::InsufficientFundsError(inner) => Error::InsufficientFundsError(inner),
@@ -758,6 +767,7 @@ impl From<crate::operation::refund_pb_account_payment::RefundPBAccountPaymentErr
         match err {
             crate::operation::refund_pb_account_payment::RefundPBAccountPaymentError::UnauthorizedError(inner) => Error::UnauthorizedError(inner),
             crate::operation::refund_pb_account_payment::RefundPBAccountPaymentError::AccountNotFoundError(inner) => Error::AccountNotFoundError(inner),
+            crate::operation::refund_pb_account_payment::RefundPBAccountPaymentError::IdempotencyKeyConflictError(inner) => Error::IdempotencyKeyConflictError(inner),
             crate::operation::refund_pb_account_payment::RefundPBAccountPaymentError::AccountNotActiveError(inner) => Error::AccountNotActiveError(inner),
             crate::operation::refund_pb_account_payment::RefundPBAccountPaymentError::TransactionNotFoundError(inner) => Error::TransactionNotFoundError(inner),
             crate::operation::refund_pb_account_payment::RefundPBAccountPaymentError::RefundNotRefundableError(inner) => Error::RefundNotRefundableError(inner),
@@ -786,6 +796,7 @@ impl From<crate::operation::reverse_normal_account_transfer::ReverseNormalAccoun
         match err {
             crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::UnauthorizedError(inner) => Error::UnauthorizedError(inner),
             crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::AccountNotFoundError(inner) => Error::AccountNotFoundError(inner),
+            crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::IdempotencyKeyConflictError(inner) => Error::IdempotencyKeyConflictError(inner),
             crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::AccountNotActiveError(inner) => Error::AccountNotActiveError(inner),
             crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::TransactionNotFoundError(inner) => Error::TransactionNotFoundError(inner),
             crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::TransferNotReversibleError(inner) => Error::TransferNotReversibleError(inner),
@@ -816,6 +827,7 @@ impl From<crate::operation::transfer_to_pb_account::TransferToPBAccountError> fo
         match err {
             crate::operation::transfer_to_pb_account::TransferToPBAccountError::UnauthorizedError(inner) => Error::UnauthorizedError(inner),
             crate::operation::transfer_to_pb_account::TransferToPBAccountError::AccountNotFoundError(inner) => Error::AccountNotFoundError(inner),
+            crate::operation::transfer_to_pb_account::TransferToPBAccountError::IdempotencyKeyConflictError(inner) => Error::IdempotencyKeyConflictError(inner),
             crate::operation::transfer_to_pb_account::TransferToPBAccountError::AccountNotActiveError(inner) => Error::AccountNotActiveError(inner),
             crate::operation::transfer_to_pb_account::TransferToPBAccountError::InsufficientFundsError(inner) => Error::InsufficientFundsError(inner),
             crate::operation::transfer_to_pb_account::TransferToPBAccountError::ValidationError(inner) => Error::ValidationError(inner),
@@ -1043,6 +1055,7 @@ impl From<crate::operation::withdraw::WithdrawError> for Error {
         match err {
             crate::operation::withdraw::WithdrawError::UnauthorizedError(inner) => Error::UnauthorizedError(inner),
             crate::operation::withdraw::WithdrawError::AccountNotFoundError(inner) => Error::AccountNotFoundError(inner),
+            crate::operation::withdraw::WithdrawError::IdempotencyKeyConflictError(inner) => Error::IdempotencyKeyConflictError(inner),
             crate::operation::withdraw::WithdrawError::AccountNotActiveError(inner) => Error::AccountNotActiveError(inner),
             crate::operation::withdraw::WithdrawError::InsufficientFundsError(inner) => Error::InsufficientFundsError(inner),
             crate::operation::withdraw::WithdrawError::InternalServerError(inner) => Error::InternalServerError(inner),
@@ -1068,6 +1081,7 @@ impl From<crate::operation::withdraw_from_normal_account::WithdrawFromNormalAcco
         match err {
             crate::operation::withdraw_from_normal_account::WithdrawFromNormalAccountError::UnauthorizedError(inner) => Error::UnauthorizedError(inner),
             crate::operation::withdraw_from_normal_account::WithdrawFromNormalAccountError::AccountNotFoundError(inner) => Error::AccountNotFoundError(inner),
+            crate::operation::withdraw_from_normal_account::WithdrawFromNormalAccountError::IdempotencyKeyConflictError(inner) => Error::IdempotencyKeyConflictError(inner),
             crate::operation::withdraw_from_normal_account::WithdrawFromNormalAccountError::AccountNotActiveError(inner) => Error::AccountNotActiveError(inner),
             crate::operation::withdraw_from_normal_account::WithdrawFromNormalAccountError::InsufficientFundsError(inner) => Error::InsufficientFundsError(inner),
             crate::operation::withdraw_from_normal_account::WithdrawFromNormalAccountError::ValidationError(inner) => Error::ValidationError(inner),
@@ -1094,6 +1108,7 @@ impl From<crate::operation::withdraw_from_pb_account::WithdrawFromPBAccountError
         match err {
             crate::operation::withdraw_from_pb_account::WithdrawFromPBAccountError::UnauthorizedError(inner) => Error::UnauthorizedError(inner),
             crate::operation::withdraw_from_pb_account::WithdrawFromPBAccountError::AccountNotFoundError(inner) => Error::AccountNotFoundError(inner),
+            crate::operation::withdraw_from_pb_account::WithdrawFromPBAccountError::IdempotencyKeyConflictError(inner) => Error::IdempotencyKeyConflictError(inner),
             crate::operation::withdraw_from_pb_account::WithdrawFromPBAccountError::AccountNotActiveError(inner) => Error::AccountNotActiveError(inner),
             crate::operation::withdraw_from_pb_account::WithdrawFromPBAccountError::InsufficientFundsError(inner) => Error::InsufficientFundsError(inner),
             crate::operation::withdraw_from_pb_account::WithdrawFromPBAccountError::InternalServerError(inner) => Error::InternalServerError(inner),
@@ -1109,6 +1124,7 @@ impl ::std::error::Error for Error {
             Error::DepositNotFoundError(inner) => inner.source(),
             Error::DepositNotPendingError(inner) => inner.source(),
             Error::FundingTypeRequiredError(inner) => inner.source(),
+            Error::IdempotencyKeyConflictError(inner) => inner.source(),
             Error::InsufficientFundsError(inner) => inner.source(),
             Error::InternalServerError(inner) => inner.source(),
             Error::InvalidMccError(inner) => inner.source(),

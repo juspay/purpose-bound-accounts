@@ -123,6 +123,8 @@ pub(crate) mod shape_deposit_to_pb_account_input;
 
 pub(crate) mod shape_funding_type_required_error;
 
+pub(crate) mod shape_idempotency_key_conflict_error;
+
 pub(crate) mod shape_insufficient_funds_error;
 
 pub(crate) mod shape_internal_server_error;

@@ -37,6 +37,19 @@ pub fn de_deposit_to_normal_account_http_error(_response_status: u16, _response_
             ;
             tmp
         }),
+        "IdempotencyKeyConflictError" => crate::operation::deposit_to_normal_account::DepositToNormalAccountError::IdempotencyKeyConflictError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::IdempotencyKeyConflictErrorBuilder::default();
+                    output = crate::protocol_serde::shape_idempotency_key_conflict_error::de_idempotency_key_conflict_error_json_err(_response_body, output).map_err(crate::operation::deposit_to_normal_account::DepositToNormalAccountError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::idempotency_key_conflict_error_correct_errors(output).build().map_err(crate::operation::deposit_to_normal_account::DepositToNormalAccountError::unhandled)?
+                }
+            ;
+            tmp
+        }),
         "AccountNotActiveError" => crate::operation::deposit_to_normal_account::DepositToNormalAccountError::AccountNotActiveError({
             #[allow(unused_mut)]
             let mut tmp =
