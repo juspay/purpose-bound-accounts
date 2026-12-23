@@ -1,9 +1,9 @@
-#![allow(dead_code)]
-
 use uuid::Uuid;
 
 use crate::domain::account_kind::AccountKind;
-use crate::domain::transaction::TransactionRecord;
+use crate::domain::transaction::{
+    TransactionDirection, TransactionRecord, TransactionStatus, TransactionType,
+};
 use crate::error::AppError;
 
 #[derive(Debug, Clone)]
@@ -62,22 +62,106 @@ impl TryFrom<Vec<TransactionRecord>> for LegPair {
     }
 }
 
+impl LegPair {
+    /// The kind of transfer the legs record; `None` unless the PB-side row
+    /// fits the kind the normal-side row tells.
+    pub fn kind(&self) -> Option<TransferKind> {
+        let kind = TransferKind::of_normal_leg(&self.normal)?;
+        let pb_side = match kind {
+            TransferKind::NormalToPb => (TransactionType::Deposit, TransactionDirection::Inbound),
+            TransferKind::Reversal | TransferKind::PbToNormal => {
+                (TransactionType::Transfer, TransactionDirection::Outbound)
+            }
+        };
+        ((self.pb.transaction_type, self.pb.direction) == pb_side).then_some(kind)
+    }
+
+    /// The legs, both in `status`.
+    pub fn with_status(self, status: TransactionStatus) -> Self {
+        Self {
+            normal: TransactionRecord {
+                status,
+                ..self.normal
+            },
+            pb: TransactionRecord { status, ..self.pb },
+        }
+    }
+}
+
+/// Both legs, the PB leg first.
+impl<'a> IntoIterator for &'a LegPair {
+    type Item = &'a TransactionRecord;
+    type IntoIter = std::array::IntoIter<&'a TransactionRecord, 2>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        [&self.pb, &self.normal].into_iter()
+    }
+}
+
+/// What a transfer records, told from its legs: the rows sharing its
+/// `correlation_id`, one on a normal account and one on a PB account.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TransferKind {
+    /// Normal account → PB others pool: the normal-side row is an outbound
+    /// `transfer`, the PB-side row an inbound `deposit`.
+    NormalToPb,
+    /// PB others pool → normal account, undoing part of a normal → PB
+    /// transfer: the normal-side row is an inbound `transfer` linked to it.
+    Reversal,
+    /// A PB account's pool → normal account: the normal-side row is an
+    /// inbound `transfer` linked to nothing.
+    PbToNormal,
+}
+
+impl TransferKind {
+    /// The kind of transfer a normal-account `transfer` row is a leg of,
+    /// from the row alone; `None` for any other row. A PB-side row can't
+    /// say: a reversal's and a transfer to a normal account's look alike.
+    pub fn of_normal_leg(row: &TransactionRecord) -> Option<Self> {
+        if row.account_kind != AccountKind::Normal
+            || row.transaction_type != TransactionType::Transfer
+        {
+            return None;
+        }
+        Some(match (row.direction, row.reverses_transaction_id) {
+            (TransactionDirection::Outbound, _) => Self::NormalToPb,
+            (TransactionDirection::Inbound, Some(_)) => Self::Reversal,
+            (TransactionDirection::Inbound, None) => Self::PbToNormal,
+        })
+    }
+
+    /// Whether `/normal-accounts/{id}/transfers/{row}/post|void` handles
+    /// `row`: a normal → PB transfer's normal-side row or a reversal's.
+    /// A transfer to a normal account has its own routes on the PB account,
+    /// and no PB-side row goes through these.
+    pub fn uses_normal_account_routes(row: &TransactionRecord) -> bool {
+        matches!(
+            Self::of_normal_leg(row),
+            Some(Self::NormalToPb | Self::Reversal)
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::domain::destination::Destination;
-    use crate::domain::transaction::{TransactionDirection, TransactionStatus, TransactionType};
 
-    fn leg(account_kind: AccountKind) -> TransactionRecord {
+    fn leg(
+        account_kind: AccountKind,
+        transaction_type: TransactionType,
+        direction: TransactionDirection,
+        reverses: Option<Uuid>,
+    ) -> TransactionRecord {
         TransactionRecord {
             id: Uuid::now_v7(),
             account_id: Uuid::now_v7(),
             account_kind,
-            transaction_type: TransactionType::Transfer,
-            status: TransactionStatus::Posted,
+            transaction_type,
+            status: TransactionStatus::Pending,
             amount: 1000,
             pool: None,
-            direction: TransactionDirection::Outbound,
+            direction,
             source_ifsc: None,
             source_account: None,
             gateway_ref: None,
@@ -86,19 +170,69 @@ mod tests {
             merchant_mcc: None,
             description: None,
             funding_type: None,
-            tb_transfer_id: 0,
+            tb_transfer_id: 7,
             idempotency_key: None,
-            correlation_id: Some(Uuid::from_u128(1)),
-            reverses_transaction_id: None,
+            correlation_id: Some(Uuid::from_u128(9)),
+            reverses_transaction_id: reverses,
             destination: Destination::default(),
+            category: None,
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
         }
     }
 
+    /// An outbound transfer leg on `account_kind`.
+    fn transfer_leg(account_kind: AccountKind) -> TransactionRecord {
+        leg(
+            account_kind,
+            TransactionType::Transfer,
+            TransactionDirection::Outbound,
+            None,
+        )
+    }
+
+    fn normal_to_pb() -> LegPair {
+        LegPair {
+            normal: transfer_leg(AccountKind::Normal),
+            pb: leg(
+                AccountKind::Pb,
+                TransactionType::Deposit,
+                TransactionDirection::Inbound,
+                None,
+            ),
+        }
+    }
+
+    fn reversal() -> LegPair {
+        LegPair {
+            normal: leg(
+                AccountKind::Normal,
+                TransactionType::Transfer,
+                TransactionDirection::Inbound,
+                Some(Uuid::from_u128(3)),
+            ),
+            pb: transfer_leg(AccountKind::Pb),
+        }
+    }
+
+    fn pb_to_normal() -> LegPair {
+        LegPair {
+            normal: leg(
+                AccountKind::Normal,
+                TransactionType::Transfer,
+                TransactionDirection::Inbound,
+                None,
+            ),
+            pb: transfer_leg(AccountKind::Pb),
+        }
+    }
+
     #[test]
     fn a_normal_and_a_pb_leg_pair_up_in_either_order() {
-        let (normal, pb) = (leg(AccountKind::Normal), leg(AccountKind::Pb));
+        let (normal, pb) = (
+            transfer_leg(AccountKind::Normal),
+            transfer_leg(AccountKind::Pb),
+        );
         for legs in [
             vec![normal.clone(), pb.clone()],
             vec![pb.clone(), normal.clone()],
@@ -112,13 +246,16 @@ mod tests {
     fn anything_but_one_leg_of_each_kind_is_refused() {
         for legs in [
             vec![],
-            vec![leg(AccountKind::Normal)],
-            vec![leg(AccountKind::Normal), leg(AccountKind::Normal)],
-            vec![leg(AccountKind::Pb), leg(AccountKind::Pb)],
+            vec![transfer_leg(AccountKind::Normal)],
             vec![
-                leg(AccountKind::Normal),
-                leg(AccountKind::Pb),
-                leg(AccountKind::Pb),
+                transfer_leg(AccountKind::Normal),
+                transfer_leg(AccountKind::Normal),
+            ],
+            vec![transfer_leg(AccountKind::Pb), transfer_leg(AccountKind::Pb)],
+            vec![
+                transfer_leg(AccountKind::Normal),
+                transfer_leg(AccountKind::Pb),
+                transfer_leg(AccountKind::Pb),
             ],
         ] {
             let count = legs.len();
@@ -130,10 +267,87 @@ mod tests {
     }
 
     #[test]
+    fn each_kind_is_told_from_its_legs() {
+        for (legs, kind) in [
+            (normal_to_pb(), TransferKind::NormalToPb),
+            (reversal(), TransferKind::Reversal),
+            (pb_to_normal(), TransferKind::PbToNormal),
+        ] {
+            assert_eq!(legs.kind(), Some(kind));
+        }
+    }
+
+    #[test]
+    fn a_normal_side_row_alone_tells_the_kind() {
+        assert_eq!(
+            TransferKind::of_normal_leg(&normal_to_pb().normal),
+            Some(TransferKind::NormalToPb)
+        );
+        assert_eq!(
+            TransferKind::of_normal_leg(&reversal().normal),
+            Some(TransferKind::Reversal)
+        );
+        assert_eq!(
+            TransferKind::of_normal_leg(&pb_to_normal().normal),
+            Some(TransferKind::PbToNormal)
+        );
+    }
+
+    #[test]
+    fn pb_rows_and_other_rows_are_no_normal_side_leg() {
+        assert_eq!(TransferKind::of_normal_leg(&pb_to_normal().pb), None);
+        let deposit = leg(
+            AccountKind::Normal,
+            TransactionType::Deposit,
+            TransactionDirection::Inbound,
+            None,
+        );
+        assert_eq!(TransferKind::of_normal_leg(&deposit), None);
+    }
+
+    #[test]
+    fn a_pb_side_row_that_does_not_fit_is_no_transfer() {
+        let mut pb_side_deposit = pb_to_normal();
+        pb_side_deposit.pb.transaction_type = TransactionType::Deposit;
+        assert_eq!(pb_side_deposit.kind(), None);
+        let mut normal_side_deposit = normal_to_pb();
+        normal_side_deposit.normal.transaction_type = TransactionType::Deposit;
+        assert_eq!(normal_side_deposit.kind(), None);
+    }
+
+    #[test]
+    fn the_legs_take_one_status_and_iterate_pb_first() {
+        let legs = pb_to_normal().with_status(TransactionStatus::Voided);
+        let ids: Vec<Uuid> = (&legs).into_iter().map(|leg| leg.id).collect();
+        assert_eq!(ids, [legs.pb.id, legs.normal.id]);
+        assert!((&legs)
+            .into_iter()
+            .all(|leg| leg.status == TransactionStatus::Voided));
+    }
+
+    #[test]
     fn legs_have_distinct_ids() {
         let legs = TransferLegs::new();
         assert_ne!(legs.source_txn_id, legs.destination_txn_id);
         assert_ne!(legs.source_txn_id, legs.correlation_id);
         assert_ne!(legs.destination_txn_id, legs.correlation_id);
+    }
+
+    #[test]
+    fn only_normal_to_pb_transfers_and_reversals_use_the_normal_account_routes() {
+        let (normal_to_pb, reversal, pb_to_normal) = (normal_to_pb(), reversal(), pb_to_normal());
+        assert!(TransferKind::uses_normal_account_routes(
+            &normal_to_pb.normal
+        ));
+        assert!(TransferKind::uses_normal_account_routes(&reversal.normal));
+        // The normal side of a transfer to a normal account, and every PB-side row.
+        for row in [
+            &pb_to_normal.normal,
+            &pb_to_normal.pb,
+            &reversal.pb,
+            &normal_to_pb.pb,
+        ] {
+            assert!(!TransferKind::uses_normal_account_routes(row), "{row:?}");
+        }
     }
 }

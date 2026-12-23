@@ -244,6 +244,7 @@ mod tests {
             correlation_id: None,
             reverses_transaction_id: None,
             destination: bank_account(),
+            category: None,
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
         }

@@ -12,7 +12,7 @@ use crate::domain::transaction::{
 };
 use crate::error::AppError;
 use crate::repository::ledger_repo::WITHDRAWAL_SETTLEMENT_TB_ID;
-use crate::service::idempotency::committed_row_or_err;
+use crate::service::idempotency::{committed_row_or_err, roll_back};
 
 impl Withdrawals<'_> {
     /// Checks the balance and records the withdrawal `request` asks for
@@ -72,7 +72,9 @@ impl Withdrawals<'_> {
         debit: &Debit,
         request: &NewWithdrawal<'_>,
     ) -> Result<TransactionRecord, AppError> {
-        self.check_available(debit, request.amount).await?;
+        self.ledger
+            .check_available(debit.tb_account_id, request.amount)
+            .await?;
         let timeout = request
             .settlement
             .timeout_seconds(self.default_timeout_seconds);
@@ -103,28 +105,6 @@ impl Withdrawals<'_> {
             destination: request.destination.clone(),
             ..row
         })
-    }
-
-    /// Refuses a withdrawal of more than the debited account can give now:
-    /// its posted balance minus open holds.
-    async fn check_available(&self, debit: &Debit, amount: u64) -> Result<(), AppError> {
-        let available = self.available(debit).await?;
-        if available < amount {
-            return Err(AppError::InsufficientFunds {
-                requested: amount,
-                available,
-            });
-        }
-        Ok(())
-    }
-
-    /// What the debited account can give now.
-    async fn available(&self, debit: &Debit) -> Result<u64, AppError> {
-        Ok(self
-            .ledger
-            .get_single_balance(debit.tb_account_id)
-            .await?
-            .available())
     }
 
     /// The withdrawal's row, in `tx`: `pending` for a hold that times out
@@ -217,7 +197,7 @@ impl Withdrawals<'_> {
         match moved {
             Err(AppError::ExceedsBalance) => Err(AppError::InsufficientFunds {
                 requested: amount,
-                available: self.available(debit).await?,
+                available: self.ledger.available(debit.tb_account_id).await?,
             }),
             Err(e) => {
                 tracing::error!(error = %e, "TigerBeetle refused the withdrawal; rolling back its row");
@@ -226,13 +206,4 @@ impl Withdrawals<'_> {
             moved => moved,
         }
     }
-}
-
-/// Rolls `tx` back and returns `error`. A failed rollback is logged, and
-/// dropping `tx` leaves the rollback to the pool.
-async fn roll_back(tx: PgTransaction<'_, Postgres>, error: AppError) -> AppError {
-    if let Err(e) = tx.rollback().await {
-        tracing::warn!(error = %e, "Failed to roll back a refused withdrawal row");
-    }
-    error
 }

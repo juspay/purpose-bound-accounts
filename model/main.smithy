@@ -28,6 +28,9 @@ service PurposeBoundAccountService {
         WithdrawFromPBAccount
         PostPBAccountWithdrawal
         VoidPBAccountWithdrawal
+        TransferFromPBAccount
+        PostPBAccountTransfer
+        VoidPBAccountTransfer
         ListPBAccountTransactions
 
         // Deprecated PB account aliases (legacy /accounts/... URLs)

@@ -265,6 +265,7 @@ mod tests {
             correlation_id: Some(Uuid::now_v7()),
             reverses_transaction_id: Some(ORIGINAL),
             destination: Destination::default(),
+            category: None,
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
         }

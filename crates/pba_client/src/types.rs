@@ -3,6 +3,8 @@ pub use crate::types::_status::Status;
 
 pub use crate::types::_funding_type::FundingType;
 
+pub use crate::types::_pool_type::PoolType;
+
 pub use crate::types::_transaction_summary::TransactionSummary;
 
 pub use crate::types::_normal_account_summary::NormalAccountSummary;
@@ -14,8 +16,6 @@ pub use crate::types::_mcc_entry::MccEntry;
 pub use crate::types::_transaction_type::TransactionType;
 
 pub use crate::types::_transaction_status::TransactionStatus;
-
-pub use crate::types::_pool_type::PoolType;
 
 pub use crate::types::_transaction_direction::TransactionDirection;
 

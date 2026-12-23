@@ -220,6 +220,9 @@ pub struct TransactionRecord {
     /// Where a withdrawal pays out, as its caller gave it: an IFSC with a
     /// masked account number, and/or a VPA. Empty on every other row.
     pub destination: Destination,
+    /// Free text a transfer to a normal account carries on both legs;
+    /// `None` on every other row. Never interpreted.
+    pub category: Option<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -309,6 +312,7 @@ mod tests {
             correlation_id: None,
             reverses_transaction_id: reverses,
             destination: Destination::default(),
+            category: None,
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
         }

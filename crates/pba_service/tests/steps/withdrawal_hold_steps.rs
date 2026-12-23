@@ -13,7 +13,7 @@ use crate::PbaWorld;
 
 /// Post or void, as the features write it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Action {
+pub(crate) enum Action {
     Post,
     Void,
 }

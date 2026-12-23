@@ -2,10 +2,12 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 mod normal_account;
+mod pb_transfer;
 
 pub use normal_account::{
     CreateNormalAccountRequest, ListNormalAccountsQuery, ListNormalAccountsResponse,
 };
+pub use pb_transfer::{PbTransferRequest, PbTransferResponse};
 
 // ── CreateAccount ──
 

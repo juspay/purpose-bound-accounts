@@ -61,7 +61,7 @@ impl PbAccountRepo {
 
     /// The account `id`, read through `executor`: the pool, or a
     /// transaction's connection.
-    async fn fetch_account<'e>(
+    pub(crate) async fn fetch_account<'e>(
         executor: impl PgExecutor<'e>,
         id: Uuid,
     ) -> Result<PurposeBoundAccount, AppError> {
