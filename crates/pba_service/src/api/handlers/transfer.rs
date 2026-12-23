@@ -4,7 +4,9 @@ use axum::Json;
 use uuid::Uuid;
 
 use crate::api::dto::{TransferResponse, TransferToPBAccountRequest};
+use crate::domain::transaction::Settlement;
 use crate::error::AppError;
+use crate::service::reversal::ReversalRequest;
 use crate::AppState;
 
 pub async fn initiate_transfer(
@@ -81,16 +83,15 @@ pub async fn reverse_transfer(
     }
     let result = state
         .transfer_service
-        .reverse_transfer(
-            source_id,
-            transfer_id,
-            req.amount,
-            req.pending,
-            req.timeout_seconds,
-            req.gateway_ref.as_deref(),
-            req.description.as_deref(),
-            req.idempotency_key.as_deref(),
-        )
+        .reverse_transfer(ReversalRequest {
+            source_normal_id: source_id,
+            original_transfer_id: transfer_id,
+            amount: req.amount,
+            settlement: Settlement::new(req.pending, req.timeout_seconds),
+            gateway_ref: req.gateway_ref.as_deref(),
+            description: req.description.as_deref(),
+            idempotency_key: req.idempotency_key.as_deref(),
+        })
         .await?;
     Ok((StatusCode::CREATED, Json(result.into())))
 }

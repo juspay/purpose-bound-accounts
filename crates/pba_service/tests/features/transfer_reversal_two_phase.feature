@@ -31,14 +31,21 @@ Feature: Two-phase reversal of normal -> PB transfers
     And the normal account balance is 20000
 
   @api
-  Scenario: Pending reversal blocks a second reversal attempt on the same transfer
+  Scenario: Pending reversals count toward what is reversed
     Given a normal account exists for holder "tr2p-s03-carol"
     And the normal account has balance 50000
     And a "health" account exists for holder "tr2p-s03-carol" with origin IFSC "HDFC0091003" and account number "9091003001"
     When I transfer 50000 paisa from the normal account to the PB account
-    And I initiate a pending reversal of 25000 paisa on the last transfer
-    And I attempt a reversal of 25000 paisa on the last transfer
-    Then the reversal fails with "TransferAlreadyReversed"
+    And I initiate a pending reversal of 30000 paisa on the last transfer
+    Then the reversal leaves 20000 to reverse
+    When I attempt a reversal of 25000 paisa on the last transfer
+    Then the reversal fails with "ReversalAmountInvalid"
+    And the error message contains "20000 is left to reverse"
+    When I initiate a reversal of 20000 paisa on the last transfer
+    Then the reversal is successful
+    And the reversal leaves 0 to reverse
+    When I attempt a reversal of 1 paisa on the last transfer
+    Then the reversal fails with "TransferFullyReversed"
 
   @api
   Scenario: Mixed-direction post-then-void rejected

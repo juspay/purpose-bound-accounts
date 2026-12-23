@@ -239,7 +239,7 @@ fn single_attempt() -> pba_client::config::Builder {
 }
 
 /// Asks the service to change the account's status; the new status or the error.
-async fn change_status(
+pub(crate) async fn change_status(
     world: &PbaWorld,
     kind: AccountKind,
     status: &str,

@@ -1255,7 +1255,7 @@ pub async fn transaction_detail(
 
                 for o in &originals {
                     total_original += o.amount;
-                    match state.transaction_repo.find_refunds_of(o.id).await {
+                    match state.transaction_repo.find_reversals_of(o.id).await {
                         Ok(refs) => {
                             for r in refs {
                                 if !matches!(r.status, TransactionStatus::Voided) {
@@ -1462,6 +1462,8 @@ struct PaymentRefundTemplate {
     original_amount_display: String,
     remaining_refundable_paisa: u64,
     remaining_refundable_display: String,
+    /// Sent back with the form, so a resubmit replays the first refund.
+    idempotency_key: String,
     error: Option<String>,
 }
 
@@ -1476,6 +1478,8 @@ pub struct RefundPaymentForm {
     // "cannot parse integer from empty string". Parsed in the handler.
     #[serde(default)]
     pub timeout_seconds: Option<String>,
+    #[serde(default)]
+    pub idempotency_key: Option<String>,
 }
 
 async fn build_refund_template(
@@ -1523,6 +1527,7 @@ async fn build_refund_template(
         original_amount_display: fmt(total_original),
         remaining_refundable_paisa: remaining,
         remaining_refundable_display: fmt(remaining),
+        idempotency_key: super::form_key::fresh(),
         error,
     })
 }
@@ -1558,7 +1563,7 @@ pub async fn process_refund_payment(
             timeout_seconds,
             form.description.as_deref(),
             None,
-            None,
+            super::form_key::submitted(form.idempotency_key.as_deref()),
         )
         .await
     {

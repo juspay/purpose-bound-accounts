@@ -89,15 +89,15 @@ pub fn de_reverse_normal_account_transfer_http_error(_response_status: u16, _res
             ;
             tmp
         }),
-        "TransferAlreadyReversedError" => crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::TransferAlreadyReversedError({
+        "TransferFullyReversedError" => crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::TransferFullyReversedError({
             #[allow(unused_mut)]
             let mut tmp =
                  {
                     #[allow(unused_mut)]
-                    let mut output = crate::types::error::builders::TransferAlreadyReversedErrorBuilder::default();
-                    output = crate::protocol_serde::shape_transfer_already_reversed_error::de_transfer_already_reversed_error_json_err(_response_body, output).map_err(crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::unhandled)?;
+                    let mut output = crate::types::error::builders::TransferFullyReversedErrorBuilder::default();
+                    output = crate::protocol_serde::shape_transfer_fully_reversed_error::de_transfer_fully_reversed_error_json_err(_response_body, output).map_err(crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::unhandled)?;
                     let output = output.meta(generic);
-                    crate::serde_util::transfer_already_reversed_error_correct_errors(output).build().map_err(crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::unhandled)?
+                    crate::serde_util::transfer_fully_reversed_error_correct_errors(output).build().map_err(crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::unhandled)?
                 }
             ;
             tmp
@@ -231,6 +231,13 @@ pub(crate) fn de_reverse_normal_account_transfer(_value: &[u8], mut builder: cra
                                     u.into_owned()
                                 )
                             ).transpose()?
+                        );
+                    }
+                    "remaining_reversible" => {
+                        builder = builder.set_remaining_reversible(
+                            ::aws_smithy_json::deserialize::token::expect_number_or_null(tokens.next())?
+                                                .map(i64::try_from)
+                                                .transpose()?
                         );
                     }
                     "reversal_id" => {

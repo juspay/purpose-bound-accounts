@@ -35,14 +35,14 @@ pub enum Error {
     RefundAmountInvalidError(crate::types::error::RefundAmountInvalidError),
     #[allow(missing_docs)] // documentation missing in model
     RefundNotRefundableError(crate::types::error::RefundNotRefundableError),
-    /// The reversal amount is zero or larger than the transfer.
+    /// The reversal amount is zero or more than what is left to reverse. The message names what is left.
     ReversalAmountInvalidError(crate::types::error::ReversalAmountInvalidError),
     #[allow(missing_docs)] // documentation missing in model
     TransactionNotFoundError(crate::types::error::TransactionNotFoundError),
     #[allow(missing_docs)] // documentation missing in model
     TransactionNotPendingError(crate::types::error::TransactionNotPendingError),
-    /// The transfer has already been reversed.
-    TransferAlreadyReversedError(crate::types::error::TransferAlreadyReversedError),
+    /// The whole amount of the transfer has been reversed: its pending and posted reversals add up to it. Voiding a pending reversal frees its amount.
+    TransferFullyReversedError(crate::types::error::TransferFullyReversedError),
     /// The transfer can't be reversed in its current state. The message names the reason: `not_posted`, `is_itself_a_reversal` or `wrong_type`.
     TransferNotReversibleError(crate::types::error::TransferNotReversibleError),
     /// Trust-funded money reaches a PB account through a normal-account transfer, not a deposit.
@@ -82,7 +82,7 @@ impl ::std::fmt::Display for Error {
             Error::ReversalAmountInvalidError(inner) => inner.fmt(f),
             Error::TransactionNotFoundError(inner) => inner.fmt(f),
             Error::TransactionNotPendingError(inner) => inner.fmt(f),
-            Error::TransferAlreadyReversedError(inner) => inner.fmt(f),
+            Error::TransferFullyReversedError(inner) => inner.fmt(f),
             Error::TransferNotReversibleError(inner) => inner.fmt(f),
             Error::TrustDepositRequiresTransferError(inner) => inner.fmt(f),
             Error::UnauthorizedError(inner) => inner.fmt(f),
@@ -122,7 +122,7 @@ Self::RefundNotRefundableError(inner) => inner.meta(),
 Self::ReversalAmountInvalidError(inner) => inner.meta(),
 Self::TransactionNotFoundError(inner) => inner.meta(),
 Self::TransactionNotPendingError(inner) => inner.meta(),
-Self::TransferAlreadyReversedError(inner) => inner.meta(),
+Self::TransferFullyReversedError(inner) => inner.meta(),
 Self::TransferNotReversibleError(inner) => inner.meta(),
 Self::TrustDepositRequiresTransferError(inner) => inner.meta(),
 Self::UnauthorizedError(inner) => inner.meta(),
@@ -817,7 +817,7 @@ impl From<crate::operation::reverse_normal_account_transfer::ReverseNormalAccoun
             crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::AccountNotActiveError(inner) => Error::AccountNotActiveError(inner),
             crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::TransactionNotFoundError(inner) => Error::TransactionNotFoundError(inner),
             crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::TransferNotReversibleError(inner) => Error::TransferNotReversibleError(inner),
-            crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::TransferAlreadyReversedError(inner) => Error::TransferAlreadyReversedError(inner),
+            crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::TransferFullyReversedError(inner) => Error::TransferFullyReversedError(inner),
             crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::ReversalAmountInvalidError(inner) => Error::ReversalAmountInvalidError(inner),
             crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::InsufficientFundsError(inner) => Error::InsufficientFundsError(inner),
             crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::ValidationError(inner) => Error::ValidationError(inner),
@@ -1171,7 +1171,7 @@ impl ::std::error::Error for Error {
             Error::ReversalAmountInvalidError(inner) => inner.source(),
             Error::TransactionNotFoundError(inner) => inner.source(),
             Error::TransactionNotPendingError(inner) => inner.source(),
-            Error::TransferAlreadyReversedError(inner) => inner.source(),
+            Error::TransferFullyReversedError(inner) => inner.source(),
             Error::TransferNotReversibleError(inner) => inner.source(),
             Error::TrustDepositRequiresTransferError(inner) => inner.source(),
             Error::UnauthorizedError(inner) => inner.source(),

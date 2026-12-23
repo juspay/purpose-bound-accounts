@@ -30,6 +30,7 @@
 //! TigerBeetle reports, so a hold TigerBeetle posted is recorded as posted
 //! even when the PG write of the post was lost.
 
+use std::fmt;
 use std::future::Future;
 
 use crate::domain::transaction::{TransactionRecord, TransactionStatus};
@@ -58,6 +59,16 @@ impl HoldAction {
             Self::Post => TransactionStatus::Voided,
             Self::Void => posted_status,
         }
+    }
+}
+
+/// `Post` or `Void`, as the admin pages name the action.
+impl fmt::Display for HoldAction {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Post => "Post",
+            Self::Void => "Void",
+        })
     }
 }
 

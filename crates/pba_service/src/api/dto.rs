@@ -422,13 +422,14 @@ pub struct ReversalResponse {
     pub destination_account_id: Uuid,
     pub amount: u64,
     pub original_amount: u64,
+    pub remaining_reversible: u64,
     pub status: String,
     pub correlation_id: Uuid,
     pub created_at: chrono::DateTime<chrono::Utc>,
 }
 
-impl From<crate::service::transfer_service::ReversalResult> for ReversalResponse {
-    fn from(r: crate::service::transfer_service::ReversalResult) -> Self {
+impl From<crate::service::reversal::ReversalResult> for ReversalResponse {
+    fn from(r: crate::service::reversal::ReversalResult) -> Self {
         Self {
             reversal_id: r.reversal_id,
             original_transfer_id: r.original_transfer_id,
@@ -436,6 +437,7 @@ impl From<crate::service::transfer_service::ReversalResult> for ReversalResponse
             destination_account_id: r.destination_account_id,
             amount: r.amount,
             original_amount: r.original_amount,
+            remaining_reversible: r.remaining_reversible,
             status: r.status.as_str().to_string(),
             correlation_id: r.correlation_id,
             created_at: r.created_at,
