@@ -1,4 +1,5 @@
-//! Reading the HTML the server rendered: input tags and attribute values.
+//! Reading the HTML the server rendered: input tags, attribute values and
+//! the selected mode.
 
 /// The `<input …>` tags of `content` named `name`, as the server rendered
 /// them.
@@ -28,4 +29,12 @@ pub fn input_value<'a>(content: &'a str, name: &str) -> Option<&'a str> {
         [tag] => attribute(tag, "value"),
         _ => None,
     }
+}
+
+/// Whether the `mode` radio button with `value` is selected.
+pub fn mode_selected(content: &str, value: &str) -> bool {
+    input_tags(content, "mode")
+        .iter()
+        .find(|tag| attribute(tag, "value") == Some(value))
+        .is_some_and(|tag| tag.contains(" checked"))
 }

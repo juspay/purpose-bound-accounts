@@ -1803,7 +1803,7 @@
         },
         "/normal-accounts/{account_id}/withdrawals": {
             "post": {
-                "description": "Withdraw funds from a normal account.",
+                "description": "Withdraw money from a normal account to a bank account outside PBA.\n\nDebits the normal account and credits the withdrawal settlement account.\nThe account must allow money out (active or settling). If it can give\nless than the amount now (its balance minus open holds), returns\nInsufficientFunds with the available amount.\n\nWithout `pending`, the withdrawal is made at once and is `settled`. With\n`pending`, it is a hold that reserves the money: post it with\nPostNormalAccountWithdrawal when the payout succeeds, void it with\nVoidNormalAccountWithdrawal when it fails. A hold neither posted nor\nvoided within `timeout_seconds` (default: the service's hold timeout)\nexpires and is voided.\n\nThe destination fields record where the money goes; PBA stores and\nreturns them and moves no real money. Put the payout reference in\n`gateway_ref`.\n\nRepeating a request with the same `idempotency_key` returns the first\nwithdrawal as it is now, whatever `pending`, `timeout_seconds` and\n`gateway_ref` the repeat sends. A hold may since have been posted,\nvoided or expired, so read `status`. The same key with a different\namount or destination returns IdempotencyKeyConflict.",
                 "operationId": "WithdrawFromNormalAccount",
                 "requestBody": {
                     "content": {
@@ -1882,6 +1882,158 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/InsufficientFundsErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "InternalServerError 500 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/normal-accounts/{account_id}/withdrawals/{withdrawal_id}/post": {
+            "post": {
+                "description": "Post a pending normal-account withdrawal: the money leaves the account.\nCall it when the payout succeeds. Posting a settled withdrawal returns it\nunchanged; posting a voided or expired one returns TransactionNotPending.",
+                "operationId": "PostNormalAccountWithdrawal",
+                "parameters": [
+                    {
+                        "name": "account_id",
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    },
+                    {
+                        "name": "withdrawal_id",
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "PostNormalAccountWithdrawal 200 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PostNormalAccountWithdrawalResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "UnauthorizedError 401 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "TransactionNotFoundError 404 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TransactionNotFoundErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "TransactionNotPendingError 409 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TransactionNotPendingErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "InternalServerError 500 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/normal-accounts/{account_id}/withdrawals/{withdrawal_id}/void": {
+            "post": {
+                "description": "Void a pending normal-account withdrawal: the hold is released and the\nmoney stays in the account. Call it when the payout fails. Voiding a\nvoided or expired withdrawal returns it voided; voiding a settled one\nreturns TransactionNotPending.",
+                "operationId": "VoidNormalAccountWithdrawal",
+                "parameters": [
+                    {
+                        "name": "account_id",
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    },
+                    {
+                        "name": "withdrawal_id",
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "VoidNormalAccountWithdrawal 200 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/VoidNormalAccountWithdrawalResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "UnauthorizedError 401 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "TransactionNotFoundError 404 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TransactionNotFoundErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "TransactionNotPendingError 409 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TransactionNotPendingErrorResponseContent"
                                 }
                             }
                         }
@@ -3126,7 +3278,7 @@
         },
         "/pb-accounts/{account_id}/withdrawals": {
             "post": {
-                "description": "Withdraw funds from the self-contribution pool only.\nCannot withdraw from the others-contribution pool.",
+                "description": "Withdraw money from the self pool to a bank account outside PBA.\n\nOnly the self pool can be withdrawn. Debits the self pool and credits the\nwithdrawal settlement account. The account must allow money out (active\nor settling). If the self pool can give less than the amount now (its\nbalance minus open holds), returns InsufficientFunds with the available\namount.\n\nWithout `pending`, the withdrawal is made at once and is `settled`. With\n`pending`, it is a hold that reserves the money: post it with\nPostPBAccountWithdrawal when the payout succeeds, void it with\nVoidPBAccountWithdrawal when it fails. A hold neither posted nor voided\nwithin `timeout_seconds` (default: the service's hold timeout) expires\nand is voided.\n\nThe destination fields record where the money goes; PBA stores and\nreturns them and moves no real money. Put the payout reference in\n`gateway_ref`.\n\nRepeating a request with the same `idempotency_key` returns the first\nwithdrawal as it is now, whatever `pending`, `timeout_seconds` and\n`gateway_ref` the repeat sends. A hold may since have been posted,\nvoided or expired, so read `status`. The same key with a different\namount or destination returns IdempotencyKeyConflict.",
                 "operationId": "WithdrawFromPBAccount",
                 "requestBody": {
                     "content": {
@@ -3155,6 +3307,16 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/WithdrawFromPBAccountResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "ValidationError 400 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponseContent"
                                 }
                             }
                         }
@@ -3195,6 +3357,158 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/InsufficientFundsErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "InternalServerError 500 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/pb-accounts/{account_id}/withdrawals/{withdrawal_id}/post": {
+            "post": {
+                "description": "Post a pending PB withdrawal: the money leaves the self pool. Call it when\nthe payout succeeds. Posting a settled withdrawal returns it unchanged;\nposting a voided or expired one returns TransactionNotPending.",
+                "operationId": "PostPBAccountWithdrawal",
+                "parameters": [
+                    {
+                        "name": "account_id",
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    },
+                    {
+                        "name": "withdrawal_id",
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "PostPBAccountWithdrawal 200 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PostPBAccountWithdrawalResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "UnauthorizedError 401 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "TransactionNotFoundError 404 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TransactionNotFoundErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "TransactionNotPendingError 409 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TransactionNotPendingErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "InternalServerError 500 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/pb-accounts/{account_id}/withdrawals/{withdrawal_id}/void": {
+            "post": {
+                "description": "Void a pending PB withdrawal: the hold is released and the money stays in\nthe self pool. Call it when the payout fails. Voiding a voided or expired\nwithdrawal returns it voided; voiding a settled one returns\nTransactionNotPending.",
+                "operationId": "VoidPBAccountWithdrawal",
+                "parameters": [
+                    {
+                        "name": "account_id",
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    },
+                    {
+                        "name": "withdrawal_id",
+                        "in": "path",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "VoidPBAccountWithdrawal 200 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/VoidPBAccountWithdrawalResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "UnauthorizedError 401 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "TransactionNotFoundError 404 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TransactionNotFoundErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "TransactionNotPendingError 409 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TransactionNotPendingErrorResponseContent"
                                 }
                             }
                         }
@@ -4718,6 +5032,51 @@
                     "transfer_id"
                 ]
             },
+            "PostNormalAccountWithdrawalResponseContent": {
+                "type": "object",
+                "description": "A withdrawal, from a PB account's self pool or a normal account.",
+                "properties": {
+                    "withdrawal_id": {
+                        "type": "string",
+                        "description": "Post or void a pending withdrawal with this id."
+                    },
+                    "account_id": {
+                        "type": "string"
+                    },
+                    "amount": {
+                        "type": "number",
+                        "description": "Monetary amount in the smallest currency unit (e.g., paise for INR)."
+                    },
+                    "status": {
+                        "type": "string",
+                        "description": "`pending`, `settled` or `voided`."
+                    },
+                    "gateway_ref": {
+                        "type": "string"
+                    },
+                    "destination_ifsc": {
+                        "type": "string"
+                    },
+                    "destination_account_masked": {
+                        "type": "string"
+                    },
+                    "destination_vpa": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "description": "ISO 8601 date-time.",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "account_id",
+                    "amount",
+                    "created_at",
+                    "status",
+                    "withdrawal_id"
+                ]
+            },
             "PostPBAccountDepositRefundResponseContent": {
                 "type": "object",
                 "properties": {
@@ -4870,6 +5229,51 @@
                     "refund_id",
                     "remaining_refundable",
                     "status"
+                ]
+            },
+            "PostPBAccountWithdrawalResponseContent": {
+                "type": "object",
+                "description": "A withdrawal, from a PB account's self pool or a normal account.",
+                "properties": {
+                    "withdrawal_id": {
+                        "type": "string",
+                        "description": "Post or void a pending withdrawal with this id."
+                    },
+                    "account_id": {
+                        "type": "string"
+                    },
+                    "amount": {
+                        "type": "number",
+                        "description": "Monetary amount in the smallest currency unit (e.g., paise for INR)."
+                    },
+                    "status": {
+                        "type": "string",
+                        "description": "`pending`, `settled` or `voided`."
+                    },
+                    "gateway_ref": {
+                        "type": "string"
+                    },
+                    "destination_ifsc": {
+                        "type": "string"
+                    },
+                    "destination_account_masked": {
+                        "type": "string"
+                    },
+                    "destination_vpa": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "description": "ISO 8601 date-time.",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "account_id",
+                    "amount",
+                    "created_at",
+                    "status",
+                    "withdrawal_id"
                 ]
             },
             "PurposeTypeNotFoundErrorResponseContent": {
@@ -5752,6 +6156,51 @@
                     "transfer_id"
                 ]
             },
+            "VoidNormalAccountWithdrawalResponseContent": {
+                "type": "object",
+                "description": "A withdrawal, from a PB account's self pool or a normal account.",
+                "properties": {
+                    "withdrawal_id": {
+                        "type": "string",
+                        "description": "Post or void a pending withdrawal with this id."
+                    },
+                    "account_id": {
+                        "type": "string"
+                    },
+                    "amount": {
+                        "type": "number",
+                        "description": "Monetary amount in the smallest currency unit (e.g., paise for INR)."
+                    },
+                    "status": {
+                        "type": "string",
+                        "description": "`pending`, `settled` or `voided`."
+                    },
+                    "gateway_ref": {
+                        "type": "string"
+                    },
+                    "destination_ifsc": {
+                        "type": "string"
+                    },
+                    "destination_account_masked": {
+                        "type": "string"
+                    },
+                    "destination_vpa": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "description": "ISO 8601 date-time.",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "account_id",
+                    "amount",
+                    "created_at",
+                    "status",
+                    "withdrawal_id"
+                ]
+            },
             "VoidPBAccountDepositRefundResponseContent": {
                 "type": "object",
                 "properties": {
@@ -5914,18 +6363,83 @@
                     "status"
                 ]
             },
+            "VoidPBAccountWithdrawalResponseContent": {
+                "type": "object",
+                "description": "A withdrawal, from a PB account's self pool or a normal account.",
+                "properties": {
+                    "withdrawal_id": {
+                        "type": "string",
+                        "description": "Post or void a pending withdrawal with this id."
+                    },
+                    "account_id": {
+                        "type": "string"
+                    },
+                    "amount": {
+                        "type": "number",
+                        "description": "Monetary amount in the smallest currency unit (e.g., paise for INR)."
+                    },
+                    "status": {
+                        "type": "string",
+                        "description": "`pending`, `settled` or `voided`."
+                    },
+                    "gateway_ref": {
+                        "type": "string"
+                    },
+                    "destination_ifsc": {
+                        "type": "string"
+                    },
+                    "destination_account_masked": {
+                        "type": "string"
+                    },
+                    "destination_vpa": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "description": "ISO 8601 date-time.",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "account_id",
+                    "amount",
+                    "created_at",
+                    "status",
+                    "withdrawal_id"
+                ]
+            },
             "WithdrawFromNormalAccountRequestContent": {
                 "type": "object",
                 "properties": {
                     "amount": {
                         "type": "number",
-                        "description": "Monetary amount in the smallest currency unit (e.g., paise for INR)."
+                        "description": "Monetary amount in the smallest currency unit (e.g., paise for\nINR); more than 0."
                     },
                     "gateway_ref": {
                         "type": "string"
                     },
                     "idempotency_key": {
                         "type": "string"
+                    },
+                    "pending": {
+                        "type": "boolean",
+                        "description": "Place a hold instead of withdrawing at once."
+                    },
+                    "timeout_seconds": {
+                        "type": "number",
+                        "description": "Seconds until the hold expires, from 1 to 2147483647; only with\n`pending: true`. Defaults to the service's hold timeout."
+                    },
+                    "destination_ifsc": {
+                        "type": "string",
+                        "description": "IFSC of the bank account the money goes to. Give it with\n`destination_account_masked`."
+                    },
+                    "destination_account_masked": {
+                        "type": "string",
+                        "description": "That bank account's number, masked (at most 20 characters)."
+                    },
+                    "destination_vpa": {
+                        "type": "string",
+                        "description": "The VPA the money goes to (`name@handle`, at most 255 characters)."
                     }
                 },
                 "required": [
@@ -5934,7 +6448,12 @@
             },
             "WithdrawFromNormalAccountResponseContent": {
                 "type": "object",
+                "description": "A withdrawal, from a PB account's self pool or a normal account.",
                 "properties": {
+                    "withdrawal_id": {
+                        "type": "string",
+                        "description": "Post or void a pending withdrawal with this id."
+                    },
                     "account_id": {
                         "type": "string"
                     },
@@ -5942,13 +6461,34 @@
                         "type": "number",
                         "description": "Monetary amount in the smallest currency unit (e.g., paise for INR)."
                     },
+                    "status": {
+                        "type": "string",
+                        "description": "`pending`, `settled` or `voided`."
+                    },
                     "gateway_ref": {
                         "type": "string"
+                    },
+                    "destination_ifsc": {
+                        "type": "string"
+                    },
+                    "destination_account_masked": {
+                        "type": "string"
+                    },
+                    "destination_vpa": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "description": "ISO 8601 date-time.",
+                        "format": "date-time"
                     }
                 },
                 "required": [
                     "account_id",
-                    "amount"
+                    "amount",
+                    "created_at",
+                    "status",
+                    "withdrawal_id"
                 ]
             },
             "WithdrawFromPBAccountRequestContent": {
@@ -5963,6 +6503,26 @@
                     },
                     "gateway_ref": {
                         "type": "string"
+                    },
+                    "pending": {
+                        "type": "boolean",
+                        "description": "Place a hold instead of withdrawing at once. A hold's `amount`\nmust be more than 0."
+                    },
+                    "timeout_seconds": {
+                        "type": "number",
+                        "description": "Seconds until the hold expires, from 1 to 2147483647; only with\n`pending: true`. Defaults to the service's hold timeout."
+                    },
+                    "destination_ifsc": {
+                        "type": "string",
+                        "description": "IFSC of the bank account the money goes to. Give it with\n`destination_account_masked`."
+                    },
+                    "destination_account_masked": {
+                        "type": "string",
+                        "description": "That bank account's number, masked (at most 20 characters)."
+                    },
+                    "destination_vpa": {
+                        "type": "string",
+                        "description": "The VPA the money goes to (`name@handle`, at most 255 characters)."
                     }
                 },
                 "required": [
@@ -5971,7 +6531,12 @@
             },
             "WithdrawFromPBAccountResponseContent": {
                 "type": "object",
+                "description": "A withdrawal, from a PB account's self pool or a normal account.",
                 "properties": {
+                    "withdrawal_id": {
+                        "type": "string",
+                        "description": "Post or void a pending withdrawal with this id."
+                    },
                     "account_id": {
                         "type": "string"
                     },
@@ -5979,13 +6544,34 @@
                         "type": "number",
                         "description": "Monetary amount in the smallest currency unit (e.g., paise for INR)."
                     },
+                    "status": {
+                        "type": "string",
+                        "description": "`pending`, `settled` or `voided`."
+                    },
                     "gateway_ref": {
                         "type": "string"
+                    },
+                    "destination_ifsc": {
+                        "type": "string"
+                    },
+                    "destination_account_masked": {
+                        "type": "string"
+                    },
+                    "destination_vpa": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "description": "ISO 8601 date-time.",
+                        "format": "date-time"
                     }
                 },
                 "required": [
                     "account_id",
-                    "amount"
+                    "amount",
+                    "created_at",
+                    "status",
+                    "withdrawal_id"
                 ]
             },
             "WithdrawRequestContent": {

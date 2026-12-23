@@ -14,17 +14,25 @@ pub enum HoldKind {
     PbDeposit,
     NormalDeposit,
     DepositRefund,
+    PbWithdrawal,
+    NormalWithdrawal,
 }
 
 impl HoldKind {
     /// `None` for rows this page doesn't post or void: transfer legs and
     /// reversals (the transfer page does), payment refunds (their own
-    /// buttons), payments and withdrawals.
+    /// buttons) and payments.
     pub fn of(txn: &TransactionRecord) -> Option<Self> {
         if txn.is_deposit() {
             return Some(match txn.account_kind {
                 AccountKind::Pb => Self::PbDeposit,
                 AccountKind::Normal => Self::NormalDeposit,
+            });
+        }
+        if txn.is_withdrawal() {
+            return Some(match txn.account_kind {
+                AccountKind::Pb => Self::PbWithdrawal,
+                AccountKind::Normal => Self::NormalWithdrawal,
             });
         }
         txn.is_deposit_refund().then_some(Self::DepositRefund)
@@ -69,6 +77,26 @@ impl HoldKind {
                 .void_refund(account_id, id)
                 .await
                 .map(drop),
+            (Self::PbWithdrawal, HoldAction::Post) => state
+                .pb_withdrawal_service
+                .post_withdrawal(account_id, id)
+                .await
+                .map(drop),
+            (Self::PbWithdrawal, HoldAction::Void) => state
+                .pb_withdrawal_service
+                .void_withdrawal(account_id, id)
+                .await
+                .map(drop),
+            (Self::NormalWithdrawal, HoldAction::Post) => state
+                .normal_withdrawal_service
+                .post_withdrawal(account_id, id)
+                .await
+                .map(drop),
+            (Self::NormalWithdrawal, HoldAction::Void) => state
+                .normal_withdrawal_service
+                .void_withdrawal(account_id, id)
+                .await
+                .map(drop),
         }
     }
 }
@@ -76,6 +104,7 @@ impl HoldKind {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::destination::Destination;
     use crate::domain::transaction::{TransactionDirection, TransactionStatus, TransactionType};
     use uuid::Uuid;
 
@@ -108,6 +137,7 @@ mod tests {
             idempotency_key: None,
             correlation_id,
             reverses_transaction_id: reverses,
+            destination: Destination::default(),
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
         }
@@ -146,10 +176,10 @@ mod tests {
     }
 
     #[test]
-    fn transfer_legs_payment_refunds_and_withdrawals_are_not_posted_from_this_page() {
+    fn transfer_legs_and_payment_refunds_are_not_posted_from_this_page() {
         use AccountKind::{Normal, Pb};
         use TransactionDirection::{Inbound, Outbound};
-        use TransactionType::{Deposit, Payment, Transfer, Withdrawal};
+        use TransactionType::{Deposit, Payment, Transfer};
         let correlation = Some(Uuid::from_u128(4));
         let link = Some(Uuid::from_u128(3));
         for r in [
@@ -160,9 +190,28 @@ mod tests {
             row(Normal, Transfer, Inbound, correlation, link),
             // a payment refund leg
             row(Pb, Payment, Inbound, correlation, link),
-            row(Pb, Withdrawal, Outbound, None, None),
         ] {
             assert_eq!(HoldKind::of(&r), None, "{r:?}");
         }
+    }
+
+    #[test]
+    fn withdrawals_go_to_their_account_kinds_withdrawal_service() {
+        let pb = row(
+            AccountKind::Pb,
+            TransactionType::Withdrawal,
+            TransactionDirection::Outbound,
+            None,
+            None,
+        );
+        let normal = row(
+            AccountKind::Normal,
+            TransactionType::Withdrawal,
+            TransactionDirection::Outbound,
+            Some(Uuid::from_u128(5)),
+            None,
+        );
+        assert_eq!(HoldKind::of(&pb), Some(HoldKind::PbWithdrawal));
+        assert_eq!(HoldKind::of(&normal), Some(HoldKind::NormalWithdrawal));
     }
 }

@@ -21,12 +21,33 @@
 <article>
     <header>Withdrawal details</header>
     <form method="post" action="{{ prefix }}/admin/accounts/{{ account_id }}/withdrawal">
+        <input type="hidden" name="idempotency_key" value="{{ idempotency_key }}">
         <label>Amount (paisa)
-            <input type="number" name="amount" min="1" required placeholder="e.g. 2500 = ₹25.00">
+            <input type="number" name="amount" min="1" required placeholder="e.g. 2500 = ₹25.00" value="{{ values.amount }}">
         </label>
         <label>Gateway Reference (optional)
-            <input type="text" name="gateway_ref" placeholder="e.g. gw-wd-12345">
+            <input type="text" name="gateway_ref" placeholder="e.g. gw-wd-12345" value="{{ values.gateway_ref }}">
         </label>
+        <fieldset>
+            <legend>Mode</legend>
+            <label><input type="radio" name="mode" value="settle"{% if !values.mode.is_pending() %} checked{% endif %}> Withdraw now</label>
+            <label><input type="radio" name="mode" value="pending"{% if values.mode.is_pending() %} checked{% endif %}> Hold as pending: post or void it from its page once the payout succeeds or fails</label>
+        </fieldset>
+        <label>Timeout (seconds, optional, for a hold)
+            <input type="number" name="timeout_seconds" min="1" placeholder="default" value="{{ values.timeout_seconds }}">
+        </label>
+        <fieldset>
+            <legend>Destination (optional, stored for reconciliation)</legend>
+            <label>IFSC
+                <input type="text" name="destination_ifsc" maxlength="11" placeholder="e.g. HDFC0001234" value="{{ values.destination_ifsc }}">
+            </label>
+            <label>Account number, masked
+                <input type="text" name="destination_account_masked" maxlength="20" placeholder="e.g. XXXXXX1234" value="{{ values.destination_account_masked }}">
+            </label>
+            <label>VPA
+                <input type="text" name="destination_vpa" maxlength="255" placeholder="e.g. name@bank" value="{{ values.destination_vpa }}">
+            </label>
+        </fieldset>
         <div class="flex-gap">
             <button type="submit">Submit withdrawal</button>
             <a href="{{ prefix }}/admin/accounts/{{ account_id }}" class="btn outline">Cancel</a>

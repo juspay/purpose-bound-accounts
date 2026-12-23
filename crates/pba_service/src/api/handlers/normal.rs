@@ -8,6 +8,7 @@ use crate::domain::account::AccountStatus;
 use crate::domain::account_kind::AccountKind;
 use crate::domain::banking::{AccountNumber, Ifsc};
 use crate::error::AppError;
+use crate::service::withdrawal_common::NewWithdrawal;
 use crate::AppState;
 
 pub async fn create_normal_account(
@@ -159,29 +160,35 @@ pub async fn void_normal_account_deposit(
 pub async fn withdraw_from_normal_account(
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
-    Json(req): Json<WithdrawFromNormalAccountRequest>,
-) -> Result<(StatusCode, Json<NormalWithdrawalResponse>), AppError> {
-    if req.amount == 0 {
-        return Err(AppError::Validation("amount must be positive".into()));
-    }
-    let record = state
+    Json(req): Json<WithdrawalRequest>,
+) -> Result<(StatusCode, Json<WithdrawalResponse>), AppError> {
+    let result = state
         .normal_withdrawal_service
-        .withdraw(
-            id,
-            req.amount,
-            req.idempotency_key.as_deref(),
-            req.gateway_ref.as_deref(),
-        )
+        .withdraw(id, NewWithdrawal::try_from(&req)?)
         .await?;
+    Ok((StatusCode::CREATED, Json(result.into())))
+}
 
-    Ok((
-        StatusCode::CREATED,
-        Json(NormalWithdrawalResponse {
-            account_id: id,
-            amount: record.amount,
-            gateway_ref: record.gateway_ref,
-        }),
-    ))
+pub async fn post_normal_account_withdrawal(
+    State(state): State<AppState>,
+    Path((id, withdrawal_id)): Path<(Uuid, Uuid)>,
+) -> Result<Json<WithdrawalResponse>, AppError> {
+    let result = state
+        .normal_withdrawal_service
+        .post_withdrawal(id, withdrawal_id)
+        .await?;
+    Ok(Json(result.into()))
+}
+
+pub async fn void_normal_account_withdrawal(
+    State(state): State<AppState>,
+    Path((id, withdrawal_id)): Path<(Uuid, Uuid)>,
+) -> Result<Json<WithdrawalResponse>, AppError> {
+    let result = state
+        .normal_withdrawal_service
+        .void_withdrawal(id, withdrawal_id)
+        .await?;
+    Ok(Json(result.into()))
 }
 
 pub async fn list_normal_account_transactions(

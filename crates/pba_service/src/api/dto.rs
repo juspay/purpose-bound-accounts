@@ -130,19 +130,86 @@ pub struct PaymentResponse {
 
 // ── Withdrawal ──
 
+/// A withdrawal request: PB account (and the legacy `/accounts/{id}/withdrawals`)
+/// or normal account. Every field but `amount` is optional, so a request
+/// without the new fields withdraws at once, as before.
 #[derive(Debug, Deserialize)]
 pub struct WithdrawalRequest {
     pub amount: u64,
     pub idempotency_key: Option<String>,
     pub gateway_ref: Option<String>,
+    #[serde(default)]
+    pub pending: bool,
+    /// Wider than a timeout can be, so an out-of-range value reaches the
+    /// range check (`Settlement::try_new`, 400) instead of failing to parse.
+    pub timeout_seconds: Option<i64>,
+    pub destination_ifsc: Option<String>,
+    pub destination_account_masked: Option<String>,
+    pub destination_vpa: Option<String>,
+}
+
+/// The withdrawal a request asks for. A malformed destination, or a timeout
+/// without `pending` or out of range, is a `ValidationError` naming the
+/// field.
+impl<'a> TryFrom<&'a WithdrawalRequest> for crate::service::withdrawal_common::NewWithdrawal<'a> {
+    type Error = crate::error::AppError;
+
+    fn try_from(req: &'a WithdrawalRequest) -> Result<Self, Self::Error> {
+        let destination = crate::domain::destination::Destination::parse(
+            req.destination_ifsc.as_deref(),
+            req.destination_account_masked.as_deref(),
+            req.destination_vpa.as_deref(),
+        )
+        .map_err(crate::error::AppError::Validation)?;
+        Ok(Self {
+            amount: req.amount,
+            settlement: crate::domain::transaction::Settlement::try_new(
+                req.pending,
+                req.timeout_seconds,
+            )?,
+            destination,
+            gateway_ref: req.gateway_ref.as_deref(),
+            idempotency_key: req.idempotency_key.as_deref(),
+        })
+    }
 }
 
 #[derive(Debug, Serialize)]
 pub struct WithdrawalResponse {
+    pub withdrawal_id: Uuid,
     pub account_id: Uuid,
     pub amount: u64,
+    pub status: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gateway_ref: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub destination_ifsc: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub destination_account_masked: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub destination_vpa: Option<String>,
+    pub created_at: chrono::DateTime<chrono::Utc>,
+}
+
+impl From<crate::service::withdrawal_common::WithdrawalResult> for WithdrawalResponse {
+    fn from(r: crate::service::withdrawal_common::WithdrawalResult) -> Self {
+        let crate::domain::destination::Destination {
+            ifsc,
+            account_masked,
+            vpa,
+        } = r.destination;
+        Self {
+            withdrawal_id: r.withdrawal_id,
+            account_id: r.account_id,
+            amount: r.amount,
+            status: r.status.as_str().to_string(),
+            gateway_ref: r.gateway_ref,
+            destination_ifsc: ifsc.map(|ifsc| ifsc.to_string()),
+            destination_account_masked: account_masked,
+            destination_vpa: vpa,
+            created_at: r.created_at,
+        }
+    }
 }
 
 // ── Status Update ──
@@ -340,21 +407,6 @@ pub struct NormalDepositResponse {
     pub gateway_ref: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub timeout_seconds: Option<u32>,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct WithdrawFromNormalAccountRequest {
-    pub amount: u64,
-    pub idempotency_key: Option<String>,
-    pub gateway_ref: Option<String>,
-}
-
-#[derive(Debug, Serialize)]
-pub struct NormalWithdrawalResponse {
-    pub account_id: Uuid,
-    pub amount: u64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub gateway_ref: Option<String>,
 }
 
 // ── Transfer ──
@@ -567,5 +619,63 @@ mod refund_deposit_request_tests {
                 serde_json::from_str(json).unwrap_or_else(|e| panic!("{json} did not parse: {e}"));
             assert_eq!(request.timeout_seconds, Some(expected), "{json}");
         }
+    }
+}
+
+#[cfg(test)]
+mod withdrawal_request_tests {
+    use super::WithdrawalRequest;
+    use crate::domain::transaction::Settlement;
+    use crate::error::AppError;
+    use crate::service::withdrawal_common::NewWithdrawal;
+
+    fn request(json: &str) -> WithdrawalRequest {
+        serde_json::from_str(json).unwrap_or_else(|e| panic!("{json} did not parse: {e}"))
+    }
+
+    /// The message of a `Validation` error, or a panic.
+    fn validation_message(req: &WithdrawalRequest) -> String {
+        match NewWithdrawal::try_from(req) {
+            Err(AppError::Validation(message)) => message,
+            other => panic!("expected Validation, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_withdrawal_request_without_the_new_fields_withdraws_at_once() {
+        let req = request(r#"{"amount": 100, "gateway_ref": "payout-1"}"#);
+        let w = NewWithdrawal::try_from(&req).unwrap();
+        assert_eq!((w.amount, w.settlement), (100, Settlement::Immediate));
+        assert!(w.destination.is_empty());
+        assert_eq!(w.gateway_ref, Some("payout-1"));
+        assert_eq!(w.idempotency_key, None);
+    }
+
+    #[test]
+    fn a_withdrawal_request_with_a_bad_destination_is_a_validation_error() {
+        let req = request(r#"{"amount": 100, "destination_vpa": "holder"}"#);
+        let message = validation_message(&req);
+        assert!(message.contains("destination_vpa"), "{message}");
+    }
+
+    #[test]
+    fn a_timeout_out_of_range_still_parses_so_the_range_check_answers() {
+        let req = request(r#"{"amount": 100, "pending": true, "timeout_seconds": 3000000000}"#);
+        assert_eq!(req.timeout_seconds, Some(3_000_000_000));
+        let message = validation_message(&req);
+        assert!(
+            message.contains("timeout_seconds must be between 1 and 2147483647"),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn a_timeout_without_pending_is_a_validation_error() {
+        let req = request(r#"{"amount": 100, "timeout_seconds": 60}"#);
+        let message = validation_message(&req);
+        assert!(
+            message.contains("only valid when pending=true"),
+            "{message}"
+        );
     }
 }
