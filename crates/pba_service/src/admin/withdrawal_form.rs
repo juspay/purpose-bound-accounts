@@ -10,6 +10,7 @@ use super::form_mode::Mode;
 use crate::domain::destination::Destination;
 use crate::domain::transaction::{Settlement, TransactionStatus};
 use crate::error::AppError;
+use crate::input::filled;
 use crate::service::withdrawal_common::{NewWithdrawal, WithdrawalResult};
 
 /// The fields both withdrawal forms post.
@@ -97,11 +98,6 @@ impl From<&WithdrawalForm> for WithdrawalFormValues {
             destination_vpa: text(&form.destination_vpa),
         }
     }
-}
-
-/// A form field the operator filled in, trimmed; `None` when left empty.
-fn filled(value: Option<&str>) -> Option<&str> {
-    value.map(str::trim).filter(|v| !v.is_empty())
 }
 
 /// Where the form sends the operator after a withdrawal (before the path

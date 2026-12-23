@@ -143,6 +143,16 @@ if requested.should_capture("origin_account_number") {
                                 captured.insert("origin_account_number", value);
                             }
                         }
+if requested.should_capture("label") {
+                            if let ::std::option::Option::Some(value) = input.label.as_deref() {
+                                captured.insert("label", value);
+                            }
+                        }
+if requested.should_capture("idempotency_key") {
+                            if let ::std::option::Option::Some(value) = input.idempotency_key.as_deref() {
+                                captured.insert("idempotency_key", value);
+                            }
+                        }
 
                     cfg.interceptor_state().store_put(captured);
                     ::std::result::Result::Ok(())
@@ -245,6 +255,8 @@ pub enum CreateNormalAccountError {
     UnauthorizedError(crate::types::error::UnauthorizedError),
     /// The request is malformed or a field is out of range.
     ValidationError(crate::types::error::ValidationError),
+    /// The idempotency key was already used for a different request; the message names what differs. Use a new key for a new request. A request repeated with the same key gets the first result instead, even when both are sent at the same moment.
+    IdempotencyKeyConflictError(crate::types::error::IdempotencyKeyConflictError),
     /// An unexpected failure in the service, its database or its ledger. Retry with the same idempotency key where the operation takes one.
     InternalServerError(crate::types::error::InternalServerError),
     /// An unexpected error occurred (e.g., invalid JSON returned by the service or an unknown error code).
@@ -274,6 +286,7 @@ impl CreateNormalAccountError {
         match self {
             Self::UnauthorizedError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::ValidationError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
+            Self::IdempotencyKeyConflictError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::InternalServerError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::Unhandled(e) => &e.meta,
         }
@@ -285,6 +298,10 @@ impl CreateNormalAccountError {
     /// Returns `true` if the error kind is `CreateNormalAccountError::ValidationError`.
     pub fn is_validation_error(&self) -> bool {
         matches!(self, Self::ValidationError(_))
+    }
+    /// Returns `true` if the error kind is `CreateNormalAccountError::IdempotencyKeyConflictError`.
+    pub fn is_idempotency_key_conflict_error(&self) -> bool {
+        matches!(self, Self::IdempotencyKeyConflictError(_))
     }
     /// Returns `true` if the error kind is `CreateNormalAccountError::InternalServerError`.
     pub fn is_internal_server_error(&self) -> bool {
@@ -298,6 +315,9 @@ impl ::std::error::Error for CreateNormalAccountError {
             ::std::option::Option::Some(_inner)
             ,
             Self::ValidationError(_inner) =>
+            ::std::option::Option::Some(_inner)
+            ,
+            Self::IdempotencyKeyConflictError(_inner) =>
             ::std::option::Option::Some(_inner)
             ,
             Self::InternalServerError(_inner) =>
@@ -316,6 +336,9 @@ impl ::std::fmt::Display for CreateNormalAccountError {
             _inner.fmt(f)
             ,
             Self::ValidationError(_inner) =>
+            _inner.fmt(f)
+            ,
+            Self::IdempotencyKeyConflictError(_inner) =>
             _inner.fmt(f)
             ,
             Self::InternalServerError(_inner) =>
@@ -346,6 +369,9 @@ impl ::aws_smithy_types::error::metadata::ProvideErrorMetadata for CreateNormalA
             ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
             ,
             Self::ValidationError(_inner) =>
+            ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
+            ,
+            Self::IdempotencyKeyConflictError(_inner) =>
             ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
             ,
             Self::InternalServerError(_inner) =>

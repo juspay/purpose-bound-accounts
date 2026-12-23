@@ -181,6 +181,7 @@ impl From<crate::operation::create_normal_account::CreateNormalAccountError> for
         match err {
             crate::operation::create_normal_account::CreateNormalAccountError::UnauthorizedError(inner) => Error::UnauthorizedError(inner),
             crate::operation::create_normal_account::CreateNormalAccountError::ValidationError(inner) => Error::ValidationError(inner),
+            crate::operation::create_normal_account::CreateNormalAccountError::IdempotencyKeyConflictError(inner) => Error::IdempotencyKeyConflictError(inner),
             crate::operation::create_normal_account::CreateNormalAccountError::InternalServerError(inner) => Error::InternalServerError(inner),
             crate::operation::create_normal_account::CreateNormalAccountError::Unhandled(inner) => Error::Unhandled(inner),
         }
@@ -489,6 +490,7 @@ impl From<crate::operation::list_normal_accounts::ListNormalAccountsError> for E
     fn from(err: crate::operation::list_normal_accounts::ListNormalAccountsError) -> Self {
         match err {
             crate::operation::list_normal_accounts::ListNormalAccountsError::UnauthorizedError(inner) => Error::UnauthorizedError(inner),
+            crate::operation::list_normal_accounts::ListNormalAccountsError::ValidationError(inner) => Error::ValidationError(inner),
             crate::operation::list_normal_accounts::ListNormalAccountsError::InternalServerError(inner) => Error::InternalServerError(inner),
             crate::operation::list_normal_accounts::ListNormalAccountsError::Unhandled(inner) => Error::Unhandled(inner),
         }

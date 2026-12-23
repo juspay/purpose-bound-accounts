@@ -3,15 +3,19 @@
 #[non_exhaustive]
 #[derive(::std::clone::Clone, ::std::cmp::PartialEq, ::std::fmt::Debug)]
 pub struct CreateNormalAccountInput  {
-    #[allow(missing_docs)] // documentation missing in model
+    /// 1 to 255 characters, not blank.
     pub holder_id: ::std::option::Option<::std::string::String>,
     #[allow(missing_docs)] // documentation missing in model
     pub origin_ifsc: ::std::option::Option<::std::string::String>,
     #[allow(missing_docs)] // documentation missing in model
     pub origin_account_number: ::std::option::Option<::std::string::String>,
+    /// Free text stored with the account and returned; PBA never interprets it. At most 256 characters.
+    pub label: ::std::option::Option<::std::string::String>,
+    /// 1 to 255 characters, unique across normal accounts.
+    pub idempotency_key: ::std::option::Option<::std::string::String>,
 }
 impl  CreateNormalAccountInput  {
-    #[allow(missing_docs)] // documentation missing in model
+    /// 1 to 255 characters, not blank.
     pub fn holder_id(&self) -> ::std::option::Option<&str> {
         self.holder_id.as_deref()
     }
@@ -22,6 +26,14 @@ impl  CreateNormalAccountInput  {
     #[allow(missing_docs)] // documentation missing in model
     pub fn origin_account_number(&self) -> ::std::option::Option<&str> {
         self.origin_account_number.as_deref()
+    }
+    /// Free text stored with the account and returned; PBA never interprets it. At most 256 characters.
+    pub fn label(&self) -> ::std::option::Option<&str> {
+        self.label.as_deref()
+    }
+    /// 1 to 255 characters, unique across normal accounts.
+    pub fn idempotency_key(&self) -> ::std::option::Option<&str> {
+        self.idempotency_key.as_deref()
     }
 }
 impl CreateNormalAccountInput {
@@ -38,19 +50,21 @@ pub struct CreateNormalAccountInputBuilder {
     pub(crate) holder_id: ::std::option::Option<::std::string::String>,
     pub(crate) origin_ifsc: ::std::option::Option<::std::string::String>,
     pub(crate) origin_account_number: ::std::option::Option<::std::string::String>,
+    pub(crate) label: ::std::option::Option<::std::string::String>,
+    pub(crate) idempotency_key: ::std::option::Option<::std::string::String>,
 }
 impl CreateNormalAccountInputBuilder {
-    #[allow(missing_docs)] // documentation missing in model
+    /// 1 to 255 characters, not blank.
     /// This field is required.
     pub fn holder_id(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
         self.holder_id = ::std::option::Option::Some(input.into());
         self
     }
-    #[allow(missing_docs)] // documentation missing in model
+    /// 1 to 255 characters, not blank.
     pub fn set_holder_id(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
         self.holder_id = input; self
     }
-    #[allow(missing_docs)] // documentation missing in model
+    /// 1 to 255 characters, not blank.
     pub fn get_holder_id(&self) -> &::std::option::Option<::std::string::String> {
         &self.holder_id
     }
@@ -80,6 +94,32 @@ impl CreateNormalAccountInputBuilder {
     pub fn get_origin_account_number(&self) -> &::std::option::Option<::std::string::String> {
         &self.origin_account_number
     }
+    /// Free text stored with the account and returned; PBA never interprets it. At most 256 characters.
+    pub fn label(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
+        self.label = ::std::option::Option::Some(input.into());
+        self
+    }
+    /// Free text stored with the account and returned; PBA never interprets it. At most 256 characters.
+    pub fn set_label(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
+        self.label = input; self
+    }
+    /// Free text stored with the account and returned; PBA never interprets it. At most 256 characters.
+    pub fn get_label(&self) -> &::std::option::Option<::std::string::String> {
+        &self.label
+    }
+    /// 1 to 255 characters, unique across normal accounts.
+    pub fn idempotency_key(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
+        self.idempotency_key = ::std::option::Option::Some(input.into());
+        self
+    }
+    /// 1 to 255 characters, unique across normal accounts.
+    pub fn set_idempotency_key(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
+        self.idempotency_key = input; self
+    }
+    /// 1 to 255 characters, unique across normal accounts.
+    pub fn get_idempotency_key(&self) -> &::std::option::Option<::std::string::String> {
+        &self.idempotency_key
+    }
     /// Consumes the builder and constructs a [`CreateNormalAccountInput`](crate::operation::create_normal_account::CreateNormalAccountInput).
     pub fn build(self) -> ::std::result::Result<crate::operation::create_normal_account::CreateNormalAccountInput, ::aws_smithy_types::error::operation::BuildError> {
         ::std::result::Result::Ok(
@@ -89,6 +129,10 @@ impl CreateNormalAccountInputBuilder {
                 origin_ifsc: self.origin_ifsc
                 ,
                 origin_account_number: self.origin_account_number
+                ,
+                label: self.label
+                ,
+                idempotency_key: self.idempotency_key
                 ,
             }
         )
