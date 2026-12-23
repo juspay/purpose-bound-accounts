@@ -1,6 +1,8 @@
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
+use crate::error::AppError;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TransactionType {
     Deposit,
@@ -129,6 +131,21 @@ impl Settlement {
         }
     }
 
+    /// Like `new`, but checks the timeout as a request sent it: a timeout
+    /// without `pending`, or outside 1 to `i32::MAX` seconds, is
+    /// `Validation`.
+    pub fn try_new(pending: bool, timeout_seconds: Option<i64>) -> Result<Self, AppError> {
+        match (pending, timeout_seconds) {
+            (false, None) => Ok(Self::Immediate),
+            (false, Some(_)) => Err(AppError::Validation(
+                "timeout_seconds is only valid when pending=true".into(),
+            )),
+            (true, timeout_seconds) => Ok(Self::Pending {
+                timeout_seconds: timeout_seconds.map(hold_seconds).transpose()?,
+            }),
+        }
+    }
+
     /// The status the rows start in.
     pub fn row_status(self) -> TransactionStatus {
         match self {
@@ -145,6 +162,22 @@ impl Settlement {
             Self::Pending { timeout_seconds } => Some(timeout_seconds.unwrap_or(default)),
         }
     }
+}
+
+/// The longest hold timeout, in seconds: the most the row's
+/// `timeout_seconds` column (a Postgres `integer`) holds.
+const MAX_TIMEOUT_SECONDS: u32 = i32::MAX.unsigned_abs();
+
+/// `seconds` as a hold timeout: 1 to `MAX_TIMEOUT_SECONDS`, or `Validation`.
+fn hold_seconds(seconds: i64) -> Result<u32, AppError> {
+    u32::try_from(seconds)
+        .ok()
+        .filter(|seconds| (1..=MAX_TIMEOUT_SECONDS).contains(seconds))
+        .ok_or_else(|| {
+            AppError::Validation(format!(
+                "timeout_seconds must be between 1 and {MAX_TIMEOUT_SECONDS}"
+            ))
+        })
 }
 
 /// An amount in paisa as rupees, with two decimals: `12345` is `123.45`.
@@ -449,6 +482,60 @@ mod tests {
         assert_eq!(own.timeout_seconds(300), Some(30));
         assert_eq!(default.timeout_seconds(300), Some(300));
         assert_eq!(own.row_status(), TransactionStatus::Pending);
+    }
+
+    /// The message of a `Validation` error, or a panic.
+    fn validation_message<T: std::fmt::Debug>(result: Result<T, AppError>) -> String {
+        match result {
+            Err(AppError::Validation(message)) => message,
+            other => panic!("expected Validation, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_checked_hold_takes_the_timeout_it_names_or_the_default() {
+        let hold = |timeout| Settlement::try_new(true, timeout).unwrap();
+        assert_eq!(hold(Some(30)).timeout_seconds(600), Some(30));
+        assert_eq!(hold(Some(1)).timeout_seconds(600), Some(1));
+        assert_eq!(
+            hold(Some(i64::from(i32::MAX))).timeout_seconds(600),
+            Some(i32::MAX.unsigned_abs())
+        );
+        assert_eq!(hold(None).timeout_seconds(600), Some(600));
+    }
+
+    #[test]
+    fn a_checked_request_made_at_once_has_no_timeout() {
+        assert_eq!(
+            Settlement::try_new(false, None).unwrap(),
+            Settlement::Immediate
+        );
+    }
+
+    #[test]
+    fn a_timeout_without_a_hold_is_refused() {
+        let message = validation_message(Settlement::try_new(false, Some(60)));
+        assert!(
+            message.contains("only valid when pending=true"),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn a_timeout_out_of_range_is_refused() {
+        for timeout in [
+            0,
+            -1,
+            i64::from(i32::MAX) + 1,
+            i64::from(u32::MAX),
+            i64::from(u32::MAX) + 1,
+        ] {
+            let message = validation_message(Settlement::try_new(true, Some(timeout)));
+            assert!(
+                message.contains("timeout_seconds must be between 1 and 2147483647"),
+                "{timeout}: {message}"
+            );
+        }
     }
 
     #[test]

@@ -1,7 +1,9 @@
 //! What a deposit refund may do: which requests and deposits it takes, where
 //! the money goes, and how much is left. A posted deposit goes back to where
 //! it came from: its pool is debited and its funding source credited. It can
-//! be refunded in parts, more than once, until its whole amount is refunded.
+//! be refunded in parts, more than once, until its whole amount is refunded;
+//! pending and posted refunds count toward that amount, a voided refund frees
+//! its share.
 
 use std::fmt;
 
@@ -152,10 +154,10 @@ pub fn check_description(description: Option<&str>) -> Result<(), AppError> {
 }
 
 /// What is left to refund after refunding `requested` of a deposit of
-/// `deposit_amount`, of which `already_refunded` is refunded. Refuses a
-/// deposit with nothing left (`DepositFullyRefunded`), whatever the amount,
-/// and an amount that is zero or more than what is left
-/// (`RefundAmountInvalid`).
+/// `deposit_amount`, of which `already_refunded` is refunded (pending and
+/// posted refunds). Refuses a deposit with nothing left
+/// (`DepositFullyRefunded`), whatever the amount, and an amount that is zero
+/// or more than what is left (`RefundAmountInvalid`).
 pub fn remaining_after(
     deposit_id: Uuid,
     deposit_amount: u64,

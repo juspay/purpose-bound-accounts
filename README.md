@@ -40,7 +40,9 @@ PostgreSQL (account metadata)  +  TigerBeetle (ledger / balances)
 | `POST` | `/accounts/{id}/withdrawals` | Withdraw from self-pool only |
 | `POST` | `/normal-accounts/{id}/transfers/{id}/reverse` | Reverse a posted transfer in whole or in part; multiple partials allowed (admin) |
 | `POST` | `/pb-accounts/{id}/payments/{id}/refund` | Refund a settled PB payment in whole or in part; multiple partials allowed (admin) |
-| `POST` | `/pb-accounts/{id}/deposits/{id}/refund` | Refund a posted deposit to its funding source, in whole or in part; multiple partials allowed |
+| `POST` | `/pb-accounts/{id}/deposits/{id}/refund` | Refund a posted deposit to its funding source, in whole or in part; multiple partials allowed; `pending` places a hold |
+| `POST` | `/pb-accounts/{id}/deposit-refunds/{id}/post` | Post a pending deposit refund |
+| `POST` | `/pb-accounts/{id}/deposit-refunds/{id}/void` | Void a pending deposit refund |
 
 **Errors.** Every error returns `{"error": "<name>", "message": "<text>"}` and an `x-amzn-errortype` header with the same name: its Smithy error shape, for example `AccountNotActiveError`. The generated SDK uses the header to return typed errors, and the Smithy model lists every error each operation can return.
 

@@ -5,16 +5,19 @@
 //! TigerBeetle (`LedgerRepo::resolve_holds`) and writes what TigerBeetle
 //! reports:
 //! - expired, voided now or already voided → `voided`;
-//! - already posted → the posted status (`posted`, or `settled` for payment,
-//!   refund and withdrawal rows). TigerBeetle posted the hold and PG doesn't
-//!   say so yet: either the PG write of the post was lost, or a post request
-//!   is still writing it. Logged at `warn`; the rows end right either way.
+//! - already posted → the row type's posted status: `settled` for payment
+//!   rows (payment refunds included) and withdrawals, `posted` for deposit
+//!   rows (deposit refunds included) and transfers (reversals included).
+//!   TigerBeetle posted the hold and PG doesn't say so yet: either the PG
+//!   write of the post was lost, or a post request is still writing it.
+//!   Logged at `warn`; the rows end right either way.
 //!
-//! Only refund post and void lock their rows, so only a refund request
-//! makes the poller leave a hold for the next cycle (`SKIP LOCKED`). Deposit
-//! and transfer post and void write their rows without a lock: the poller
-//! can void such a hold through TigerBeetle while a request is posting it,
-//! hear "already posted", and write what the request is about to write.
+//! Only payment refund and deposit refund post and void lock their rows, so
+//! only such a request makes the poller leave a hold for the next cycle
+//! (`SKIP LOCKED`). Deposit and transfer post and void write their rows
+//! without a lock: the poller can void such a hold through TigerBeetle while
+//! a request is posting it, hear "already posted", and write what the
+//! request is about to write.
 //!
 //! While TigerBeetle can't be reached the rows stay `pending`, and the next
 //! cycle tries again. The poller makes no account-status check: an expiry is

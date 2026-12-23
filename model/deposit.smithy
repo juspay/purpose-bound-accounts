@@ -316,14 +316,17 @@ structure TrustDepositRequiresTransferError {
 /// row that links to the deposit; the deposit itself is not changed.
 ///
 /// A deposit can be refunded in parts, more than once, until its whole amount
-/// is refunded. Only posted deposits can be refunded; the PB-side leg of a
+/// is refunded: pending and posted refunds count toward it, a voided one frees
+/// its amount. Only posted deposits can be refunded; the PB-side leg of a
 /// normal-account transfer (funding type `trust`, with a `correlation_id`) is
 /// undone with ReverseNormalAccountTransfer. The account must allow money out
 /// (active or settling). If the pool holds less than the amount, returns
 /// InsufficientFunds with the available amount.
 ///
-/// Repeating a request with the same `idempotency_key` returns the first
-/// refund; a retry without a key makes a second refund.
+/// Set `pending` to place a hold, then post or void it with
+/// PostPBAccountDepositRefund or VoidPBAccountDepositRefund. Repeating a
+/// request with the same `idempotency_key` returns the first refund; a retry
+/// without a key makes a second refund.
 ///
 /// In transaction lists the refund is a `deposit` row with `direction:
 /// outbound` that names the deposit in `reverses_transaction_id`.
@@ -340,6 +343,12 @@ operation RefundPBAccountDeposit with [MoneyMovementOperation] {
 
         @required
         amount: Money
+
+        pending: Boolean
+
+        /// Seconds until the hold expires, from 1 to 2147483647; only with
+        /// `pending: true`. Defaults to the service's hold timeout.
+        timeout_seconds: Integer
 
         /// At most 256 characters.
         description: String
@@ -359,8 +368,43 @@ operation RefundPBAccountDeposit with [MoneyMovementOperation] {
     ]
 }
 
+/// Post a pending deposit refund: the money leaves the pool. Posting a posted
+/// refund returns it unchanged; posting a voided or expired one returns
+/// TransactionNotPending.
+@http(method: "POST", uri: "/pb-accounts/{account_id}/deposit-refunds/{refund_id}/post", code: 200)
+operation PostPBAccountDepositRefund with [HoldOperation] {
+    input := {
+        @required
+        @httpLabel
+        account_id: String
+
+        @required
+        @httpLabel
+        refund_id: String
+    }
+    output := with [DepositRefundResponseMixin] {}
+}
+
+/// Void a pending deposit refund: the hold is released and its amount can be
+/// refunded again. Voiding a voided or expired refund returns it voided;
+/// voiding a posted one returns TransactionNotPending.
+@http(method: "POST", uri: "/pb-accounts/{account_id}/deposit-refunds/{refund_id}/void", code: 200)
+operation VoidPBAccountDepositRefund with [HoldOperation] {
+    input := {
+        @required
+        @httpLabel
+        account_id: String
+
+        @required
+        @httpLabel
+        refund_id: String
+    }
+    output := with [DepositRefundResponseMixin] {}
+}
+
 @mixin
 structure DepositRefundResponseMixin {
+    /// Post or void a pending refund with this id.
     @required
     refund_id: String
 
@@ -387,12 +431,12 @@ structure DepositRefundResponseMixin {
     @required
     original_amount: Money
 
-    /// What is left to refund of the deposit after this refund. A replay
-    /// reports what is left now.
+    /// What is left to refund of the deposit after this refund. A replay, a
+    /// post or a void reports what is left now.
     @required
     remaining_refundable: Money
 
-    /// `posted`.
+    /// `pending`, `posted` or `voided`.
     @required
     status: String
 
@@ -415,7 +459,8 @@ structure DepositNotRefundableError {
     message: String
 }
 
-/// The whole deposit has been refunded: its refunds add up to it.
+/// The whole deposit has been refunded: its pending and posted refunds add up
+/// to it. Voiding a pending refund frees its amount.
 @error("client")
 @httpError(409)
 structure DepositFullyRefundedError {

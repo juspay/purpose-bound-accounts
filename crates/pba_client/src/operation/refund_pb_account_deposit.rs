@@ -275,7 +275,7 @@ pub enum RefundPBAccountDepositError {
     TransactionNotFoundError(crate::types::error::TransactionNotFoundError),
     /// The deposit can't be refunded. The message names the reason: `not_posted`, `is_itself_a_refund`, `wrong_type`, `use_transfer_reversal` (the PB-side leg of a normal-account transfer: reverse the transfer instead) or `unknown_funding_type`.
     DepositNotRefundableError(crate::types::error::DepositNotRefundableError),
-    /// The whole deposit has been refunded: its refunds add up to it.
+    /// The whole deposit has been refunded: its pending and posted refunds add up to it. Voiding a pending refund frees its amount.
     DepositFullyRefundedError(crate::types::error::DepositFullyRefundedError),
     #[allow(missing_docs)] // documentation missing in model
     RefundAmountInvalidError(crate::types::error::RefundAmountInvalidError),
