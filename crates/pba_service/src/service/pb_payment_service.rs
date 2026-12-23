@@ -195,7 +195,7 @@ impl PbPaymentService {
                 None => {
                     return Err(AppError::InsufficientFunds {
                         requested: amount,
-                        available: balance.total(),
+                        available: balance.available_total(),
                     });
                 }
             };
@@ -311,7 +311,7 @@ impl PbPaymentService {
 
         Err(last_err.unwrap_or(AppError::InsufficientFunds {
             requested: amount,
-            available: balance.total(),
+            available: balance.available_total(),
         }))
     }
 

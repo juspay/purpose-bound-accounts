@@ -1,4 +1,5 @@
 use cucumber::{given, then, when};
+use pba_client::operation::get_normal_account_balance::GetNormalAccountBalanceOutput;
 
 use crate::PbaWorld;
 
@@ -389,6 +390,39 @@ async fn normal_balance_eq(world: &mut PbaWorld, expected: i64) {
         "normal account balance mismatch: expected {} but got {}",
         expected,
         output.balance()
+    );
+}
+
+/// The normal account's balance, as the API returns it.
+async fn normal_balance(world: &PbaWorld) -> GetNormalAccountBalanceOutput {
+    let account_id = world
+        .last_normal_account_id
+        .as_ref()
+        .expect("No normal account ID");
+    world
+        .client
+        .get_normal_account_balance()
+        .account_id(account_id)
+        .send()
+        .await
+        .expect("Failed to get normal account balance")
+}
+
+#[then(regex = r#"^the normal account pending debits are (\d+)$"#)]
+async fn normal_pending_debits_eq(world: &mut PbaWorld, expected: i64) {
+    assert_eq!(
+        normal_balance(world).await.pending_debits(),
+        expected,
+        "normal account pending debits mismatch"
+    );
+}
+
+#[then(regex = r#"^the normal account available balance is (\d+)$"#)]
+async fn normal_available_eq(world: &mut PbaWorld, expected: i64) {
+    assert_eq!(
+        normal_balance(world).await.available(),
+        expected,
+        "normal account available balance mismatch"
     );
 }
 

@@ -11,6 +11,11 @@ impl super::Client {
     ///   - [`total(i64)`](crate::operation::get_balance::GetBalanceOutput::total): Monetary amount in the smallest currency unit (e.g., paise for INR).
     ///   - [`pending_self(i64)`](crate::operation::get_balance::GetBalanceOutput::pending_self): Monetary amount in the smallest currency unit (e.g., paise for INR).
     ///   - [`pending_others(i64)`](crate::operation::get_balance::GetBalanceOutput::pending_others): Monetary amount in the smallest currency unit (e.g., paise for INR).
+    ///   - [`pending_debits_self(i64)`](crate::operation::get_balance::GetBalanceOutput::pending_debits_self): Pending debits on the self pool: holds that will take money out.
+    ///   - [`pending_debits_others(i64)`](crate::operation::get_balance::GetBalanceOutput::pending_debits_others): Pending debits on the others pool.
+    ///   - [`available_self(i64)`](crate::operation::get_balance::GetBalanceOutput::available_self): Self-pool money that can be spent now: posted minus pending debits.
+    ///   - [`available_others(i64)`](crate::operation::get_balance::GetBalanceOutput::available_others): Others-pool money that can be spent now.
+    ///   - [`available_total(i64)`](crate::operation::get_balance::GetBalanceOutput::available_total): available_self + available_others.
                             /// - On failure, responds with [`SdkError<GetBalanceError>`](crate::operation::get_balance::GetBalanceError)
     #[deprecated(note = "Use GetPBAccountBalance.", since = "2026-05-08")]
     pub fn get_balance(&self) -> crate::operation::get_balance::builders::GetBalanceFluentBuilder {

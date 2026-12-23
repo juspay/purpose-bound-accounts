@@ -27,6 +27,7 @@
         {% else %}
         <p class="stat-hint">Withdrawable funds</p>
         {% endif %}
+        <p class="stat-hint" data-available="self">Available ₹{{ available_self }}</p>
     </article>
     <article class="stat-card stat-primary">
         <p class="stat-label">Others pool</p>
@@ -36,11 +37,13 @@
         {% else %}
         <p class="stat-hint">Purpose-restricted funds</p>
         {% endif %}
+        <p class="stat-hint" data-available="others">Available ₹{{ available_others }}</p>
     </article>
     <article class="stat-card">
         <p class="stat-label">Total balance</p>
         <p class="stat-value">₹{{ total_balance }}</p>
         <p class="stat-hint">Self + Others posted</p>
+        <p class="stat-hint" data-available="total">Available ₹{{ available_total }}</p>
     </article>
     <article class="stat-card">
         <p class="stat-label">Status</p>

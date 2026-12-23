@@ -192,6 +192,7 @@ struct NormalAccountDetailTemplate {
     origin_account_number: Option<String>,
     balance: String,
     pending: String,
+    available: String,
     created_at: String,
     updated_at: String,
 }
@@ -241,6 +242,7 @@ pub async fn normal_account_detail(
         origin_account_number: account.origin_account_number.map(|v| v.to_string()),
         balance: fmt(balance.posted),
         pending: fmt(balance.pending),
+        available: fmt(balance.available()),
         created_at: account.created_at.format("%Y-%m-%d %H:%M:%S").to_string(),
         updated_at: account.updated_at.format("%Y-%m-%d %H:%M:%S").to_string(),
     })

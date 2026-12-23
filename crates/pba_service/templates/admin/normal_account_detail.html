@@ -28,6 +28,7 @@
         <p class="stat-label">Balance</p>
         <p class="stat-value">₹{{ balance }}</p>
         {% if pending != "0.00" %}<p class="stat-hint" style="color: var(--warn);">+ ₹{{ pending }} pending</p>{% else %}<p class="stat-hint">No pending amounts</p>{% endif %}
+        <p class="stat-hint">Available ₹{{ available }}</p>
     </article>
 </div>
 
@@ -39,6 +40,7 @@
             <div><strong>Holder ID:</strong></div><div class="mono">{{ holder_id }}</div>
             <div><strong>KYC Tier:</strong></div><div>{{ kyc_tier }}</div>
             <div><strong>Balance:</strong></div><div class="mono">₹{{ balance }}</div>
+            <div><strong>Available:</strong></div><div class="mono" data-available="balance">₹{{ available }}</div>
             <div><strong>Status:</strong></div>
             <div>
                 <span class="{{ status_class }}">{{ status }}</span>

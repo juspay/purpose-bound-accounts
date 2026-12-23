@@ -1,4 +1,5 @@
 use cucumber::{given, then, when};
+use pba_client::operation::get_balance::GetBalanceOutput;
 
 use crate::PbaWorld;
 
@@ -452,6 +453,39 @@ async fn pending_others_should_be(world: &mut PbaWorld, expected: i64) {
         expected,
         balance.pending_others()
     );
+}
+
+/// The PB account's balance, as the API returns it.
+async fn pb_balance(world: &PbaWorld) -> GetBalanceOutput {
+    let account_id = world.account_id.as_ref().expect("No account ID");
+    world
+        .client
+        .get_balance()
+        .account_id(account_id)
+        .send()
+        .await
+        .expect("Failed to get balance")
+}
+
+#[then(regex = r"^the pending debits from (self|others) should be (\d+)$")]
+async fn pending_debits_should_be(world: &mut PbaWorld, pool: String, expected: i64) {
+    let balance = pb_balance(world).await;
+    let actual = match pool.as_str() {
+        "self" => balance.pending_debits_self(),
+        _ => balance.pending_debits_others(),
+    };
+    assert_eq!(actual, expected, "Pending debits from {pool} mismatch");
+}
+
+#[then(regex = r"^the available (self|others|total) should be (\d+)$")]
+async fn available_should_be(world: &mut PbaWorld, which: String, expected: i64) {
+    let balance = pb_balance(world).await;
+    let actual = match which.as_str() {
+        "self" => balance.available_self(),
+        "others" => balance.available_others(),
+        _ => balance.available_total(),
+    };
+    assert_eq!(actual, expected, "Available {which} mismatch");
 }
 
 #[when(

@@ -82,15 +82,16 @@ impl PbWithdrawalService {
             return Err(AppError::PbAccountNotActive(account_id.to_string()));
         }
 
-        let balance = self
+        let available = self
             .ledger_repo
             .get_balance(account.tb_self_account_id, account.tb_others_account_id)
-            .await?;
-
-        if balance.self_contribution < amount {
+            .await?
+            .self_pool
+            .available();
+        if available < amount {
             return Err(AppError::InsufficientFunds {
                 requested: amount,
-                available: balance.self_contribution,
+                available,
             });
         }
 

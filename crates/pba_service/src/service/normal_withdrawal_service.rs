@@ -81,14 +81,15 @@ impl NormalWithdrawalService {
             return Err(AppError::NormalAccountNotActive(account_id.to_string()));
         }
 
-        let balance = self
+        let available = self
             .ledger_repo
             .get_single_balance(account.tb_account_id)
-            .await?;
-        if balance.posted < amount {
+            .await?
+            .available();
+        if available < amount {
             return Err(AppError::InsufficientFunds {
                 requested: amount,
-                available: balance.posted,
+                available,
             });
         }
 
