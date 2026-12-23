@@ -127,6 +127,26 @@ pub struct PbaWorld {
     previous_withdrawal_id: Option<String>,
     /// Each concurrent withdrawal's withdrawal id, or its error kind
     concurrent_withdrawals: Option<Vec<Result<String, String>>>,
+    /// A tag unique to this scenario run. Steps add it to values that are
+    /// unique across the whole database, such as normal-account idempotency
+    /// keys, so a scenario run again against the same database starts afresh
+    run_tag: String,
+    /// The normal account a create returned before the last one (to compare
+    /// a replay), and the last one a keyed create returned
+    previous_normal_account_id: Option<String>,
+    last_normal_create: Option<CreatedNormalAccount>,
+    /// Each concurrent normal account create's account id, or its error kind
+    concurrent_normal_account_creates: Option<Vec<Result<String, String>>>,
+    /// Holders of the normal accounts the last list returned, and its total
+    listed_normal_account_holders: Option<Vec<String>>,
+    listed_normal_accounts_total: Option<i64>,
+    /// Last transfer to a normal account a step got back, and the id of the
+    /// one before it (to compare a replay)
+    last_pb_transfer: Option<PbTransferSeen>,
+    previous_pb_transfer_id: Option<String>,
+    /// Each concurrent transfer to a normal account's transfer id, or its
+    /// error kind
+    concurrent_pb_transfers: Option<Vec<Result<String, String>>>,
     /// Connection to the e2e database, opened on first use by steps that
     /// read or rewrite rows directly (see `steps::hold_steps`)
     db: Option<sqlx::PgPool>,
@@ -171,6 +191,25 @@ pub struct WithdrawalSeen {
     pub ifsc: Option<String>,
     pub account: Option<String>,
     pub vpa: Option<String>,
+}
+
+/// A normal account as a keyed create returned it.
+#[derive(Debug, Clone)]
+pub struct CreatedNormalAccount {
+    pub id: String,
+    pub label: Option<String>,
+    pub status: String,
+}
+
+/// A transfer to a normal account as a PB transfer operation returned it.
+#[derive(Debug, Clone)]
+pub struct PbTransferSeen {
+    pub id: String,
+    pub status: String,
+    pub amount: i64,
+    pub pool: String,
+    pub category: Option<String>,
+    pub correlation_id: String,
 }
 
 /// The Smithy error shape the server named in `x-amzn-errortype`, without the
@@ -327,6 +366,15 @@ impl Default for PbaWorld {
             last_withdrawal: None,
             previous_withdrawal_id: None,
             concurrent_withdrawals: None,
+            run_tag: uuid::Uuid::now_v7().simple().to_string(),
+            previous_normal_account_id: None,
+            last_normal_create: None,
+            concurrent_normal_account_creates: None,
+            listed_normal_account_holders: None,
+            listed_normal_accounts_total: None,
+            last_pb_transfer: None,
+            previous_pb_transfer_id: None,
+            concurrent_pb_transfers: None,
             db: None,
         }
     }

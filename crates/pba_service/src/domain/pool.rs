@@ -1,11 +1,41 @@
+use std::str::FromStr;
+
 use serde::{Deserialize, Serialize};
+
+use crate::error::AppError;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[allow(dead_code)]
 pub enum PoolType {
     SelfContribution,
     OthersContribution,
+}
+
+impl PoolType {
+    /// The pool's name in requests and rows: `self` or `others`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::SelfContribution => "self",
+            Self::OthersContribution => "others",
+        }
+    }
+}
+
+/// A pool name other than `self` or `others`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UnknownPool;
+
+/// The pool a request or a row names, as `as_str` spells it.
+impl FromStr for PoolType {
+    type Err = UnknownPool;
+
+    fn from_str(name: &str) -> Result<Self, UnknownPool> {
+        match name {
+            "self" => Ok(Self::SelfContribution),
+            "others" => Ok(Self::OthersContribution),
+            _ => Err(UnknownPool),
+        }
+    }
 }
 
 /// One TigerBeetle account's balance.
@@ -23,6 +53,19 @@ impl SingleBalance {
     /// Money that can be spent now: posted minus pending debits.
     pub fn available(&self) -> u64 {
         self.posted.saturating_sub(self.pending_debits)
+    }
+
+    /// `InsufficientFunds`, with what is available, when `amount` is more
+    /// than can be spent now.
+    pub fn ensure_covers(&self, amount: u64) -> Result<(), AppError> {
+        let available = self.available();
+        if available < amount {
+            return Err(AppError::InsufficientFunds {
+                requested: amount,
+                available,
+            });
+        }
+        Ok(())
     }
 }
 
@@ -80,6 +123,22 @@ impl PaymentSplit {
 mod tests {
     use super::*;
 
+    #[test]
+    fn pool_names_round_trip() {
+        for kind in [PoolType::SelfContribution, PoolType::OthersContribution] {
+            assert_eq!(kind.as_str().parse(), Ok(kind));
+        }
+        assert_eq!(PoolType::SelfContribution.as_str(), "self");
+        assert_eq!(PoolType::OthersContribution.as_str(), "others");
+    }
+
+    #[test]
+    fn an_unknown_pool_name_is_refused() {
+        for name in ["both", "Self", ""] {
+            assert_eq!(name.parse::<PoolType>(), Err(UnknownPool), "{name:?}");
+        }
+    }
+
     fn pool(posted: u64, pending_debits: u64) -> SingleBalance {
         SingleBalance {
             posted,
@@ -130,6 +189,23 @@ mod tests {
         assert_eq!(balance.self_pool.available(), 2500);
         assert_eq!(balance.others_pool.available(), 500);
         assert_eq!(balance.available_total(), 3000);
+    }
+
+    #[test]
+    fn up_to_what_is_available_is_covered() {
+        assert!(pool(1000, 500).ensure_covers(499).is_ok());
+        assert!(pool(1000, 500).ensure_covers(500).is_ok());
+    }
+
+    #[test]
+    fn more_than_what_is_available_is_refused_with_what_is() {
+        assert!(matches!(
+            pool(1000, 500).ensure_covers(501),
+            Err(AppError::InsufficientFunds {
+                requested: 501,
+                available: 500
+            })
+        ));
     }
 
     #[test]

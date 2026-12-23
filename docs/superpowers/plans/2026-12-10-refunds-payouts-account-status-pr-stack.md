@@ -66,6 +66,11 @@ Size, counting hand-written lines only (generated SDK and OpenAPI excluded): **M
   - PR 2 refuses post and void of holds on a Closed account (allowed today).
   - PR 2 refuses invalid status transitions and closing an account that isn't empty.
   - PR 3 renames one error code (D2).
+  - PR 3 lets a retried reversal without an idempotency key make a second partial reversal while any amount is left.
+  - PR 4 lists a deposit refund as a `deposit` row with `direction: outbound`, so a total of money in must count `direction: inbound` rows.
+  - PR 5 answers 422 `IdempotencyKeyConflict` when a withdrawal's key comes with a different request. Before, it returned the old row. It also refuses `timeout_seconds` without `pending` with a 400.
+  - PR 6 answers `GET /normal-accounts` with the object the model declares, `{accounts, total, offset, limit}`, instead of a bare array (decision 1 of its plan). Callers that read the raw JSON must read `accounts`. The list is now paged: 50 accounts by default and at most 100 a page, so a caller that relied on getting every account in one answer must page with `offset` until `total`.
+  - PR 6 makes the normal-account transfer post and void routes (`/normal-accounts/{id}/transfers/{tid}/post|void`) refuse, with 404 `TransactionNotFound`, a PB account's rows (a PB account id put in the path) and both legs of a transfer from a PB account to a normal account. They still take a normal → PB transfer's and a reversal's normal-side row.
 
 ---
 

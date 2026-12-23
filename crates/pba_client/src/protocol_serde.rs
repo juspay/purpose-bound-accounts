@@ -69,6 +69,8 @@ pub(crate) mod shape_post_pb_account_deposit_refund;
 
 pub(crate) mod shape_post_pb_account_refund;
 
+pub(crate) mod shape_post_pb_account_transfer;
+
 pub(crate) mod shape_post_pb_account_withdrawal;
 
 pub(crate) mod shape_refund_pb_account_deposit;
@@ -76,6 +78,8 @@ pub(crate) mod shape_refund_pb_account_deposit;
 pub(crate) mod shape_refund_pb_account_payment;
 
 pub(crate) mod shape_reverse_normal_account_transfer;
+
+pub(crate) mod shape_transfer_from_pb_account;
 
 pub(crate) mod shape_transfer_to_pb_account;
 
@@ -98,6 +102,8 @@ pub(crate) mod shape_void_pb_account_deposit;
 pub(crate) mod shape_void_pb_account_deposit_refund;
 
 pub(crate) mod shape_void_pb_account_refund;
+
+pub(crate) mod shape_void_pb_account_transfer;
 
 pub(crate) mod shape_void_pb_account_withdrawal;
 
@@ -178,6 +184,8 @@ pub(crate) mod shape_reverse_normal_account_transfer_input;
 pub(crate) mod shape_transaction_not_found_error;
 
 pub(crate) mod shape_transaction_not_pending_error;
+
+pub(crate) mod shape_transfer_from_pb_account_input;
 
 pub(crate) mod shape_transfer_fully_reversed_error;
 

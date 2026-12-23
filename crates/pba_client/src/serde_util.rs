@@ -34,6 +34,12 @@ if builder.updated_at.is_none() { builder.updated_at = Some(::aws_smithy_types::
                 builder
             }
 
+pub(crate) fn idempotency_key_conflict_error_correct_errors(mut builder: crate::types::error::builders::IdempotencyKeyConflictErrorBuilder) -> crate::types::error::builders::IdempotencyKeyConflictErrorBuilder {
+                if builder.error.is_none() { builder.error = Some(Default::default()) }
+if builder.message.is_none() { builder.message = Some(Default::default()) }
+                builder
+            }
+
 pub(crate) fn create_normal_account_output_output_correct_errors(mut builder: crate::operation::create_normal_account::builders::CreateNormalAccountOutputBuilder) -> crate::operation::create_normal_account::builders::CreateNormalAccountOutputBuilder {
                 if builder.id.is_none() { builder.id = Some(Default::default()) }
 if builder.holder_id.is_none() { builder.holder_id = Some(Default::default()) }
@@ -56,12 +62,6 @@ if builder.updated_at.is_none() { builder.updated_at = Some(::aws_smithy_types::
             }
 
 pub(crate) fn account_not_found_error_correct_errors(mut builder: crate::types::error::builders::AccountNotFoundErrorBuilder) -> crate::types::error::builders::AccountNotFoundErrorBuilder {
-                if builder.error.is_none() { builder.error = Some(Default::default()) }
-if builder.message.is_none() { builder.message = Some(Default::default()) }
-                builder
-            }
-
-pub(crate) fn idempotency_key_conflict_error_correct_errors(mut builder: crate::types::error::builders::IdempotencyKeyConflictErrorBuilder) -> crate::types::error::builders::IdempotencyKeyConflictErrorBuilder {
                 if builder.error.is_none() { builder.error = Some(Default::default()) }
 if builder.message.is_none() { builder.message = Some(Default::default()) }
                 builder
@@ -368,6 +368,18 @@ if builder.created_at.is_none() { builder.created_at = Some(::aws_smithy_types::
                 builder
             }
 
+pub(crate) fn post_pb_account_transfer_output_output_correct_errors(mut builder: crate::operation::post_pb_account_transfer::builders::PostPbAccountTransferOutputBuilder) -> crate::operation::post_pb_account_transfer::builders::PostPbAccountTransferOutputBuilder {
+                if builder.transfer_id.is_none() { builder.transfer_id = Some(Default::default()) }
+if builder.source_account_id.is_none() { builder.source_account_id = Some(Default::default()) }
+if builder.destination_account_id.is_none() { builder.destination_account_id = Some(Default::default()) }
+if builder.pool.is_none() { builder.pool = "no value was set".parse::<crate::types::PoolType>().ok() }
+if builder.amount.is_none() { builder.amount = Some(Default::default()) }
+if builder.status.is_none() { builder.status = Some(Default::default()) }
+if builder.correlation_id.is_none() { builder.correlation_id = Some(Default::default()) }
+if builder.created_at.is_none() { builder.created_at = Some(::aws_smithy_types::DateTime::from_fractional_secs(0, 0_f64)) }
+                builder
+            }
+
 pub(crate) fn post_pb_account_withdrawal_output_output_correct_errors(mut builder: crate::operation::post_pb_account_withdrawal::builders::PostPbAccountWithdrawalOutputBuilder) -> crate::operation::post_pb_account_withdrawal::builders::PostPbAccountWithdrawalOutputBuilder {
                 if builder.withdrawal_id.is_none() { builder.withdrawal_id = Some(Default::default()) }
 if builder.account_id.is_none() { builder.account_id = Some(Default::default()) }
@@ -462,6 +474,18 @@ if builder.destination_account_id.is_none() { builder.destination_account_id = S
 if builder.amount.is_none() { builder.amount = Some(Default::default()) }
 if builder.original_amount.is_none() { builder.original_amount = Some(Default::default()) }
 if builder.remaining_reversible.is_none() { builder.remaining_reversible = Some(Default::default()) }
+if builder.status.is_none() { builder.status = Some(Default::default()) }
+if builder.correlation_id.is_none() { builder.correlation_id = Some(Default::default()) }
+if builder.created_at.is_none() { builder.created_at = Some(::aws_smithy_types::DateTime::from_fractional_secs(0, 0_f64)) }
+                builder
+            }
+
+pub(crate) fn transfer_from_pb_account_output_output_correct_errors(mut builder: crate::operation::transfer_from_pb_account::builders::TransferFromPbAccountOutputBuilder) -> crate::operation::transfer_from_pb_account::builders::TransferFromPbAccountOutputBuilder {
+                if builder.transfer_id.is_none() { builder.transfer_id = Some(Default::default()) }
+if builder.source_account_id.is_none() { builder.source_account_id = Some(Default::default()) }
+if builder.destination_account_id.is_none() { builder.destination_account_id = Some(Default::default()) }
+if builder.pool.is_none() { builder.pool = "no value was set".parse::<crate::types::PoolType>().ok() }
+if builder.amount.is_none() { builder.amount = Some(Default::default()) }
 if builder.status.is_none() { builder.status = Some(Default::default()) }
 if builder.correlation_id.is_none() { builder.correlation_id = Some(Default::default()) }
 if builder.created_at.is_none() { builder.created_at = Some(::aws_smithy_types::DateTime::from_fractional_secs(0, 0_f64)) }
@@ -598,6 +622,18 @@ if builder.amount_to_self.is_none() { builder.amount_to_self = Some(Default::def
 if builder.amount_to_others.is_none() { builder.amount_to_others = Some(Default::default()) }
 if builder.original_amount.is_none() { builder.original_amount = Some(Default::default()) }
 if builder.remaining_refundable.is_none() { builder.remaining_refundable = Some(Default::default()) }
+if builder.status.is_none() { builder.status = Some(Default::default()) }
+if builder.correlation_id.is_none() { builder.correlation_id = Some(Default::default()) }
+if builder.created_at.is_none() { builder.created_at = Some(::aws_smithy_types::DateTime::from_fractional_secs(0, 0_f64)) }
+                builder
+            }
+
+pub(crate) fn void_pb_account_transfer_output_output_correct_errors(mut builder: crate::operation::void_pb_account_transfer::builders::VoidPbAccountTransferOutputBuilder) -> crate::operation::void_pb_account_transfer::builders::VoidPbAccountTransferOutputBuilder {
+                if builder.transfer_id.is_none() { builder.transfer_id = Some(Default::default()) }
+if builder.source_account_id.is_none() { builder.source_account_id = Some(Default::default()) }
+if builder.destination_account_id.is_none() { builder.destination_account_id = Some(Default::default()) }
+if builder.pool.is_none() { builder.pool = "no value was set".parse::<crate::types::PoolType>().ok() }
+if builder.amount.is_none() { builder.amount = Some(Default::default()) }
 if builder.status.is_none() { builder.status = Some(Default::default()) }
 if builder.correlation_id.is_none() { builder.correlation_id = Some(Default::default()) }
 if builder.created_at.is_none() { builder.created_at = Some(::aws_smithy_types::DateTime::from_fractional_secs(0, 0_f64)) }

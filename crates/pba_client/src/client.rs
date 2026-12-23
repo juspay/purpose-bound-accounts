@@ -187,6 +187,8 @@ mod post_pb_account_deposit_refund;
 
 mod post_pb_account_refund;
 
+mod post_pb_account_transfer;
+
 mod post_pb_account_withdrawal;
 
 mod refund_pb_account_deposit;
@@ -194,6 +196,8 @@ mod refund_pb_account_deposit;
 mod refund_pb_account_payment;
 
 mod reverse_normal_account_transfer;
+
+mod transfer_from_pb_account;
 
 mod transfer_to_pb_account;
 
@@ -216,6 +220,8 @@ mod void_pb_account_deposit;
 mod void_pb_account_deposit_refund;
 
 mod void_pb_account_refund;
+
+mod void_pb_account_transfer;
 
 mod void_pb_account_withdrawal;
 

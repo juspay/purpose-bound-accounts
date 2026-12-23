@@ -1,12 +1,14 @@
 //! TigerBeetle access. The methods are split by concern across `impl
 //! LedgerRepo` blocks: this file (accounts, balances, transfers, single
 //! holds), `linked_chains` (holds posted or voided as one linked chain),
-//! `account_closing` (account state, close and reopen) and `explorer`
+//! `account_closing` (account state, close and reopen), `normal_accounts`
+//! (the TigerBeetle account behind a normal account) and `explorer`
 //! (read-only queries for the admin explorer).
 
 mod account_closing;
 mod explorer;
 mod linked_chains;
+mod normal_accounts;
 
 pub use account_closing::{Closing, LedgerAccountState};
 pub use linked_chains::LinkedEventOutcome;
@@ -42,6 +44,9 @@ pub const PAYMENT_REFUND_CODE: u16 = 210;
 /// Transfer code of deposit refunds, pending and posted: from a deposit's pool
 /// back to its funding source.
 pub const DEPOSIT_REFUND_CODE: u16 = 150;
+/// Transfer code of transfers from a PB account's pool to a normal account,
+/// pending and posted alike.
+pub const PB_TO_NORMAL_TRANSFER_CODE: u16 = 420;
 /// Counterparty of the zero-amount pending transfers that close accounts.
 pub const ACCOUNT_CLOSING_TB_ID: u128 = u128::MAX - 15;
 /// Transfer code of those closing transfers.
@@ -370,24 +375,6 @@ impl LedgerRepo {
         Ok(())
     }
 
-    // ----- Normal account methods -----
-
-    #[allow(dead_code)]
-    pub async fn create_normal_account(&self, tb_account_id: u128) -> Result<(), AppError> {
-        let account = tb::Account::new(tb_account_id, LEDGER_INR_PAISA, CODE_NORMAL_POOL)
-            .with_flags(AccountFlags::DEBITS_MUST_NOT_EXCEED_CREDITS | AccountFlags::HISTORY);
-
-        self.client
-            .create_accounts(vec![account])
-            .await
-            .map_err(|e| {
-                AppError::TigerBeetleError(format!("create_normal_account failed: {e:?}"))
-            })?;
-
-        tracing::info!(tb_account_id = %tb_account_id, "Created TB normal account");
-        Ok(())
-    }
-
     #[allow(dead_code)]
     pub async fn create_internal_transfer(
         &self,
@@ -582,6 +569,21 @@ impl LedgerRepo {
             .map_err(|e| AppError::TigerBeetleError(format!("lookup_accounts failed: {e:?}")))?;
 
         Ok(balance_of(&accounts, tb_account_id))
+    }
+
+    /// What the TigerBeetle account `tb_account_id` can give now: its posted
+    /// balance minus open holds.
+    pub async fn available(&self, tb_account_id: u128) -> Result<u64, AppError> {
+        Ok(self.get_single_balance(tb_account_id).await?.available())
+    }
+
+    /// Refuses to take `amount` from the TigerBeetle account `tb_account_id`
+    /// when it can give less now (`InsufficientFunds`, with what it can
+    /// give). TigerBeetle stays the final guard.
+    pub async fn check_available(&self, tb_account_id: u128, amount: u64) -> Result<(), AppError> {
+        self.get_single_balance(tb_account_id)
+            .await?
+            .ensure_covers(amount)
     }
 }
 

@@ -181,6 +181,7 @@ impl From<crate::operation::create_normal_account::CreateNormalAccountError> for
         match err {
             crate::operation::create_normal_account::CreateNormalAccountError::UnauthorizedError(inner) => Error::UnauthorizedError(inner),
             crate::operation::create_normal_account::CreateNormalAccountError::ValidationError(inner) => Error::ValidationError(inner),
+            crate::operation::create_normal_account::CreateNormalAccountError::IdempotencyKeyConflictError(inner) => Error::IdempotencyKeyConflictError(inner),
             crate::operation::create_normal_account::CreateNormalAccountError::InternalServerError(inner) => Error::InternalServerError(inner),
             crate::operation::create_normal_account::CreateNormalAccountError::Unhandled(inner) => Error::Unhandled(inner),
         }
@@ -489,6 +490,7 @@ impl From<crate::operation::list_normal_accounts::ListNormalAccountsError> for E
     fn from(err: crate::operation::list_normal_accounts::ListNormalAccountsError) -> Self {
         match err {
             crate::operation::list_normal_accounts::ListNormalAccountsError::UnauthorizedError(inner) => Error::UnauthorizedError(inner),
+            crate::operation::list_normal_accounts::ListNormalAccountsError::ValidationError(inner) => Error::ValidationError(inner),
             crate::operation::list_normal_accounts::ListNormalAccountsError::InternalServerError(inner) => Error::InternalServerError(inner),
             crate::operation::list_normal_accounts::ListNormalAccountsError::Unhandled(inner) => Error::Unhandled(inner),
         }
@@ -826,6 +828,32 @@ impl From<crate::operation::post_pb_account_refund::PostPBAccountRefundError> fo
         }
     }
 }
+impl<R> From<::aws_smithy_runtime_api::client::result::SdkError<crate::operation::post_pb_account_transfer::PostPBAccountTransferError, R>> for Error where R: Send + Sync + std::fmt::Debug + 'static {
+    fn from(err: ::aws_smithy_runtime_api::client::result::SdkError<crate::operation::post_pb_account_transfer::PostPBAccountTransferError, R>) -> Self {
+        match err {
+            ::aws_smithy_runtime_api::client::result::SdkError::ServiceError(context) => Self::from(context.into_err()),
+            _ => Error::Unhandled(
+                                        crate::error::sealed_unhandled::Unhandled {
+                                            meta: ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(&err).clone(),
+                                            source: err.into(),
+                                        }
+                                    ),
+        }
+    }
+}
+impl From<crate::operation::post_pb_account_transfer::PostPBAccountTransferError> for Error {
+    fn from(err: crate::operation::post_pb_account_transfer::PostPBAccountTransferError) -> Self {
+        match err {
+            crate::operation::post_pb_account_transfer::PostPBAccountTransferError::UnauthorizedError(inner) => Error::UnauthorizedError(inner),
+            crate::operation::post_pb_account_transfer::PostPBAccountTransferError::AccountNotFoundError(inner) => Error::AccountNotFoundError(inner),
+            crate::operation::post_pb_account_transfer::PostPBAccountTransferError::AccountNotActiveError(inner) => Error::AccountNotActiveError(inner),
+            crate::operation::post_pb_account_transfer::PostPBAccountTransferError::TransactionNotFoundError(inner) => Error::TransactionNotFoundError(inner),
+            crate::operation::post_pb_account_transfer::PostPBAccountTransferError::TransactionNotPendingError(inner) => Error::TransactionNotPendingError(inner),
+            crate::operation::post_pb_account_transfer::PostPBAccountTransferError::InternalServerError(inner) => Error::InternalServerError(inner),
+            crate::operation::post_pb_account_transfer::PostPBAccountTransferError::Unhandled(inner) => Error::Unhandled(inner),
+        }
+    }
+}
 impl<R> From<::aws_smithy_runtime_api::client::result::SdkError<crate::operation::post_pb_account_withdrawal::PostPBAccountWithdrawalError, R>> for Error where R: Send + Sync + std::fmt::Debug + 'static {
     fn from(err: ::aws_smithy_runtime_api::client::result::SdkError<crate::operation::post_pb_account_withdrawal::PostPBAccountWithdrawalError, R>) -> Self {
         match err {
@@ -940,6 +968,33 @@ impl From<crate::operation::reverse_normal_account_transfer::ReverseNormalAccoun
             crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::ValidationError(inner) => Error::ValidationError(inner),
             crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::InternalServerError(inner) => Error::InternalServerError(inner),
             crate::operation::reverse_normal_account_transfer::ReverseNormalAccountTransferError::Unhandled(inner) => Error::Unhandled(inner),
+        }
+    }
+}
+impl<R> From<::aws_smithy_runtime_api::client::result::SdkError<crate::operation::transfer_from_pb_account::TransferFromPBAccountError, R>> for Error where R: Send + Sync + std::fmt::Debug + 'static {
+    fn from(err: ::aws_smithy_runtime_api::client::result::SdkError<crate::operation::transfer_from_pb_account::TransferFromPBAccountError, R>) -> Self {
+        match err {
+            ::aws_smithy_runtime_api::client::result::SdkError::ServiceError(context) => Self::from(context.into_err()),
+            _ => Error::Unhandled(
+                                        crate::error::sealed_unhandled::Unhandled {
+                                            meta: ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(&err).clone(),
+                                            source: err.into(),
+                                        }
+                                    ),
+        }
+    }
+}
+impl From<crate::operation::transfer_from_pb_account::TransferFromPBAccountError> for Error {
+    fn from(err: crate::operation::transfer_from_pb_account::TransferFromPBAccountError) -> Self {
+        match err {
+            crate::operation::transfer_from_pb_account::TransferFromPBAccountError::UnauthorizedError(inner) => Error::UnauthorizedError(inner),
+            crate::operation::transfer_from_pb_account::TransferFromPBAccountError::AccountNotFoundError(inner) => Error::AccountNotFoundError(inner),
+            crate::operation::transfer_from_pb_account::TransferFromPBAccountError::IdempotencyKeyConflictError(inner) => Error::IdempotencyKeyConflictError(inner),
+            crate::operation::transfer_from_pb_account::TransferFromPBAccountError::AccountNotActiveError(inner) => Error::AccountNotActiveError(inner),
+            crate::operation::transfer_from_pb_account::TransferFromPBAccountError::InsufficientFundsError(inner) => Error::InsufficientFundsError(inner),
+            crate::operation::transfer_from_pb_account::TransferFromPBAccountError::ValidationError(inner) => Error::ValidationError(inner),
+            crate::operation::transfer_from_pb_account::TransferFromPBAccountError::InternalServerError(inner) => Error::InternalServerError(inner),
+            crate::operation::transfer_from_pb_account::TransferFromPBAccountError::Unhandled(inner) => Error::Unhandled(inner),
         }
     }
 }
@@ -1236,6 +1291,32 @@ impl From<crate::operation::void_pb_account_refund::VoidPBAccountRefundError> fo
             crate::operation::void_pb_account_refund::VoidPBAccountRefundError::TransactionNotPendingError(inner) => Error::TransactionNotPendingError(inner),
             crate::operation::void_pb_account_refund::VoidPBAccountRefundError::InternalServerError(inner) => Error::InternalServerError(inner),
             crate::operation::void_pb_account_refund::VoidPBAccountRefundError::Unhandled(inner) => Error::Unhandled(inner),
+        }
+    }
+}
+impl<R> From<::aws_smithy_runtime_api::client::result::SdkError<crate::operation::void_pb_account_transfer::VoidPBAccountTransferError, R>> for Error where R: Send + Sync + std::fmt::Debug + 'static {
+    fn from(err: ::aws_smithy_runtime_api::client::result::SdkError<crate::operation::void_pb_account_transfer::VoidPBAccountTransferError, R>) -> Self {
+        match err {
+            ::aws_smithy_runtime_api::client::result::SdkError::ServiceError(context) => Self::from(context.into_err()),
+            _ => Error::Unhandled(
+                                        crate::error::sealed_unhandled::Unhandled {
+                                            meta: ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(&err).clone(),
+                                            source: err.into(),
+                                        }
+                                    ),
+        }
+    }
+}
+impl From<crate::operation::void_pb_account_transfer::VoidPBAccountTransferError> for Error {
+    fn from(err: crate::operation::void_pb_account_transfer::VoidPBAccountTransferError) -> Self {
+        match err {
+            crate::operation::void_pb_account_transfer::VoidPBAccountTransferError::UnauthorizedError(inner) => Error::UnauthorizedError(inner),
+            crate::operation::void_pb_account_transfer::VoidPBAccountTransferError::AccountNotFoundError(inner) => Error::AccountNotFoundError(inner),
+            crate::operation::void_pb_account_transfer::VoidPBAccountTransferError::AccountNotActiveError(inner) => Error::AccountNotActiveError(inner),
+            crate::operation::void_pb_account_transfer::VoidPBAccountTransferError::TransactionNotFoundError(inner) => Error::TransactionNotFoundError(inner),
+            crate::operation::void_pb_account_transfer::VoidPBAccountTransferError::TransactionNotPendingError(inner) => Error::TransactionNotPendingError(inner),
+            crate::operation::void_pb_account_transfer::VoidPBAccountTransferError::InternalServerError(inner) => Error::InternalServerError(inner),
+            crate::operation::void_pb_account_transfer::VoidPBAccountTransferError::Unhandled(inner) => Error::Unhandled(inner),
         }
     }
 }

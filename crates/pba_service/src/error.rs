@@ -191,6 +191,14 @@ impl std::fmt::Display for AppError {
 }
 
 impl AppError {
+    /// `IdempotencyKeyConflict`: `key` was already used for a request that
+    /// differs from this one in `field`.
+    pub fn key_reused(key: &str, field: &str) -> Self {
+        Self::IdempotencyKeyConflict(format!(
+            "idempotency key '{key}' was already used for a different request: {field} differs"
+        ))
+    }
+
     /// How this error is answered: the HTTP status and the error's name. The
     /// name is the Smithy error shape. It is sent in the body's `error` field
     /// and in the `x-amzn-errortype` header, which generated SDK clients use
@@ -252,6 +260,14 @@ impl AppError {
             Self::Forbidden(_) => (StatusCode::FORBIDDEN, "ForbiddenError"),
             Self::Validation(_) => (StatusCode::BAD_REQUEST, "ValidationError"),
         }
+    }
+
+    /// Whether this is a failure on the server's side (a 5xx): the database
+    /// or TigerBeetle failed. `false` for every refusal the caller is told
+    /// about with a 4xx, such as a closed account or a pool that holds too
+    /// little.
+    pub fn is_server_error(&self) -> bool {
+        self.response_parts().1 == "InternalServerError"
     }
 }
 
@@ -620,6 +636,16 @@ mod response_parts_tests {
             });
         }
         None
+    }
+
+    #[test]
+    fn only_errors_answered_with_a_5xx_are_server_errors() {
+        for err in one_of_each() {
+            let label = format!("{err:?}");
+            let server_error = err.is_server_error();
+            let status = err.into_response().status();
+            assert_eq!(server_error, status.is_server_error(), "{label}: {status}");
+        }
     }
 
     #[test]

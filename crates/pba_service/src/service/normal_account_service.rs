@@ -3,8 +3,7 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 use crate::domain::account::AccountStatus;
-use crate::domain::banking::{AccountNumber, Ifsc};
-use crate::domain::normal_account::{tb_normal_id, NormalAccount};
+use crate::domain::normal_account::{tb_normal_id, NewNormalAccount, NormalAccount};
 use crate::error::AppError;
 use crate::repository::ledger_repo::LedgerRepo;
 use crate::repository::normal_account_repo::NormalAccountRepo;
@@ -25,29 +24,95 @@ impl NormalAccountService {
         }
     }
 
+    /// Creates a normal account, or returns the one the request's
+    /// idempotency key already made. The PG row comes first and holds the
+    /// key, then the TigerBeetle account (D10). A retry with the same key
+    /// reuses the row and creates the TigerBeetle account if the attempt
+    /// that wrote the row stopped before it. Without a key, a failure after
+    /// the row leaves the row unused and returns the error.
     pub async fn create_account(
         &self,
-        holder_id: &str,
-        origin_ifsc: Option<&Ifsc>,
-        origin_account_number: Option<&AccountNumber>,
+        request: &NewNormalAccount<'_>,
     ) -> Result<NormalAccount, AppError> {
+        request.validate().map_err(AppError::Validation)?;
+        if let Some(key) = request.idempotency_key {
+            if let Some(existing) = self
+                .normal_account_repo
+                .find_by_idempotency_key(key)
+                .await?
+            {
+                return self.replay(existing, request, key).await;
+            }
+        }
         let account_id = Uuid::now_v7();
-        let tb_id = tb_normal_id(account_id);
-
-        self.ledger_repo.create_normal_account(tb_id).await?;
-
-        let account = self
+        let created = self
             .normal_account_repo
-            .create_account(
-                account_id,
-                holder_id,
-                origin_ifsc,
-                origin_account_number,
-                tb_id,
-            )
+            .create_account(account_id, request, tb_normal_id(account_id))
             .await?;
+        match (created, request.idempotency_key) {
+            (Some(account), _) => {
+                self.ledger_repo
+                    .create_normal_account(account.tb_account_id)
+                    .await?;
+                tracing::info!(
+                    account_id = %account.id,
+                    holder_id = %account.holder_id,
+                    "Normal account created"
+                );
+                Ok(account)
+            }
+            // A concurrent create with the same key inserted first.
+            (None, Some(key)) => self.replay_winner(request, key).await,
+            // The insert skips only a key another account holds.
+            (None, None) => Err(AppError::DatabaseError(
+                "a normal-account insert without a key conflicted".to_string(),
+            )),
+        }
+    }
 
-        Ok(account)
+    /// Replays `request` against the account a concurrent create with the
+    /// same `key` inserted. The insert that found the key taken holds no
+    /// connection or lock, so the winner is read on the pool.
+    async fn replay_winner(
+        &self,
+        request: &NewNormalAccount<'_>,
+        key: &str,
+    ) -> Result<NormalAccount, AppError> {
+        let existing = self
+            .normal_account_repo
+            .find_by_idempotency_key(key)
+            .await?
+            .ok_or_else(|| {
+                AppError::DatabaseError(format!("no normal account holds idempotency key '{key}'"))
+            })?;
+        tracing::info!(
+            account_id = %existing.id,
+            "A concurrent create committed the normal account's key first; replaying it"
+        );
+        self.replay(existing, request, key).await
+    }
+
+    /// Returns the account `key` already made if `request` matches it;
+    /// otherwise `IdempotencyKeyConflict`, naming the first field that
+    /// differs. Creates the TigerBeetle account in case the attempt that
+    /// wrote the row stopped before it. A closed account is returned as it
+    /// is: it exists in TigerBeetle, which would report the closed one as
+    /// existing with different flags.
+    async fn replay(
+        &self,
+        existing: NormalAccount,
+        request: &NewNormalAccount<'_>,
+        key: &str,
+    ) -> Result<NormalAccount, AppError> {
+        if let Some(field) = request.first_difference(&existing) {
+            return Err(AppError::key_reused(key, field));
+        }
+        if existing.status != AccountStatus::Closed {
+            self.ledger_repo
+                .create_normal_account(existing.tb_account_id)
+                .await?;
+        }
+        Ok(existing)
     }
 
     pub async fn get_account(&self, id: Uuid) -> Result<NormalAccount, AppError> {

@@ -208,6 +208,7 @@ mod tests {
             correlation_id: None,
             reverses_transaction_id: None,
             destination: Destination::default(),
+            category: None,
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
         }

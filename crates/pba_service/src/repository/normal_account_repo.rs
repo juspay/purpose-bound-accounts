@@ -3,7 +3,7 @@ use uuid::Uuid;
 
 use crate::domain::account::AccountStatus;
 use crate::domain::banking::{AccountNumber, Ifsc};
-use crate::domain::normal_account::NormalAccount;
+use crate::domain::normal_account::{NewNormalAccount, NormalAccount};
 use crate::error::AppError;
 
 pub struct NormalAccountRepo {
@@ -22,6 +22,7 @@ struct NormalAccountRow {
     tb_account_id: String,
     kyc_tier: String,
     status: String,
+    label: Option<String>,
     created_at: chrono::DateTime<chrono::Utc>,
     updated_at: chrono::DateTime<chrono::Utc>,
 }
@@ -42,6 +43,7 @@ impl NormalAccountRow {
                 .expect("invalid tb_account_id in DB"),
             kyc_tier: self.kyc_tier,
             status: AccountStatus::from_str(&self.status).unwrap_or(AccountStatus::Active),
+            label: self.label,
             created_at: self.created_at,
             updated_at: self.updated_at,
         }
@@ -53,34 +55,41 @@ impl NormalAccountRepo {
         Self { pool }
     }
 
+    /// Inserts a normal account. When another account already holds the
+    /// request's idempotency key, inserts nothing and returns `None`: the
+    /// caller reads that account (`find_by_idempotency_key`) and treats the
+    /// request as a replay. That covers two creates with one key racing: the
+    /// later insert waits for the earlier one to commit, then inserts
+    /// nothing.
     pub async fn create_account(
         &self,
         id: Uuid,
-        holder_id: &str,
-        origin_ifsc: Option<&Ifsc>,
-        origin_account_number: Option<&AccountNumber>,
+        request: &NewNormalAccount<'_>,
         tb_account_id: u128,
-    ) -> Result<NormalAccount, AppError> {
-        let tb_id_str = tb_account_id.to_string();
+    ) -> Result<Option<NormalAccount>, AppError> {
         let row = sqlx::query_as::<_, NormalAccountRow>(
             r#"
-            INSERT INTO normal_accounts (id, holder_id, origin_ifsc, origin_account_number, tb_account_id)
-            VALUES ($1, $2, $3, $4, $5::numeric)
+            INSERT INTO normal_accounts (id, holder_id, origin_ifsc, origin_account_number,
+                                         tb_account_id, label, idempotency_key)
+            VALUES ($1, $2, $3, $4, $5::numeric, $6, $7)
+            ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
             RETURNING id, holder_id, origin_ifsc, origin_account_number,
                       vpa, virtual_ifsc, virtual_account_number,
                       tb_account_id::text as tb_account_id,
-                      kyc_tier, status, created_at, updated_at
+                      kyc_tier, status, label, created_at, updated_at
             "#,
         )
         .bind(id)
-        .bind(holder_id)
-        .bind(origin_ifsc)
-        .bind(origin_account_number)
-        .bind(&tb_id_str)
-        .fetch_one(&self.pool)
+        .bind(request.holder_id)
+        .bind(request.origin_ifsc.as_ref())
+        .bind(request.origin_account_number.as_ref())
+        .bind(tb_account_id.to_string())
+        .bind(request.label)
+        .bind(request.idempotency_key)
+        .fetch_optional(&self.pool)
         .await?;
 
-        Ok(row.into_domain())
+        Ok(row.map(NormalAccountRow::into_domain))
     }
 
     pub async fn get_account(&self, id: Uuid) -> Result<NormalAccount, AppError> {
@@ -89,7 +98,7 @@ impl NormalAccountRepo {
 
     /// The account `id`, read through `executor`: the pool, or a
     /// transaction's connection.
-    async fn fetch_account<'e>(
+    pub(crate) async fn fetch_account<'e>(
         executor: impl PgExecutor<'e>,
         id: Uuid,
     ) -> Result<NormalAccount, AppError> {
@@ -98,7 +107,7 @@ impl NormalAccountRepo {
             SELECT id, holder_id, origin_ifsc, origin_account_number,
                    vpa, virtual_ifsc, virtual_account_number,
                    tb_account_id::text as tb_account_id,
-                   kyc_tier, status, created_at, updated_at
+                   kyc_tier, status, label, created_at, updated_at
             FROM normal_accounts WHERE id = $1
             "#,
         )
@@ -110,13 +119,34 @@ impl NormalAccountRepo {
         Ok(row.into_domain())
     }
 
+    /// The account a create with idempotency key `key` made, if any.
+    pub async fn find_by_idempotency_key(
+        &self,
+        key: &str,
+    ) -> Result<Option<NormalAccount>, AppError> {
+        let row = sqlx::query_as::<_, NormalAccountRow>(
+            r#"
+            SELECT id, holder_id, origin_ifsc, origin_account_number,
+                   vpa, virtual_ifsc, virtual_account_number,
+                   tb_account_id::text as tb_account_id,
+                   kyc_tier, status, label, created_at, updated_at
+            FROM normal_accounts WHERE idempotency_key = $1
+            "#,
+        )
+        .bind(key)
+        .fetch_optional(&self.pool)
+        .await?;
+
+        Ok(row.map(NormalAccountRow::into_domain))
+    }
+
     pub async fn list_accounts(&self) -> Result<Vec<NormalAccount>, AppError> {
         let rows = sqlx::query_as::<_, NormalAccountRow>(
             r#"
             SELECT id, holder_id, origin_ifsc, origin_account_number,
                    vpa, virtual_ifsc, virtual_account_number,
                    tb_account_id::text as tb_account_id,
-                   kyc_tier, status, created_at, updated_at
+                   kyc_tier, status, label, created_at, updated_at
             FROM normal_accounts
             ORDER BY created_at DESC
             "#,
@@ -125,6 +155,50 @@ impl NormalAccountRepo {
         .await?;
 
         Ok(rows.into_iter().map(|r| r.into_domain()).collect())
+    }
+
+    /// One page of normal accounts, newest first; only `holder_id`'s when
+    /// given.
+    pub async fn list_accounts_page(
+        &self,
+        holder_id: Option<&str>,
+        offset: i64,
+        limit: i64,
+    ) -> Result<Vec<NormalAccount>, AppError> {
+        let rows = sqlx::query_as::<_, NormalAccountRow>(
+            r#"
+            SELECT id, holder_id, origin_ifsc, origin_account_number,
+                   vpa, virtual_ifsc, virtual_account_number,
+                   tb_account_id::text as tb_account_id,
+                   kyc_tier, status, label, created_at, updated_at
+            FROM normal_accounts
+            WHERE ($1::text IS NULL OR holder_id = $1)
+            ORDER BY created_at DESC, id DESC
+            LIMIT $2 OFFSET $3
+            "#,
+        )
+        .bind(holder_id)
+        .bind(limit)
+        .bind(offset)
+        .fetch_all(&self.pool)
+        .await?;
+
+        Ok(rows
+            .into_iter()
+            .map(NormalAccountRow::into_domain)
+            .collect())
+    }
+
+    /// How many normal accounts there are; only `holder_id`'s when given.
+    pub async fn count_accounts(&self, holder_id: Option<&str>) -> Result<i64, AppError> {
+        let count: i64 = sqlx::query_scalar(
+            r#"SELECT COUNT(*) FROM normal_accounts WHERE ($1::text IS NULL OR holder_id = $1)"#,
+        )
+        .bind(holder_id)
+        .fetch_one(&self.pool)
+        .await?;
+
+        Ok(count)
     }
 
     pub fn pool(&self) -> &PgPool {
@@ -155,7 +229,7 @@ impl NormalAccountRepo {
             SELECT id, holder_id, origin_ifsc, origin_account_number,
                    vpa, virtual_ifsc, virtual_account_number,
                    tb_account_id::text as tb_account_id,
-                   kyc_tier, status, created_at, updated_at
+                   kyc_tier, status, label, created_at, updated_at
             FROM normal_accounts WHERE id = $1
             FOR UPDATE
             "#,
@@ -181,7 +255,7 @@ impl NormalAccountRepo {
             RETURNING id, holder_id, origin_ifsc, origin_account_number,
                       vpa, virtual_ifsc, virtual_account_number,
                       tb_account_id::text as tb_account_id,
-                      kyc_tier, status, created_at, updated_at
+                      kyc_tier, status, label, created_at, updated_at
             "#,
         )
         .bind(id)

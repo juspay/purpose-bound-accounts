@@ -10,7 +10,8 @@ use crate::domain::account_kind::AccountKind;
 use crate::domain::transaction::{
     format_paisa, Settlement, TransactionDirection, TransactionRecord, TransactionStatus,
 };
-use crate::domain::transfer::LegPair;
+use crate::domain::transfer::{LegPair, TransferKind};
+use crate::error::AppError;
 use crate::service::hold::HoldAction;
 use crate::service::reversal::ReversalRequest;
 use crate::AppState;
@@ -19,6 +20,7 @@ use super::form_mode::Mode;
 use super::hold_action::{self, ActionFailure, HoldActionForm};
 use super::page::{prefixed, render};
 use super::refund_form::FormValues;
+use super::transfer_page::{BackLink, Party};
 
 // ---------------------------------------------------------------------------
 // Transfer form
@@ -200,11 +202,17 @@ struct TransferDetailTemplate {
     status: String,
     status_class: String,
     amount: String,
-    source_account_id: String,
-    source_holder_id: String,
-    dest_account_id: String,
-    dest_holder_id: String,
-    dest_purpose: String,
+    /// The normal account and the PB account, each as source or destination.
+    normal: Party,
+    pb: Party,
+    pb_purpose: String,
+    /// Where the breadcrumb and "Back to account" lead.
+    back: BackLink,
+    /// Which way the money went (`TransferKind::label`).
+    direction_label: &'static str,
+    /// The PB leg's pool, and the transfer's category ("—" when none).
+    pool: String,
+    category: String,
     gateway_ref: String,
     description: String,
     created_at: String,
@@ -231,16 +239,17 @@ async fn render_transfer_detail(
     transfer_id: Uuid,
     action_error: Option<ActionFailure>,
 ) -> Response {
-    // Look up the source-side transaction (any account — get_transaction doesn't scope by account)
-    let source_row = match state.transaction_repo.get_transaction(transfer_id).await {
+    // The row the page is opened by, on either account (get_transaction
+    // doesn't scope by account).
+    let page_row = match state.transaction_repo.get_transaction(transfer_id).await {
         Ok(row) => row,
         Err(e) => {
-            tracing::error!("Transfer source row not found: {e}");
+            tracing::error!("Transfer row not found: {e}");
             return (StatusCode::NOT_FOUND, "Transfer not found").into_response();
         }
     };
 
-    let correlation_id = match source_row.correlation_id {
+    let correlation_id = match page_row.correlation_id {
         Some(cid) => cid,
         None => {
             return (
@@ -264,53 +273,54 @@ async fn render_transfer_detail(
         }
     };
 
-    // Identify source (normal) and destination (pb) legs
-    let source_leg = legs.iter().find(|l| l.account_kind == AccountKind::Normal);
-    let dest_leg = legs.iter().find(|l| l.account_kind == AccountKind::Pb);
-
-    let (source_leg, dest_leg) = match (source_leg, dest_leg) {
-        (Some(s), Some(d)) => (s, d),
-        _ => {
-            return (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Transfer legs incomplete",
-            )
-                .into_response()
-        }
+    // The normal-side leg and the PB-side leg. Which one sends depends on the
+    // transfer's kind; legs of no known kind show as a normal → PB transfer.
+    let Ok(legs) = LegPair::try_from(legs) else {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Transfer legs incomplete",
+        )
+            .into_response();
     };
+    let kind = legs.kind();
+    let sender = kind.map_or(AccountKind::Normal, TransferKind::sender);
+    let home = kind.map_or(AccountKind::Normal, TransferKind::home);
+    let (normal_leg, pb_leg) = (&legs.normal, &legs.pb);
+    let pool = pb_leg.pool.clone().unwrap_or_else(|| "—".to_string());
+    let category = pb_leg.category.clone().unwrap_or_else(|| "—".to_string());
 
-    // Look up source normal account holder
-    let source_holder_id = match state
+    // The normal account's holder.
+    let normal_holder_id = match state
         .normal_account_repo
-        .get_account(source_leg.account_id)
+        .get_account(normal_leg.account_id)
         .await
     {
         Ok(a) => a.holder_id,
-        Err(_) => source_leg.account_id.to_string(),
+        Err(_) => normal_leg.account_id.to_string(),
     };
 
-    // Look up destination PB account holder + purpose
-    let (dest_holder_id, dest_purpose) =
-        match state.pb_account_repo.get_account(dest_leg.account_id).await {
+    // The PB account's holder and purpose.
+    let (pb_holder_id, pb_purpose) =
+        match state.pb_account_repo.get_account(pb_leg.account_id).await {
             Ok(a) => (a.holder_id, a.purpose_code),
-            Err(_) => (dest_leg.account_id.to_string(), "—".to_string()),
+            Err(_) => (pb_leg.account_id.to_string(), "—".to_string()),
         };
 
-    let status_str = source_leg.status.as_str().to_string();
-    let status_class = source_leg.status.css_class().to_string();
+    let status_str = normal_leg.status.as_str().to_string();
+    let status_class = normal_leg.status.css_class().to_string();
 
-    let can_post_or_void = source_leg.status == TransactionStatus::Pending;
+    let can_post_or_void = normal_leg.status == TransactionStatus::Pending;
 
-    let is_reversal = source_leg.reverses_transaction_id.is_some();
+    let is_reversal = normal_leg.reverses_transaction_id.is_some();
     // The normal-side leg of an original transfer, not of a reversal.
-    let is_original = source_leg.direction == TransactionDirection::Outbound && !is_reversal;
+    let is_original = normal_leg.direction == TransactionDirection::Outbound && !is_reversal;
 
     // Every reversal of an original transfer, oldest first. If they can't be
     // read (`None`), what is left to reverse is unknown, so Reverse is hidden.
     let reversal_rows = if is_original {
         state
             .transaction_repo
-            .find_reversals_of(source_leg.id)
+            .find_reversals_of(normal_leg.id)
             .await
             .inspect_err(|e| {
                 tracing::warn!(
@@ -325,10 +335,10 @@ async fn render_transfer_detail(
     };
     let remaining = reversal_rows
         .as_deref()
-        .map(|rows| source_leg.remaining_reversible(rows));
+        .map(|rows| normal_leg.remaining_reversible(rows));
 
     // Reversible while the transfer is posted and some of it is left.
-    let can_reverse = source_leg.status == TransactionStatus::Posted
+    let can_reverse = normal_leg.status == TransactionStatus::Posted
         && is_original
         && remaining.is_some_and(|left| left > 0);
 
@@ -340,21 +350,23 @@ async fn render_transfer_detail(
         correlation_id: correlation_id.to_string(),
         status: status_str,
         status_class,
-        amount: format_paisa(source_leg.amount),
-        source_account_id: source_leg.account_id.to_string(),
-        source_holder_id,
-        dest_account_id: dest_leg.account_id.to_string(),
-        dest_holder_id,
-        dest_purpose,
-        gateway_ref: source_leg
+        amount: format_paisa(normal_leg.amount),
+        normal: Party::new(normal_leg, normal_holder_id, sender),
+        pb: Party::new(pb_leg, pb_holder_id, sender),
+        pb_purpose,
+        back: BackLink::from(legs.leg(home)),
+        direction_label: kind.map_or("Transfer", TransferKind::label),
+        pool,
+        category,
+        gateway_ref: normal_leg
             .gateway_ref
             .clone()
             .unwrap_or_else(|| "—".to_string()),
-        description: source_leg
+        description: normal_leg
             .description
             .clone()
             .unwrap_or_else(|| "—".to_string()),
-        created_at: source_leg
+        created_at: normal_leg
             .created_at
             .format("%Y-%m-%d %H:%M:%S")
             .to_string(),
@@ -406,11 +418,7 @@ async fn resolve_from_page(
             return (StatusCode::NOT_FOUND, "Transfer not found").into_response();
         }
     };
-    let result = state
-        .transfer_service
-        .resolve_transfer(source_row.account_id, transfer_id, action)
-        .await;
-    match result {
+    match resolve_by_kind(state, &source_row, action).await {
         Ok(_) => {
             let own_page = format!("/admin/transfers/{transfer_id}");
             Redirect::to(&prefixed(state, return_to.unwrap_or(&own_page))).into_response()
@@ -422,6 +430,39 @@ async fn resolve_from_page(
                 .unwrap_or(transfer_id);
             render_transfer_detail(state, page, Some(failure)).await
         }
+    }
+}
+
+/// Posts or voids the transfer whose row is `row` through the service of
+/// its kind: a transfer to a normal account through the PB transfer
+/// service, by its PB-side row; a normal → PB transfer or a reversal through
+/// the transfer service, by the row on the page, as before.
+async fn resolve_by_kind(
+    state: &AppState,
+    row: &TransactionRecord,
+    action: HoldAction,
+) -> Result<(), AppError> {
+    let legs = match row.correlation_id {
+        Some(correlation_id) => LegPair::try_from(
+            state
+                .transaction_repo
+                .find_by_correlation_id(correlation_id)
+                .await?,
+        )
+        .ok(),
+        None => None,
+    };
+    match legs.filter(|legs| legs.kind() == Some(TransferKind::PbToNormal)) {
+        Some(LegPair { pb, .. }) => state
+            .pb_transfer_service
+            .resolve(pb.account_id, pb.id, action)
+            .await
+            .map(drop),
+        None => state
+            .transfer_service
+            .resolve_transfer(row.account_id, row.id, action)
+            .await
+            .map(drop),
     }
 }
 

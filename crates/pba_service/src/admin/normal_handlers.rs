@@ -8,8 +8,10 @@ use uuid::Uuid;
 use crate::domain::account::AccountStatus;
 use crate::domain::account_kind::AccountKind;
 use crate::domain::banking::{AccountNumber, Ifsc};
+use crate::domain::normal_account::NewNormalAccount;
 use crate::domain::transaction::{TransactionRecord, TransactionStatus};
 use crate::error::AppError;
+use crate::input::filled;
 use crate::service::withdrawal_common::{NewWithdrawal, WithdrawalResult};
 use crate::AppState;
 
@@ -37,6 +39,8 @@ fn prefixed(state: &AppState, path: &str) -> String {
 struct NormalAccountRow {
     id: String,
     holder_id: String,
+    /// The account's label, or "—".
+    label: String,
     status: String,
     status_class: String,
     kyc_tier: String,
@@ -77,6 +81,7 @@ async fn render_normal_accounts_list(
             NormalAccountRow {
                 id: a.id.to_string(),
                 holder_id: a.holder_id,
+                label: a.label.unwrap_or_else(|| "—".to_string()),
                 status: status_str,
                 status_class,
                 kyc_tier: a.kyc_tier,
@@ -102,6 +107,9 @@ pub struct CreateNormalAccountForm {
     holder_id: String,
     origin_ifsc: Option<String>,
     origin_account_number: Option<String>,
+    /// Free text stored with the account; blank is none.
+    #[serde(default)]
+    label: Option<String>,
 }
 
 pub async fn create_normal_account(
@@ -158,11 +166,13 @@ pub async fn create_normal_account(
 
     match state
         .normal_account_service
-        .create_account(
+        .create_account(&NewNormalAccount {
             holder_id,
-            origin_ifsc.as_ref(),
-            origin_account_number.as_ref(),
-        )
+            origin_ifsc,
+            origin_account_number,
+            label: filled(form.label.as_deref()),
+            idempotency_key: None,
+        })
         .await
     {
         Ok(account) => Redirect::to(&prefixed(
@@ -184,6 +194,7 @@ struct NormalAccountDetailTemplate {
     prefix: String,
     id: String,
     holder_id: String,
+    label: Option<String>,
     kyc_tier: String,
     status: String,
     status_class: String,
@@ -238,6 +249,7 @@ async fn render_normal_account_detail(
         prefix: state.path_prefix.clone(),
         id: account.id.to_string(),
         holder_id: account.holder_id,
+        label: account.label,
         kyc_tier: account.kyc_tier,
         status: status_str,
         status_class,

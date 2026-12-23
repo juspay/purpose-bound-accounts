@@ -39,6 +39,10 @@
                     <input type="text" name="origin_account_number" placeholder="e.g. 1234567890">
                 </label>
             </div>
+            <label>
+                Label <span class="muted text-small">(optional, free text)</span>
+                <input type="text" name="label" maxlength="256" placeholder="e.g. household">
+            </label>
             <button type="submit">Create Account</button>
         </form>
     </article>
@@ -54,6 +58,7 @@
         <tr>
             <th>ID</th>
             <th>Holder</th>
+            <th>Label</th>
             <th>Status</th>
             <th>KYC Tier</th>
             <th>Created</th>
@@ -65,6 +70,7 @@
         <tr>
             <td class="mono"><a href="{{ prefix }}/admin/normal-accounts/{{ account.id }}">{{ account.id }}</a></td>
             <td>{{ account.holder_id }}</td>
+            <td>{{ account.label }}</td>
             <td class="{{ account.status_class }}">{{ account.status }}</td>
             <td>{{ account.kyc_tier }}</td>
             <td>{{ account.created_at }}</td>

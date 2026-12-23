@@ -10,6 +10,7 @@ use super::form_mode::Mode;
 use crate::domain::destination::Destination;
 use crate::domain::transaction::{Settlement, TransactionStatus};
 use crate::error::AppError;
+use crate::input::{filled, typed_timeout_seconds};
 use crate::service::withdrawal_common::{NewWithdrawal, WithdrawalResult};
 
 /// The fields both withdrawal forms post.
@@ -43,15 +44,7 @@ impl<'a> TryFrom<&'a WithdrawalForm> for NewWithdrawal<'a> {
     type Error = AppError;
 
     fn try_from(form: &'a WithdrawalForm) -> Result<Self, AppError> {
-        let timeout_seconds = filled(form.timeout_seconds.as_deref())
-            .map(|seconds| {
-                seconds.parse::<i64>().map_err(|_| {
-                    AppError::Validation(format!(
-                        "timeout_seconds must be a whole number of seconds, got {seconds:?}"
-                    ))
-                })
-            })
-            .transpose()?;
+        let timeout_seconds = typed_timeout_seconds(form.timeout_seconds.as_deref())?;
         let destination = Destination::parse(
             form.destination_ifsc.as_deref(),
             form.destination_account_masked.as_deref(),
@@ -97,11 +90,6 @@ impl From<&WithdrawalForm> for WithdrawalFormValues {
             destination_vpa: text(&form.destination_vpa),
         }
     }
-}
-
-/// A form field the operator filled in, trimmed; `None` when left empty.
-fn filled(value: Option<&str>) -> Option<&str> {
-    value.map(str::trim).filter(|v| !v.is_empty())
 }
 
 /// Where the form sends the operator after a withdrawal (before the path
