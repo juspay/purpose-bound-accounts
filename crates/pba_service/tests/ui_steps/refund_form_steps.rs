@@ -7,7 +7,7 @@ use std::time::Duration;
 use cucumber::{then, when};
 use tokio::time::sleep;
 
-use super::html::{attribute, input_tags, input_value};
+use super::html::{input_value, mode_selected};
 use crate::{snippet, UiWorld};
 
 /// How much of a page an assertion message shows.
@@ -72,14 +72,6 @@ async fn reverse_form_shows_error(world: &mut UiWorld, needle: String) {
         "Expected a reverse form error containing {needle:?}. Page snippet: {}",
         snippet(&content, SNIPPET_CHARS)
     );
-}
-
-/// Whether the `mode` radio button with `value` is selected.
-fn mode_selected(content: &str, value: &str) -> bool {
-    input_tags(content, "mode")
-        .iter()
-        .find(|tag| attribute(tag, "value") == Some(value))
-        .is_some_and(|tag| tag.contains(" checked"))
 }
 
 /// Reads the form the browser shows after a refused submit.
