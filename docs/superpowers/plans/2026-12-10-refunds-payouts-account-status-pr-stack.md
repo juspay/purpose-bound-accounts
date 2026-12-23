@@ -82,7 +82,7 @@ Built once and reused, so each flow PR stays focused on its flow.
 | `available` balances (`PoolBalance::available_self/others/total`, `SingleBalance::available`) | `domain/pool.rs`, `repository/ledger_repo.rs` | PR 2 | 4, 5, 6 |
 | `AccountStatus::allows_money_in/spending/refund_in/money_out/hold_resolution`, `can_transition_to()` | `domain/account.rs` | PR 2 | 3, 4, 5, 6 |
 | `sum_reversals_of_in_tx()` (any type, `status <> 'voided'`), `get_by_id_for_update()` | `repository/transaction_repo.rs` | PR 3 | 4 |
-| Admin `post_transaction` / `void_transaction` dispatch by row type | `admin/handlers.rs` | PR 4 | 5, 6 |
+| Admin `post_transaction` / `void_transaction` dispatch by row type: `HoldKind` (which rows, `admin/hold_kind.rs`) and `resolve` (which service, `admin/transaction_actions.rs`); `render` and `prefixed` for admin pages in `admin/page.rs` | `admin/hold_kind.rs`, `admin/transaction_actions.rs` | PR 4 | 5, 6 |
 | `Destination`, `WithdrawalResult` | new `service/withdrawal_common.rs` | PR 5 | 5 (PB and normal) |
 
 **Every new or changed money-out operation (PRs 3–6) follows the same rules:**

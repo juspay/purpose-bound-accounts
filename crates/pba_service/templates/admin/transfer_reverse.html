@@ -38,24 +38,24 @@
         <header><strong>Reversal</strong></header>
         <label>
             Amount to reverse (in paisa)
-            <input type="number" name="amount_paisa" min="1" max="{{ remaining_paisa }}" value="{{ remaining_paisa }}" required>
+            <input type="number" name="amount_paisa" min="1" max="{{ remaining_paisa }}" value="{{ values.amount_paisa }}" required>
             <small>Up to the amount left to reverse, in paisa. Pending reversals count toward the amount reversed. Reversal is rejected if the PB others-pool has less.</small>
         </label>
 
         <label>
             Description (optional)
-            <input type="text" name="description" maxlength="256">
+            <input type="text" name="description" maxlength="256" value="{{ values.description }}">
         </label>
 
         <fieldset>
             <legend>Mode</legend>
-            <label><input type="radio" name="mode" value="settle" checked> Settle now</label>
-            <label><input type="radio" name="mode" value="pending"> Hold as pending</label>
+            <label><input type="radio" name="mode" value="settle"{% if !values.mode.is_pending() %} checked{% endif %}> Settle now</label>
+            <label><input type="radio" name="mode" value="pending"{% if values.mode.is_pending() %} checked{% endif %}> Hold as pending</label>
         </fieldset>
 
         <label>
             Timeout (seconds, optional)
-            <input type="number" name="timeout_seconds" min="1" placeholder="default">
+            <input type="number" name="timeout_seconds" min="1" placeholder="default" value="{{ values.timeout_seconds }}">
         </label>
 
         <button type="submit" class="outline" style="color: #c62828; border-color: #c62828;">Reverse</button>
