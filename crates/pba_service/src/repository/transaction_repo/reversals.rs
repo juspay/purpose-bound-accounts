@@ -1,5 +1,6 @@
-//! The rows that reverse another row (payment refunds and transfer
-//! reversals), and the sums of what is already refunded or reversed.
+//! The rows that reverse another row (payment refunds, deposit refunds and
+//! transfer reversals), and the sums of what is already refunded or
+//! reversed.
 
 use sqlx::{Postgres, Transaction as PgTransaction};
 use uuid::Uuid;
@@ -10,8 +11,8 @@ use crate::error::AppError;
 
 impl TransactionRepo {
     /// Every row that reverses `original_row_id`, oldest first, whatever its
-    /// type and status: the legs of a payment refund, the normal-side row of a
-    /// transfer reversal.
+    /// type and status: the legs of a payment refund, a deposit refund, the
+    /// normal-side row of a transfer reversal.
     pub async fn find_reversals_of(
         &self,
         original_row_id: Uuid,

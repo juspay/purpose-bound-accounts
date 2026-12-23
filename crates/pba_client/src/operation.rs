@@ -78,6 +78,9 @@ pub mod post_pb_account_deposit;
 /// Types for the `PostPBAccountRefund` operation.
 pub mod post_pb_account_refund;
 
+/// Types for the `RefundPBAccountDeposit` operation.
+pub mod refund_pb_account_deposit;
+
 /// Types for the `RefundPBAccountPayment` operation.
 pub mod refund_pb_account_payment;
 

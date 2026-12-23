@@ -19,7 +19,7 @@ impl crate::operation::list_normal_account_transactions::builders::ListNormalAcc
                 }
 /// Fluent builder constructing a request to `ListNormalAccountTransactions`.
 ///
-/// List transactions for a normal account with offset/limit pagination.
+/// List transactions for a normal account with offset/limit pagination. Read `direction` with `type`: a `transfer` row is money out (a transfer to a PB account) or money in (a reversal of one, which names the transfer in `reverses_transaction_id`).
 #[derive(::std::clone::Clone, ::std::fmt::Debug)]
 pub struct ListNormalAccountTransactionsFluentBuilder {
                 handle: ::std::sync::Arc<crate::client::Handle>,
