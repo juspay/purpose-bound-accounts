@@ -13,7 +13,7 @@ use crate::repository::ledger_repo::{LedgerRepo, INTERNAL_TRANSFER_REVERSAL_CODE
 use crate::repository::normal_account_repo::NormalAccountRepo;
 use crate::repository::pb_account_repo::PbAccountRepo;
 use crate::repository::transaction_repo::TransactionRepo;
-use crate::service::hold::{check_row, plan_hold_update, resolve_hold, HoldAction, RowCheck};
+use crate::service::hold::{check_row, plan_hold_update, HoldAction, RowCheck};
 use crate::service::idempotency::{
     check_replay, committed_row_or_err, ensure_refund_row, ReplayFingerprint,
 };
@@ -374,7 +374,10 @@ impl TransferService {
             RowCheck::Pending => {}
         }
 
-        let resolution = resolve_hold(&self.ledger_repo, source_row.tb_transfer_id, action).await?;
+        let resolution = self
+            .ledger_repo
+            .resolve_hold(source_row.tb_transfer_id, action)
+            .await?;
         let update = plan_hold_update(action, resolution, TransactionStatus::Posted);
         self.transaction_repo
             .update_status_by_correlation(correlation_id, update.row_status)
