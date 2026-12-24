@@ -47,3 +47,29 @@ Feature: Account Management
     And the account is closed
     When I attempt to deposit 1000 from IFSC "HDFC0005555" account "5555555555"
     Then the deposit should be rejected as account not active
+
+  @api
+  Scenario: A reversal refused for a short others pool reports what is available
+    Given a normal account exists for holder "av-eve-01"
+    And the normal account has balance 6000
+    And a "health" account exists for holder "av-eve-01" with origin IFSC "HDFC0095005" and account number "9095005001"
+    When I transfer 2000 paisa from the normal account to the PB account
+    And I initiate a pending reversal of 2000 paisa on the last transfer
+    And I transfer 2000 paisa from the normal account to the PB account
+    And I pay 1500 to merchant "HOSP51" with MCC "8062" described as "short-others-pool"
+    And I attempt to reverse 2000 paisa from the transfer
+    Then the reversal fails with "InsufficientFunds"
+    And the reversal available balance is 500
+
+  @api
+  Scenario: A pending reversal shows as a pending debit and lowers what is available
+    Given a normal account exists for holder "av-ann-01"
+    And the normal account has balance 5000
+    And a "health" account exists for holder "av-ann-01" with origin IFSC "HDFC0095001" and account number "9095001001"
+    When I transfer 3000 paisa from the normal account to the PB account
+    And I initiate a pending reversal of 1000 paisa on the last transfer
+    Then the others contribution should be 3000
+    And the pending debits from others should be 1000
+    And the pending debits from self should be 0
+    And the available others should be 2000
+    And the available total should be 2000

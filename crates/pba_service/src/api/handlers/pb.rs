@@ -96,11 +96,16 @@ pub async fn get_balance(
 
     Ok(Json(BalanceResponse {
         account_id,
-        self_contribution: balance.self_contribution,
-        others_contribution: balance.others_contribution,
+        self_contribution: balance.self_pool.posted,
+        others_contribution: balance.others_pool.posted,
         total: balance.total(),
-        pending_self: balance.pending_self,
-        pending_others: balance.pending_others,
+        pending_self: balance.self_pool.pending,
+        pending_others: balance.others_pool.pending,
+        pending_debits_self: balance.self_pool.pending_debits,
+        pending_debits_others: balance.others_pool.pending_debits,
+        available_self: balance.self_pool.available(),
+        available_others: balance.others_pool.available(),
+        available_total: balance.available_total(),
     }))
 }
 

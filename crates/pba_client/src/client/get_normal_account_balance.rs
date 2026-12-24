@@ -8,6 +8,8 @@ impl super::Client {
     ///   - [`account_id(String)`](crate::operation::get_normal_account_balance::GetNormalAccountBalanceOutput::account_id): (undocumented)
     ///   - [`balance(i64)`](crate::operation::get_normal_account_balance::GetNormalAccountBalanceOutput::balance): Monetary amount in the smallest currency unit (e.g., paise for INR).
     ///   - [`pending(i64)`](crate::operation::get_normal_account_balance::GetNormalAccountBalanceOutput::pending): Monetary amount in the smallest currency unit (e.g., paise for INR).
+    ///   - [`pending_debits(i64)`](crate::operation::get_normal_account_balance::GetNormalAccountBalanceOutput::pending_debits): Pending debits: holds that will take money out.
+    ///   - [`available(i64)`](crate::operation::get_normal_account_balance::GetNormalAccountBalanceOutput::available): Money that can be spent now: balance minus pending debits.
                             /// - On failure, responds with [`SdkError<GetNormalAccountBalanceError>`](crate::operation::get_normal_account_balance::GetNormalAccountBalanceError)
     pub fn get_normal_account_balance(&self) -> crate::operation::get_normal_account_balance::builders::GetNormalAccountBalanceFluentBuilder {
                                 crate::operation::get_normal_account_balance::builders::GetNormalAccountBalanceFluentBuilder::new(self.handle.clone())

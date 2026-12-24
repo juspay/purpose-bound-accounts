@@ -3,7 +3,7 @@ use std::time::{Duration, SystemTime};
 
 use chrono::{DateTime, Utc};
 
-use crate::domain::pool::PoolBalance;
+use crate::domain::pool::{PoolBalance, SingleBalance};
 use crate::domain::tb_explorer::{TbAccountView, TbBalanceView, TbTransferView};
 use crate::error::AppError;
 use tb::account::Flags as AccountFlags;
@@ -33,11 +33,33 @@ const PENDING_INTERNAL_TRANSFER_CODE: u16 = 401;
 pub const INTERNAL_TRANSFER_REVERSAL_CODE: u16 = 410;
 pub const PAYMENT_REFUND_CODE: u16 = 210;
 
-#[allow(dead_code)]
-#[derive(Debug, Clone, Copy)]
-pub struct SingleBalance {
-    pub posted: u64,
-    pub pending: u64,
+/// A TigerBeetle amount as `u64`, saturating.
+fn to_u64(amount: u128) -> u64 {
+    u64::try_from(amount).unwrap_or(u64::MAX)
+}
+
+impl From<&tb::Account> for SingleBalance {
+    fn from(account: &tb::Account) -> Self {
+        Self {
+            posted: to_u64(
+                account
+                    .credits_posted()
+                    .saturating_sub(account.debits_posted()),
+            ),
+            pending: to_u64(account.credits_pending()),
+            pending_debits: to_u64(account.debits_pending()),
+        }
+    }
+}
+
+/// The balance of the account `id` among `accounts`, zero when TigerBeetle
+/// returned no such account.
+fn balance_of(accounts: &[tb::Account], id: u128) -> SingleBalance {
+    accounts
+        .iter()
+        .find(|account| account.id() == id)
+        .map(SingleBalance::from)
+        .unwrap_or_default()
 }
 
 fn generate_transfer_id() -> u128 {
@@ -188,32 +210,9 @@ impl LedgerRepo {
             .await
             .map_err(|e| AppError::TigerBeetleError(format!("lookup_accounts failed: {e:?}")))?;
 
-        let mut self_balance: u64 = 0;
-        let mut others_balance: u64 = 0;
-        let mut pending_self: u64 = 0;
-        let mut pending_others: u64 = 0;
-
-        for account in &accounts {
-            let posted = account
-                .credits_posted()
-                .saturating_sub(account.debits_posted());
-            let posted_u64 = u64::try_from(posted).unwrap_or(u64::MAX);
-            let pending = u64::try_from(account.credits_pending()).unwrap_or(u64::MAX);
-
-            if account.id() == self_id {
-                self_balance = posted_u64;
-                pending_self = pending;
-            } else if account.id() == others_id {
-                others_balance = posted_u64;
-                pending_others = pending;
-            }
-        }
-
         Ok(PoolBalance {
-            self_contribution: self_balance,
-            others_contribution: others_balance,
-            pending_self,
-            pending_others,
+            self_pool: balance_of(&accounts, self_id),
+            others_pool: balance_of(&accounts, others_id),
         })
     }
 
@@ -621,20 +620,7 @@ impl LedgerRepo {
             .await
             .map_err(|e| AppError::TigerBeetleError(format!("lookup_accounts failed: {e:?}")))?;
 
-        let mut posted: u64 = 0;
-        let mut pending: u64 = 0;
-
-        for account in &accounts {
-            if account.id() == tb_account_id {
-                let net = account
-                    .credits_posted()
-                    .saturating_sub(account.debits_posted());
-                posted = u64::try_from(net).unwrap_or(u64::MAX);
-                pending = u64::try_from(account.credits_pending()).unwrap_or(u64::MAX);
-            }
-        }
-
-        Ok(SingleBalance { posted, pending })
+        Ok(balance_of(&accounts, tb_account_id))
     }
 
     // ----- Explorer methods (read-only queries for /admin/tb) -----
