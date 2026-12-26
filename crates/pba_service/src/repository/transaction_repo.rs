@@ -57,6 +57,12 @@ const FIND_BY_IDEMPOTENCY_KEY_SQL: &str = r#"
     WHERE account_kind = $1 AND account_id = $2 AND idempotency_key = $3
 "#;
 
+/// The advisory lock on one account's idempotency key, held until the
+/// transaction ends. `$1` is the key's text, scoped like the unique index on
+/// the key: account kind, account id, key. Two keys whose texts hash alike
+/// only take turns.
+const LOCK_IDEMPOTENCY_KEY_SQL: &str = "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))";
+
 #[derive(sqlx::FromRow)]
 struct TransactionRow {
     id: Uuid,
@@ -125,6 +131,10 @@ impl TransactionRepo {
         &self.pool
     }
 
+    /// Inserts one row in `tx`. A row with an idempotency key first takes the
+    /// key's lock, held until `tx` ends, so a request that failed meanwhile
+    /// waits for this one before it looks the key up again
+    /// (`wait_for_idempotency_key`).
     #[allow(clippy::too_many_arguments)]
     pub async fn insert_in_tx(
         &self,
@@ -150,6 +160,9 @@ impl TransactionRepo {
         correlation_id: Option<Uuid>,
         reverses_transaction_id: Option<Uuid>,
     ) -> Result<TransactionRecord, AppError> {
+        if let Some(key) = idempotency_key {
+            Self::lock_idempotency_key(tx, account_kind, account_id, key).await?;
+        }
         let tb_id_str = tb_transfer_id.to_string();
         let row = sqlx::query_as::<_, TransactionRow>(
             r#"
@@ -363,6 +376,39 @@ impl TransactionRepo {
             .await?;
 
         Ok(row.map(|r| r.into_domain()))
+    }
+
+    /// The row committed with `key`, if any, once no transaction holds the
+    /// key: a request still writing a row with it commits or rolls back
+    /// first. A request can see the money another same-key request moved
+    /// before that request commits; waiting here, it finds that request's row.
+    pub async fn wait_for_idempotency_key(
+        &self,
+        account_kind: crate::domain::account_kind::AccountKind,
+        account_id: Uuid,
+        key: &str,
+    ) -> Result<Option<TransactionRecord>, AppError> {
+        let mut tx = self.pool.begin().await?;
+        Self::lock_idempotency_key(&mut tx, account_kind, account_id, key).await?;
+        let row = self
+            .find_by_idempotency_key_in_tx(&mut tx, account_kind, account_id, key)
+            .await?;
+        tx.commit().await?;
+        Ok(row)
+    }
+
+    /// Takes the lock on one account's idempotency key, held until `tx` ends.
+    async fn lock_idempotency_key(
+        tx: &mut PgTransaction<'_, Postgres>,
+        account_kind: crate::domain::account_kind::AccountKind,
+        account_id: Uuid,
+        key: &str,
+    ) -> Result<(), AppError> {
+        sqlx::query(LOCK_IDEMPOTENCY_KEY_SQL)
+            .bind(format!("{}:{account_id}:{key}", account_kind.as_str()))
+            .execute(tx.as_mut())
+            .await?;
+        Ok(())
     }
 
     pub async fn list_by_account(
