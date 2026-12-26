@@ -1,3 +1,4 @@
+use sqlx::{Postgres, Transaction};
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -6,6 +7,9 @@ use crate::domain::banking::{AccountNumber, Ifsc};
 use crate::error::AppError;
 use crate::repository::ledger_repo::LedgerRepo;
 use crate::repository::pb_account_repo::PbAccountRepo;
+use crate::service::account_close::{
+    begin_status_change, run_to_completion, Locked, StatusAccount, StatusStore,
+};
 
 pub struct PbAccountService {
     pub account_repo: Arc<PbAccountRepo>,
@@ -60,13 +64,47 @@ impl PbAccountService {
         self.account_repo.get_account(id).await
     }
 
+    /// Changes the account's status (`StatusStore::change_status`); a close
+    /// closes both pools in TigerBeetle. The change runs to completion even
+    /// if the caller stops waiting.
     pub async fn update_status(
         &self,
         id: Uuid,
-        status: AccountStatus,
+        to: AccountStatus,
     ) -> Result<PurposeBoundAccount, AppError> {
-        // Verify account exists first
-        self.account_repo.get_account(id).await?;
-        self.account_repo.update_status(id, status).await
+        let accounts = Arc::clone(&self.account_repo);
+        let ledger = Arc::clone(&self.ledger_repo);
+        run_to_completion(async move { accounts.change_status(&ledger, id, to).await }).await
+    }
+}
+
+impl StatusAccount for PurposeBoundAccount {
+    fn status(&self) -> AccountStatus {
+        self.status
+    }
+
+    fn tb_account_ids(&self) -> Vec<u128> {
+        vec![self.tb_self_account_id, self.tb_others_account_id]
+    }
+}
+
+impl StatusStore for PbAccountRepo {
+    type Account = PurposeBoundAccount;
+
+    async fn lock(&self, id: Uuid) -> Result<Locked<PurposeBoundAccount>, AppError> {
+        let mut tx = begin_status_change(self.pool()).await?;
+        let account = self.get_account_for_update_in_tx(&mut tx, id).await?;
+        Ok((tx, account))
+    }
+
+    async fn commit_status(
+        &self,
+        mut tx: Transaction<'static, Postgres>,
+        id: Uuid,
+        to: AccountStatus,
+    ) -> Result<PurposeBoundAccount, AppError> {
+        let updated = self.update_status_in_tx(&mut tx, id, to).await?;
+        tx.commit().await?;
+        Ok(updated)
     }
 }

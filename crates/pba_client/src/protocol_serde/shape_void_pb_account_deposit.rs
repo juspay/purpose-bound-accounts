@@ -63,6 +63,19 @@ pub fn de_void_pb_account_deposit_http_error(_response_status: u16, _response_he
             ;
             tmp
         }),
+        "AccountNotActiveError" => crate::operation::void_pb_account_deposit::VoidPBAccountDepositError::AccountNotActiveError({
+            #[allow(unused_mut)]
+            let mut tmp =
+                 {
+                    #[allow(unused_mut)]
+                    let mut output = crate::types::error::builders::AccountNotActiveErrorBuilder::default();
+                    output = crate::protocol_serde::shape_account_not_active_error::de_account_not_active_error_json_err(_response_body, output).map_err(crate::operation::void_pb_account_deposit::VoidPBAccountDepositError::unhandled)?;
+                    let output = output.meta(generic);
+                    crate::serde_util::account_not_active_error_correct_errors(output).build().map_err(crate::operation::void_pb_account_deposit::VoidPBAccountDepositError::unhandled)?
+                }
+            ;
+            tmp
+        }),
         "TransactionNotFoundError" => crate::operation::void_pb_account_deposit::VoidPBAccountDepositError::TransactionNotFoundError({
             #[allow(unused_mut)]
             let mut tmp =

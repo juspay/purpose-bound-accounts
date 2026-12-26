@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::sleep;
 
+mod common;
 mod ui_steps;
 
 #[derive(Debug)]
@@ -58,6 +59,8 @@ pub struct UiWorld {
     last_payment_id: Option<String>,
     /// Last refund correlation_id captured after submitting the refund form
     last_refund_id: Option<String>,
+    /// The message of the last `confirm()` dialog a status button asked, if any
+    last_confirm_message: Option<String>,
 }
 
 impl std::fmt::Debug for UiWorld {
@@ -95,6 +98,7 @@ impl Default for UiWorld {
             last_reversal_id: None,
             last_payment_id: None,
             last_refund_id: None,
+            last_confirm_message: None,
         }
     }
 }

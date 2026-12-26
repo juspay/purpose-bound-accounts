@@ -1,10 +1,17 @@
-use std::collections::HashMap;
-use std::time::{Duration, SystemTime};
+//! TigerBeetle access. The methods are split by concern across `impl
+//! LedgerRepo` blocks: this file (accounts, balances, transfers, single
+//! holds), `linked_chains` (holds posted or voided as one linked chain),
+//! `account_closing` (account state, close and reopen) and `explorer`
+//! (read-only queries for the admin explorer).
 
-use chrono::{DateTime, Utc};
+mod account_closing;
+mod explorer;
+mod linked_chains;
+
+pub use account_closing::{Closing, LedgerAccountState};
+pub use linked_chains::LinkedEventOutcome;
 
 use crate::domain::pool::{PoolBalance, SingleBalance};
-use crate::domain::tb_explorer::{TbAccountView, TbBalanceView, TbTransferView};
 use crate::error::AppError;
 use tb::account::Flags as AccountFlags;
 use tb::error::CreateTransferErrorKind;
@@ -32,6 +39,10 @@ const INTERNAL_TRANSFER_CODE: u16 = 400;
 const PENDING_INTERNAL_TRANSFER_CODE: u16 = 401;
 pub const INTERNAL_TRANSFER_REVERSAL_CODE: u16 = 410;
 pub const PAYMENT_REFUND_CODE: u16 = 210;
+/// Counterparty of the zero-amount pending transfers that close accounts.
+pub const ACCOUNT_CLOSING_TB_ID: u128 = u128::MAX - 15;
+/// Transfer code of those closing transfers.
+pub const ACCOUNT_CLOSING_CODE: u16 = 900;
 
 /// A TigerBeetle amount as `u64`, saturating.
 fn to_u64(amount: u128) -> u64 {
@@ -68,19 +79,6 @@ fn generate_transfer_id() -> u128 {
 
 pub struct LedgerRepo {
     client: tb::Client,
-}
-
-/// What TigerBeetle did with one event of a linked chain.
-#[derive(Debug)]
-pub enum LinkedEventOutcome {
-    /// The whole chain applied, this event included.
-    Applied,
-    /// Not applied, because another event in the chain failed.
-    ChainFailed,
-    /// This event failed on its own: `PendingAlreadyPosted`,
-    /// `PendingAlreadyVoided`, `PendingExpired`, or `TigerBeetleError`
-    /// for anything else.
-    Failed(AppError),
 }
 
 impl LedgerRepo {
@@ -123,6 +121,13 @@ impl LedgerRepo {
             Err(e) => {
                 tracing::warn!("Sentinel account creation returned: {e:?} (may already exist)");
             }
+        }
+        // Created on its own: the chain above fails as a whole when any of
+        // its accounts already exists, so a sentinel added to it would never
+        // be created on an existing ledger.
+        let closing = tb::Account::new(ACCOUNT_CLOSING_TB_ID, LEDGER_INR_PAISA, CODE_SENTINEL);
+        if let Err(e) = self.client.create_accounts(vec![closing]).await {
+            tracing::warn!("Account-closing sentinel creation returned: {e:?} (may already exist)");
         }
         Ok(())
     }
@@ -343,71 +348,6 @@ impl LedgerRepo {
         Ok(())
     }
 
-    /// Posts the pending transfers `pending_ids` as one linked chain, so all
-    /// are posted or none is. Returns one outcome per id, in order.
-    pub async fn post_pending_transfers_linked(
-        &self,
-        pending_ids: &[u128],
-    ) -> Result<Vec<LinkedEventOutcome>, AppError> {
-        let transfers = pending_ids
-            .iter()
-            .map(|&pending_id| {
-                tb::Transfer::new(generate_transfer_id())
-                    .with_pending_id(pending_id)
-                    .with_amount(u128::MAX)
-                    .with_flags(TransferFlags::POST_PENDING_TRANSFER)
-            })
-            .collect();
-        self.send_linked_chain(transfers, pending_ids, "post_pending_transfers_linked")
-            .await
-    }
-
-    /// Voids the pending transfers `pending_ids` as one linked chain.
-    pub async fn void_pending_transfers_linked(
-        &self,
-        pending_ids: &[u128],
-    ) -> Result<Vec<LinkedEventOutcome>, AppError> {
-        let transfers = pending_ids
-            .iter()
-            .map(|&pending_id| {
-                tb::Transfer::new(generate_transfer_id())
-                    .with_pending_id(pending_id)
-                    .with_flags(TransferFlags::VOID_PENDING_TRANSFER)
-            })
-            .collect();
-        self.send_linked_chain(transfers, pending_ids, "void_pending_transfers_linked")
-            .await
-    }
-
-    /// Sends `transfers` as one linked chain and reports each event's outcome.
-    /// A refused chain is an answer (`Ok`); only a failure to reach
-    /// TigerBeetle is an error.
-    async fn send_linked_chain(
-        &self,
-        transfers: Vec<tb::Transfer>,
-        pending_ids: &[u128],
-        context: &str,
-    ) -> Result<Vec<LinkedEventOutcome>, AppError> {
-        let len = transfers.len();
-        match self.client.create_transfers(link_chain(transfers)).await {
-            Ok(()) => {
-                tracing::info!(pending_ids = ?pending_ids, context, "Resolved pending TB transfers as one linked chain");
-                Ok((0..len).map(|_| LinkedEventOutcome::Applied).collect())
-            }
-            Err(tb::error::CreateTransfersError::Api(api_err)) => {
-                let errors: Vec<(u32, CreateTransferErrorKind)> = api_err
-                    .as_slice()
-                    .iter()
-                    .map(|e| (e.index(), e.kind()))
-                    .collect();
-                Ok(linked_outcomes(len, &errors, context))
-            }
-            Err(e) => Err(AppError::TigerBeetleError(format!(
-                "{context} failed: {e:?}"
-            ))),
-        }
-    }
-
     // ----- Normal account methods -----
 
     #[allow(dead_code)]
@@ -612,7 +552,6 @@ impl LedgerRepo {
         Ok((id_self, id_others))
     }
 
-    #[allow(dead_code)]
     pub async fn get_single_balance(&self, tb_account_id: u128) -> Result<SingleBalance, AppError> {
         let accounts = self
             .client
@@ -622,184 +561,6 @@ impl LedgerRepo {
 
         Ok(balance_of(&accounts, tb_account_id))
     }
-
-    // ----- Explorer methods (read-only queries for /admin/tb) -----
-
-    pub async fn explorer_lookup_accounts(
-        &self,
-        ids: Vec<u128>,
-    ) -> Result<Vec<TbAccountView>, AppError> {
-        if ids.is_empty() {
-            return Ok(Vec::new());
-        }
-        let accounts =
-            self.client.lookup_accounts(ids).await.map_err(|e| {
-                AppError::TigerBeetleError(format!("lookup_accounts failed: {e:?}"))
-            })?;
-        Ok(accounts.iter().map(TbAccountView::from_account).collect())
-    }
-
-    pub async fn explorer_lookup_transfers(
-        &self,
-        ids: Vec<u128>,
-    ) -> Result<Vec<TbTransferView>, AppError> {
-        if ids.is_empty() {
-            return Ok(Vec::new());
-        }
-        let transfers =
-            self.client.lookup_transfers(ids).await.map_err(|e| {
-                AppError::TigerBeetleError(format!("lookup_transfers failed: {e:?}"))
-            })?;
-        Ok(transfers
-            .iter()
-            .map(TbTransferView::from_transfer)
-            .collect())
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub async fn explorer_query_accounts(
-        &self,
-        ledger: u32,
-        code: u16,
-        timestamp_min: Option<DateTime<Utc>>,
-        timestamp_max: Option<DateTime<Utc>>,
-        limit: u32,
-        reversed: bool,
-    ) -> Result<Vec<TbAccountView>, AppError> {
-        let limit = limit.clamp(1, 8190);
-        let mut filter = tb::core::query_filter::QueryFilter::new(limit)
-            .with_ledger(ledger)
-            .with_code(code);
-        if let Some(ts) = timestamp_min.and_then(datetime_to_system_time) {
-            filter = filter.with_timestamp_min(ts);
-        }
-        if let Some(ts) = timestamp_max.and_then(datetime_to_system_time) {
-            filter = filter.with_timestamp_max(ts);
-        }
-        if reversed {
-            filter = filter.with_flags(tb::core::query_filter::Flags::REVERSED);
-        }
-        let accounts = self
-            .client
-            .query_accounts(Box::new(filter))
-            .await
-            .map_err(|e| AppError::TigerBeetleError(format!("query_accounts failed: {e:?}")))?;
-        Ok(accounts.iter().map(TbAccountView::from_account).collect())
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub async fn explorer_query_transfers(
-        &self,
-        ledger: u32,
-        code: u16,
-        timestamp_min: Option<DateTime<Utc>>,
-        timestamp_max: Option<DateTime<Utc>>,
-        limit: u32,
-        reversed: bool,
-    ) -> Result<Vec<TbTransferView>, AppError> {
-        let limit = limit.clamp(1, 8190);
-        let mut filter = tb::core::query_filter::QueryFilter::new(limit)
-            .with_ledger(ledger)
-            .with_code(code);
-        if let Some(ts) = timestamp_min.and_then(datetime_to_system_time) {
-            filter = filter.with_timestamp_min(ts);
-        }
-        if let Some(ts) = timestamp_max.and_then(datetime_to_system_time) {
-            filter = filter.with_timestamp_max(ts);
-        }
-        if reversed {
-            filter = filter.with_flags(tb::core::query_filter::Flags::REVERSED);
-        }
-        let transfers = self
-            .client
-            .query_transfers(Box::new(filter))
-            .await
-            .map_err(|e| AppError::TigerBeetleError(format!("query_transfers failed: {e:?}")))?;
-        Ok(transfers
-            .iter()
-            .map(TbTransferView::from_transfer)
-            .collect())
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub async fn explorer_account_transfers(
-        &self,
-        account_id: u128,
-        include_debits: bool,
-        include_credits: bool,
-        reversed: bool,
-        timestamp_min: Option<DateTime<Utc>>,
-        timestamp_max: Option<DateTime<Utc>>,
-        limit: u32,
-    ) -> Result<Vec<TbTransferView>, AppError> {
-        let limit = limit.clamp(1, 8190);
-        let mut flags = tb::account::FilterFlags::empty();
-        if include_debits {
-            flags |= tb::account::FilterFlags::DEBITS;
-        }
-        if include_credits {
-            flags |= tb::account::FilterFlags::CREDITS;
-        }
-        if reversed {
-            flags |= tb::account::FilterFlags::REVERSED;
-        }
-        let mut filter = tb::account::Filter::new(account_id, limit).with_flags(flags);
-        if let Some(ts) = timestamp_min.and_then(datetime_to_system_time) {
-            filter = filter.with_timestamp_min(ts);
-        }
-        if let Some(ts) = timestamp_max.and_then(datetime_to_system_time) {
-            filter = filter.with_timestamp_max(ts);
-        }
-        let transfers = self
-            .client
-            .get_account_transfers(Box::new(filter))
-            .await
-            .map_err(|e| {
-                AppError::TigerBeetleError(format!("get_account_transfers failed: {e:?}"))
-            })?;
-        Ok(transfers
-            .iter()
-            .map(TbTransferView::from_transfer)
-            .collect())
-    }
-
-    pub async fn explorer_account_balances(
-        &self,
-        account_id: u128,
-        reversed: bool,
-        timestamp_min: Option<DateTime<Utc>>,
-        timestamp_max: Option<DateTime<Utc>>,
-        limit: u32,
-    ) -> Result<Vec<TbBalanceView>, AppError> {
-        let limit = limit.clamp(1, 8190);
-        let mut flags = tb::account::FilterFlags::DEBITS | tb::account::FilterFlags::CREDITS;
-        if reversed {
-            flags |= tb::account::FilterFlags::REVERSED;
-        }
-        let mut filter = tb::account::Filter::new(account_id, limit).with_flags(flags);
-        if let Some(ts) = timestamp_min.and_then(datetime_to_system_time) {
-            filter = filter.with_timestamp_min(ts);
-        }
-        if let Some(ts) = timestamp_max.and_then(datetime_to_system_time) {
-            filter = filter.with_timestamp_max(ts);
-        }
-        let balances = self
-            .client
-            .get_account_balances(Box::new(filter))
-            .await
-            .map_err(|e| {
-                AppError::TigerBeetleError(format!("get_account_balances failed: {e:?}"))
-            })?;
-        Ok(balances.iter().map(TbBalanceView::from_balance).collect())
-    }
-}
-
-fn datetime_to_system_time(dt: DateTime<Utc>) -> Option<SystemTime> {
-    let nanos: u128 = (dt.timestamp() as i128 * 1_000_000_000
-        + dt.timestamp_subsec_nanos() as i128)
-        .try_into()
-        .ok()?;
-    Some(SystemTime::UNIX_EPOCH + Duration::from_nanos(nanos.try_into().ok()?))
 }
 
 /// Classify a TigerBeetle error from post/void pending into an AppError: the
@@ -838,68 +599,49 @@ impl TryFrom<CreateTransferErrorKind> for AppError {
     }
 }
 
-/// Flags every transfer but the last `LINKED`, so the batch is one chain
-/// that applies as a whole or not at all.
-fn link_chain(mut transfers: Vec<tb::Transfer>) -> Vec<tb::Transfer> {
-    let last = transfers.pop();
-    transfers
-        .into_iter()
-        .map(|transfer| {
-            let flags = transfer.flags() | TransferFlags::LINKED;
-            transfer.with_flags(flags)
-        })
-        .chain(last)
-        .collect()
-}
-
-/// Each event's outcome in a linked chain TigerBeetle refused, from the
-/// per-event errors it returned as `(index, kind)`. TigerBeetle reports every
-/// event of a refused chain: the first event that failed with its own
-/// error, every other event with `LinkedEventFailed`. An event it doesn't
-/// report is treated as not applied; sending it again is safe, because
-/// TigerBeetle then answers "already posted" or "already voided".
-fn linked_outcomes(
-    len: usize,
-    errors: &[(u32, CreateTransferErrorKind)],
-    context: &str,
-) -> Vec<LinkedEventOutcome> {
-    let by_event: HashMap<usize, CreateTransferErrorKind> = errors
-        .iter()
-        .map(|&(index, kind)| (index as usize, kind))
-        .collect();
-    (0..len)
-        .map(|event| match by_event.get(&event).copied() {
-            None | Some(CreateTransferErrorKind::LinkedEventFailed) => {
-                LinkedEventOutcome::ChainFailed
-            }
-            Some(kind) => {
-                LinkedEventOutcome::Failed(AppError::try_from(kind).unwrap_or_else(|kind| {
-                    AppError::TigerBeetleError(format!(
-                        "{context} failed at event {event}: {kind:?}"
-                    ))
-                }))
-            }
-        })
-        .collect()
-}
-
-/// Classify a TigerBeetle transfer error into an appropriate AppError.
-/// Returns `ExceedsBalance` for overdraft rejections (retryable), generic error otherwise.
+/// Classify a TigerBeetle transfer error into an AppError: a closed account
+/// (the transfer raced a close) is `AccountClosed`; an overdraft is
+/// `ExceedsBalance` (retryable); anything else the generic error.
 fn classify_transfer_error(e: tb::error::CreateTransfersError, context: &str) -> AppError {
     if let tb::error::CreateTransfersError::Api(ref api_err) = e {
-        let is_balance_exceeded = api_err.as_slice().iter().any(|individual| {
-            matches!(
-                individual.kind(),
-                CreateTransferErrorKind::ExceedsCredits
-                    | CreateTransferErrorKind::ExceedsDebits
-                    | CreateTransferErrorKind::LinkedEventFailed
-            )
-        });
-        if is_balance_exceeded {
-            return AppError::ExceedsBalance;
+        if let Some(mapped) = classify_transfer_kinds(&error_kinds(api_err)) {
+            return mapped;
         }
     }
     AppError::TigerBeetleError(format!("{context} failed: {e:?}"))
+}
+
+/// The kind of each event TigerBeetle refused in a batch of transfers.
+fn error_kinds(api_err: &tb::error::CreateTransfersApiError) -> Vec<CreateTransferErrorKind> {
+    api_err
+        .as_slice()
+        .iter()
+        .map(|event| event.kind())
+        .collect()
+}
+
+/// Pure part of `classify_transfer_error`. A closed account wins over the
+/// `LinkedEventFailed` the other events of its chain report.
+fn classify_transfer_kinds(kinds: &[CreateTransferErrorKind]) -> Option<AppError> {
+    let closed = kinds.iter().any(|kind| {
+        matches!(
+            kind,
+            CreateTransferErrorKind::DebitAccountAlreadyClosed
+                | CreateTransferErrorKind::CreditAccountAlreadyClosed
+        )
+    });
+    if closed {
+        return Some(AppError::AccountClosed);
+    }
+    let short = kinds.iter().any(|kind| {
+        matches!(
+            kind,
+            CreateTransferErrorKind::ExceedsCredits
+                | CreateTransferErrorKind::ExceedsDebits
+                | CreateTransferErrorKind::LinkedEventFailed
+        )
+    });
+    short.then_some(AppError::ExceedsBalance)
 }
 
 #[cfg(test)]
@@ -940,63 +682,33 @@ mod pending_resolution_tests {
 }
 
 #[cfg(test)]
-mod linked_chain_tests {
+mod transfer_error_tests {
     use super::*;
 
     #[test]
-    fn the_first_failing_event_has_its_own_error_and_the_rest_failed_with_the_chain() {
-        let outcomes = linked_outcomes(
-            2,
-            &[
-                (0, CreateTransferErrorKind::PendingTransferExpired),
-                (1, CreateTransferErrorKind::LinkedEventFailed),
-            ],
-            "test",
-        );
+    fn a_closed_account_is_its_own_error_even_inside_a_chain() {
+        let kinds = [
+            CreateTransferErrorKind::LinkedEventFailed,
+            CreateTransferErrorKind::CreditAccountAlreadyClosed,
+        ];
         assert!(matches!(
-            outcomes[0],
-            LinkedEventOutcome::Failed(AppError::PendingExpired)
-        ));
-        assert!(matches!(outcomes[1], LinkedEventOutcome::ChainFailed));
-    }
-
-    #[test]
-    fn a_later_event_can_be_the_one_that_failed() {
-        let outcomes = linked_outcomes(
-            2,
-            &[
-                (0, CreateTransferErrorKind::LinkedEventFailed),
-                (1, CreateTransferErrorKind::PendingTransferAlreadyVoided),
-            ],
-            "test",
-        );
-        assert!(matches!(outcomes[0], LinkedEventOutcome::ChainFailed));
-        assert!(matches!(
-            outcomes[1],
-            LinkedEventOutcome::Failed(AppError::PendingAlreadyVoided)
+            classify_transfer_kinds(&kinds),
+            Some(AppError::AccountClosed)
         ));
     }
 
     #[test]
-    fn an_unrelated_error_is_a_ledger_failure() {
-        let outcomes = linked_outcomes(
-            1,
-            &[(0, CreateTransferErrorKind::PendingTransferNotFound)],
-            "test",
-        );
+    fn an_overdraft_is_exceeds_balance() {
         assert!(matches!(
-            outcomes[0],
-            LinkedEventOutcome::Failed(AppError::TigerBeetleError(_))
+            classify_transfer_kinds(&[CreateTransferErrorKind::ExceedsCredits]),
+            Some(AppError::ExceedsBalance)
         ));
     }
 
     #[test]
-    fn an_event_tigerbeetle_does_not_report_counts_as_not_applied() {
-        let outcomes = linked_outcomes(
-            2,
-            &[(1, CreateTransferErrorKind::PendingTransferAlreadyPosted)],
-            "test",
+    fn anything_else_is_left_to_the_generic_error() {
+        assert!(
+            classify_transfer_kinds(&[CreateTransferErrorKind::DebitAccountNotFound]).is_none()
         );
-        assert!(matches!(outcomes[0], LinkedEventOutcome::ChainFailed));
     }
 }

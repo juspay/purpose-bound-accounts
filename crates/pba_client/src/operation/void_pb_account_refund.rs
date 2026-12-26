@@ -249,6 +249,8 @@ pub enum VoidPBAccountRefundError {
     #[allow(missing_docs)] // documentation missing in model
     AccountNotFoundError(crate::types::error::AccountNotFoundError),
     #[allow(missing_docs)] // documentation missing in model
+    AccountNotActiveError(crate::types::error::AccountNotActiveError),
+    #[allow(missing_docs)] // documentation missing in model
     TransactionNotFoundError(crate::types::error::TransactionNotFoundError),
     #[allow(missing_docs)] // documentation missing in model
     TransactionNotPendingError(crate::types::error::TransactionNotPendingError),
@@ -281,6 +283,7 @@ impl VoidPBAccountRefundError {
         match self {
             Self::UnauthorizedError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::AccountNotFoundError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
+            Self::AccountNotActiveError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::TransactionNotFoundError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::TransactionNotPendingError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::InternalServerError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
@@ -294,6 +297,10 @@ impl VoidPBAccountRefundError {
     /// Returns `true` if the error kind is `VoidPBAccountRefundError::AccountNotFoundError`.
     pub fn is_account_not_found_error(&self) -> bool {
         matches!(self, Self::AccountNotFoundError(_))
+    }
+    /// Returns `true` if the error kind is `VoidPBAccountRefundError::AccountNotActiveError`.
+    pub fn is_account_not_active_error(&self) -> bool {
+        matches!(self, Self::AccountNotActiveError(_))
     }
     /// Returns `true` if the error kind is `VoidPBAccountRefundError::TransactionNotFoundError`.
     pub fn is_transaction_not_found_error(&self) -> bool {
@@ -315,6 +322,9 @@ impl ::std::error::Error for VoidPBAccountRefundError {
             ::std::option::Option::Some(_inner)
             ,
             Self::AccountNotFoundError(_inner) =>
+            ::std::option::Option::Some(_inner)
+            ,
+            Self::AccountNotActiveError(_inner) =>
             ::std::option::Option::Some(_inner)
             ,
             Self::TransactionNotFoundError(_inner) =>
@@ -339,6 +349,9 @@ impl ::std::fmt::Display for VoidPBAccountRefundError {
             _inner.fmt(f)
             ,
             Self::AccountNotFoundError(_inner) =>
+            _inner.fmt(f)
+            ,
+            Self::AccountNotActiveError(_inner) =>
             _inner.fmt(f)
             ,
             Self::TransactionNotFoundError(_inner) =>
@@ -375,6 +388,9 @@ impl ::aws_smithy_types::error::metadata::ProvideErrorMetadata for VoidPBAccount
             ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
             ,
             Self::AccountNotFoundError(_inner) =>
+            ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
+            ,
+            Self::AccountNotActiveError(_inner) =>
             ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
             ,
             Self::TransactionNotFoundError(_inner) =>

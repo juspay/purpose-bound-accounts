@@ -2,8 +2,9 @@ use chrono::{DateTime, Utc};
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::domain::account::AccountStatus;
+use crate::domain::account::{AccountStatus, Operation};
 use crate::domain::banking::{AccountNumber, Ifsc};
+use crate::error::AppError;
 
 #[derive(Debug, Clone, Serialize)]
 #[allow(dead_code)]
@@ -20,6 +21,16 @@ pub struct NormalAccount {
     pub status: AccountStatus,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+}
+
+impl NormalAccount {
+    /// `Ok` when the account's status allows `operation`; otherwise
+    /// `NormalAccountNotActive`, naming the status and what it refuses.
+    pub fn check_status_for(&self, operation: Operation) -> Result<(), AppError> {
+        self.status
+            .check(self.id, operation)
+            .map_err(AppError::NormalAccountNotActive)
+    }
 }
 
 /// Deterministic u128 ID derivation from UUID for the single TigerBeetle
