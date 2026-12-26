@@ -120,6 +120,8 @@ the deposit via `reverses_transaction_id`; the deposit row is never changed.
   is `ValidationError`.
 - A retried request without an `idempotency_key` makes a second refund; send
   the same key to get the first one back.
+- Admins refund from the deposit's transaction page, which lists its refunds
+  with Post and Void for pending ones.
 - In transaction lists a refund is a `deposit` row with `direction:
   outbound`, so a total of money in must look at `direction`, not at `type`
   alone.
