@@ -1,18 +1,18 @@
+//! Normal-account withdrawals: money leaves a normal account for a bank
+//! account outside PBA. What PB and normal-account withdrawals share is in
+//! `service::withdrawal_common`.
+
 use std::sync::Arc;
+
 use uuid::Uuid;
 
-use crate::domain::account::Operation;
-use crate::domain::account_kind::AccountKind;
-use crate::domain::transaction::{
-    TransactionDirection, TransactionRecord, TransactionStatus, TransactionType,
-};
 use crate::error::AppError;
-use crate::repository::ledger_repo::{LedgerRepo, WITHDRAWAL_SETTLEMENT_TB_ID};
+use crate::repository::ledger_repo::LedgerRepo;
 use crate::repository::normal_account_repo::NormalAccountRepo;
 use crate::repository::transaction_repo::TransactionRepo;
-use crate::service::idempotency::committed_row_or_err;
-
-const NORMAL_WITHDRAWAL_TRANSFER_CODE: u16 = 310;
+use crate::service::withdrawal_common::{
+    NewWithdrawal, WithdrawalAccounts, WithdrawalResult, Withdrawals,
+};
 
 pub struct NormalWithdrawalService {
     pub normal_account_repo: Arc<NormalAccountRepo>,
@@ -33,109 +33,21 @@ impl NormalWithdrawalService {
         }
     }
 
-    pub async fn withdraw(
-        &self,
-        account_id: Uuid,
-        amount: u64,
-        idempotency_key: Option<&str>,
-        gateway_ref: Option<&str>,
-    ) -> Result<TransactionRecord, AppError> {
-        if let Some(key) = idempotency_key {
-            if let Some(existing) = self
-                .transaction_repo
-                .find_by_idempotency_key(AccountKind::Normal, account_id, key)
-                .await?
-            {
-                return Ok(existing);
-            }
-        }
-
-        let recorded = self
-            .record_withdrawal(account_id, amount, idempotency_key, gateway_ref)
-            .await;
-        match (recorded, idempotency_key) {
-            (Err(error), Some(key)) => {
-                committed_row_or_err(
-                    &self.transaction_repo,
-                    AccountKind::Normal,
-                    account_id,
-                    key,
-                    error,
-                )
-                .await
-            }
-            (recorded, _) => recorded,
+    fn withdrawals(&self) -> Withdrawals<'_> {
+        Withdrawals {
+            ledger: &self.ledger_repo,
+            transactions: &self.transaction_repo,
+            accounts: WithdrawalAccounts::Normal(&self.normal_account_repo),
         }
     }
 
-    /// Records a new withdrawal. On an error, the caller looks the idempotency
-    /// key up again: a concurrent request may have committed it meanwhile.
-    async fn record_withdrawal(
+    /// Withdraws `request.amount` from the normal account `account_id`
+    /// (`Withdrawals::withdraw`).
+    pub async fn withdraw(
         &self,
         account_id: Uuid,
-        amount: u64,
-        idempotency_key: Option<&str>,
-        gateway_ref: Option<&str>,
-    ) -> Result<TransactionRecord, AppError> {
-        let account = self.normal_account_repo.get_account(account_id).await?;
-        account.check_status_for(Operation::Withdrawal)?;
-
-        let available = self
-            .ledger_repo
-            .get_single_balance(account.tb_account_id)
-            .await?
-            .available();
-        if available < amount {
-            return Err(AppError::InsufficientFunds {
-                requested: amount,
-                available,
-            });
-        }
-
-        let withdrawal_id = Uuid::now_v7();
-        let mut tx = self.transaction_repo.pool().begin().await?;
-
-        let record = self
-            .transaction_repo
-            .insert_in_tx(
-                &mut tx,
-                withdrawal_id,
-                account_id,
-                AccountKind::Normal,
-                TransactionType::Withdrawal,
-                TransactionStatus::Settled,
-                amount,
-                None,
-                TransactionDirection::Outbound,
-                None,
-                None,
-                gateway_ref,
-                None,
-                None,
-                None,
-                None,
-                None,
-                0,
-                idempotency_key,
-                None,
-                None,
-            )
-            .await?;
-
-        self.ledger_repo
-            .create_transfer(
-                account.tb_account_id,
-                WITHDRAWAL_SETTLEMENT_TB_ID,
-                amount,
-                NORMAL_WITHDRAWAL_TRANSFER_CODE,
-            )
-            .await
-            .map_err(|e| {
-                tracing::error!("TB withdrawal failed, rolling back: {e}");
-                e
-            })?;
-
-        tx.commit().await?;
-        Ok(record)
+        request: NewWithdrawal<'_>,
+    ) -> Result<WithdrawalResult, AppError> {
+        self.withdrawals().withdraw(account_id, request).await
     }
 }

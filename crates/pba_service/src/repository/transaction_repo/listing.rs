@@ -24,7 +24,8 @@ impl TransactionRepo {
                    source_ifsc, source_account, gateway_ref, timeout_seconds,
                    merchant_id, merchant_mcc, description, funding_type,
                    tb_transfer_id::text as tb_transfer_id, idempotency_key, correlation_id,
-                   reverses_transaction_id, created_at, updated_at
+                   reverses_transaction_id, destination_ifsc, destination_account_masked, destination_vpa,
+                   created_at, updated_at
             FROM transactions
             WHERE account_kind = $1 AND account_id = $2
               AND ($5::timestamptz IS NULL OR created_at >= $5)
@@ -82,7 +83,8 @@ impl TransactionRepo {
                    source_ifsc, source_account, gateway_ref, timeout_seconds,
                    merchant_id, merchant_mcc, description, funding_type,
                    tb_transfer_id::text as tb_transfer_id, idempotency_key, correlation_id,
-                   reverses_transaction_id, created_at, updated_at
+                   reverses_transaction_id, destination_ifsc, destination_account_masked, destination_vpa,
+                   created_at, updated_at
             FROM transactions
             WHERE ($3::timestamptz IS NULL OR created_at >= $3)
               AND ($4::timestamptz IS NULL OR created_at <= $4)

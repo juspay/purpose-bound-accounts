@@ -157,6 +157,7 @@ pub fn ensure_refund_row(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::destination::Destination;
     use crate::domain::transaction::{TransactionDirection, TransactionStatus};
 
     fn base() -> ReplayFingerprint {
@@ -283,6 +284,7 @@ mod tests {
             idempotency_key: Some("k-1".into()),
             correlation_id: Some(Uuid::from_u128(11)),
             reverses_transaction_id: reverses,
+            destination: Destination::default(),
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
         }

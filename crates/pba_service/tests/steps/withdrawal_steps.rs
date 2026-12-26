@@ -1,3 +1,7 @@
+//! Withdrawal steps through the legacy `Withdraw` operation; they record the
+//! amount. The PB and normal-account withdrawal operations' steps are in
+//! `withdrawal_hold_steps`.
+
 use cucumber::{then, when};
 
 use crate::PbaWorld;

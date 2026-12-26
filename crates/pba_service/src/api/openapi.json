@@ -1803,7 +1803,7 @@
         },
         "/normal-accounts/{account_id}/withdrawals": {
             "post": {
-                "description": "Withdraw funds from a normal account.",
+                "description": "Withdraw money from a normal account to a bank account outside PBA.\n\nDebits the normal account and credits the withdrawal settlement account.\nThe account must allow money out (active or settling). If it can give\nless than the amount now (its balance minus open holds), returns\nInsufficientFunds with the available amount.\n\nThe destination fields record where the money goes; PBA stores and\nreturns them and moves no real money. Put the payout reference in\n`gateway_ref`.\n\nRepeating a request with the same `idempotency_key` returns the first\nwithdrawal, whatever `gateway_ref` the repeat sends. The same key with a\ndifferent amount or destination returns IdempotencyKeyConflict.",
                 "operationId": "WithdrawFromNormalAccount",
                 "requestBody": {
                     "content": {
@@ -3126,7 +3126,7 @@
         },
         "/pb-accounts/{account_id}/withdrawals": {
             "post": {
-                "description": "Withdraw funds from the self-contribution pool only.\nCannot withdraw from the others-contribution pool.",
+                "description": "Withdraw money from the self pool to a bank account outside PBA.\n\nOnly the self pool can be withdrawn. Debits the self pool and credits the\nwithdrawal settlement account. The account must allow money out (active\nor settling). If the self pool can give less than the amount now (its\nbalance minus open holds), returns InsufficientFunds with the available\namount.\n\nThe destination fields record where the money goes; PBA stores and\nreturns them and moves no real money. Put the payout reference in\n`gateway_ref`.\n\nRepeating a request with the same `idempotency_key` returns the first\nwithdrawal, whatever `gateway_ref` the repeat sends. The same key with a\ndifferent amount or destination returns IdempotencyKeyConflict.",
                 "operationId": "WithdrawFromPBAccount",
                 "requestBody": {
                     "content": {
@@ -3155,6 +3155,16 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/WithdrawFromPBAccountResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "ValidationError 400 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponseContent"
                                 }
                             }
                         }
@@ -5919,13 +5929,25 @@
                 "properties": {
                     "amount": {
                         "type": "number",
-                        "description": "Monetary amount in the smallest currency unit (e.g., paise for INR)."
+                        "description": "Monetary amount in the smallest currency unit (e.g., paise for\nINR); more than 0."
                     },
                     "gateway_ref": {
                         "type": "string"
                     },
                     "idempotency_key": {
                         "type": "string"
+                    },
+                    "destination_ifsc": {
+                        "type": "string",
+                        "description": "IFSC of the bank account the money goes to. Give it with\n`destination_account_masked`."
+                    },
+                    "destination_account_masked": {
+                        "type": "string",
+                        "description": "That bank account's number, masked (at most 20 characters)."
+                    },
+                    "destination_vpa": {
+                        "type": "string",
+                        "description": "The VPA the money goes to (`name@handle`, at most 255 characters)."
                     }
                 },
                 "required": [
@@ -5934,7 +5956,12 @@
             },
             "WithdrawFromNormalAccountResponseContent": {
                 "type": "object",
+                "description": "A withdrawal, from a PB account's self pool or a normal account.",
                 "properties": {
+                    "withdrawal_id": {
+                        "type": "string",
+                        "description": "The withdrawal's transaction id."
+                    },
                     "account_id": {
                         "type": "string"
                     },
@@ -5942,13 +5969,34 @@
                         "type": "number",
                         "description": "Monetary amount in the smallest currency unit (e.g., paise for INR)."
                     },
+                    "status": {
+                        "type": "string",
+                        "description": "`settled`: a withdrawal is made at once."
+                    },
                     "gateway_ref": {
                         "type": "string"
+                    },
+                    "destination_ifsc": {
+                        "type": "string"
+                    },
+                    "destination_account_masked": {
+                        "type": "string"
+                    },
+                    "destination_vpa": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "description": "ISO 8601 date-time.",
+                        "format": "date-time"
                     }
                 },
                 "required": [
                     "account_id",
-                    "amount"
+                    "amount",
+                    "created_at",
+                    "status",
+                    "withdrawal_id"
                 ]
             },
             "WithdrawFromPBAccountRequestContent": {
@@ -5963,6 +6011,18 @@
                     },
                     "gateway_ref": {
                         "type": "string"
+                    },
+                    "destination_ifsc": {
+                        "type": "string",
+                        "description": "IFSC of the bank account the money goes to. Give it with\n`destination_account_masked`."
+                    },
+                    "destination_account_masked": {
+                        "type": "string",
+                        "description": "That bank account's number, masked (at most 20 characters)."
+                    },
+                    "destination_vpa": {
+                        "type": "string",
+                        "description": "The VPA the money goes to (`name@handle`, at most 255 characters)."
                     }
                 },
                 "required": [
@@ -5971,7 +6031,12 @@
             },
             "WithdrawFromPBAccountResponseContent": {
                 "type": "object",
+                "description": "A withdrawal, from a PB account's self pool or a normal account.",
                 "properties": {
+                    "withdrawal_id": {
+                        "type": "string",
+                        "description": "The withdrawal's transaction id."
+                    },
                     "account_id": {
                         "type": "string"
                     },
@@ -5979,13 +6044,34 @@
                         "type": "number",
                         "description": "Monetary amount in the smallest currency unit (e.g., paise for INR)."
                     },
+                    "status": {
+                        "type": "string",
+                        "description": "`settled`: a withdrawal is made at once."
+                    },
                     "gateway_ref": {
                         "type": "string"
+                    },
+                    "destination_ifsc": {
+                        "type": "string"
+                    },
+                    "destination_account_masked": {
+                        "type": "string"
+                    },
+                    "destination_vpa": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "description": "ISO 8601 date-time.",
+                        "format": "date-time"
                     }
                 },
                 "required": [
                     "account_id",
-                    "amount"
+                    "amount",
+                    "created_at",
+                    "status",
+                    "withdrawal_id"
                 ]
             },
             "WithdrawRequestContent": {

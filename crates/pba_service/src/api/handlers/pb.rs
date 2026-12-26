@@ -14,6 +14,7 @@ use crate::domain::banking::{AccountNumber, Ifsc};
 use crate::domain::transaction::Settlement;
 use crate::error::AppError;
 use crate::service::deposit_refund_service::RefundRequest;
+use crate::service::withdrawal_common::NewWithdrawal;
 use crate::AppState;
 
 // ── Account ──
@@ -324,22 +325,9 @@ pub async fn withdraw(
 ) -> Result<(axum::http::StatusCode, Json<WithdrawalResponse>), AppError> {
     let result = state
         .pb_withdrawal_service
-        .withdraw(
-            account_id,
-            req.amount,
-            req.idempotency_key.as_deref(),
-            req.gateway_ref.as_deref(),
-        )
+        .withdraw(account_id, NewWithdrawal::try_from(&req)?)
         .await?;
-
-    Ok((
-        axum::http::StatusCode::CREATED,
-        Json(WithdrawalResponse {
-            account_id: result.account_id,
-            amount: result.amount,
-            gateway_ref: result.gateway_ref,
-        }),
-    ))
+    Ok((axum::http::StatusCode::CREATED, Json(result.into())))
 }
 
 // ── Transactions ──

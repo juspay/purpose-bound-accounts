@@ -106,6 +106,7 @@ pub fn remaining_after(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::destination::Destination;
 
     const ORIGINAL: Uuid = Uuid::from_u128(1);
 
@@ -263,6 +264,7 @@ mod tests {
             idempotency_key: None,
             correlation_id: Some(Uuid::now_v7()),
             reverses_transaction_id: Some(ORIGINAL),
+            destination: Destination::default(),
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
         }

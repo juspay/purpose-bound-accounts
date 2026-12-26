@@ -180,6 +180,7 @@ pub fn remaining_after(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::destination::Destination;
 
     const DEPOSIT: Uuid = Uuid::from_u128(7);
 
@@ -206,6 +207,7 @@ mod tests {
             idempotency_key: None,
             correlation_id: None,
             reverses_transaction_id: None,
+            destination: Destination::default(),
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
         }

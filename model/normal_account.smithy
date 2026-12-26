@@ -201,7 +201,20 @@ operation VoidNormalAccountDeposit with [LegacyDepositErrors, HoldOperation] {
     }
 }
 
-/// Withdraw funds from a normal account.
+/// Withdraw money from a normal account to a bank account outside PBA.
+///
+/// Debits the normal account and credits the withdrawal settlement account.
+/// The account must allow money out (active or settling). If it can give
+/// less than the amount now (its balance minus open holds), returns
+/// InsufficientFunds with the available amount.
+///
+/// The destination fields record where the money goes; PBA stores and
+/// returns them and moves no real money. Put the payout reference in
+/// `gateway_ref`.
+///
+/// Repeating a request with the same `idempotency_key` returns the first
+/// withdrawal, whatever `gateway_ref` the repeat sends. The same key with a
+/// different amount or destination returns IdempotencyKeyConflict.
 @http(method: "POST", uri: "/normal-accounts/{account_id}/withdrawals", code: 201)
 operation WithdrawFromNormalAccount with [MoneyMovementOperation] {
     input := {
@@ -209,22 +222,26 @@ operation WithdrawFromNormalAccount with [MoneyMovementOperation] {
         @httpLabel
         account_id: String
 
+        /// Monetary amount in the smallest currency unit (e.g., paise for
+        /// INR); more than 0.
         @required
         amount: Money
 
         gateway_ref: String
 
         idempotency_key: String
-    }
-    output := {
-        @required
-        account_id: String
 
-        @required
-        amount: Money
+        /// IFSC of the bank account the money goes to. Give it with
+        /// `destination_account_masked`.
+        destination_ifsc: String
 
-        gateway_ref: String
+        /// That bank account's number, masked (at most 20 characters).
+        destination_account_masked: String
+
+        /// The VPA the money goes to (`name@handle`, at most 255 characters).
+        destination_vpa: String
     }
+    output := with [WithdrawalResponseMixin] {}
     errors: [
         InsufficientFundsError
         ValidationError

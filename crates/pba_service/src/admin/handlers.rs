@@ -7,8 +7,10 @@ use std::collections::BTreeMap;
 use uuid::Uuid;
 
 use crate::domain::banking::{AccountNumber, Ifsc};
+use crate::domain::destination::Destination;
 use crate::domain::purpose::PurposeType;
 use crate::domain::transaction::{TransactionRecord, TransactionStatus};
+use crate::service::withdrawal_common::NewWithdrawal;
 use crate::AppState;
 
 use super::deposit_refund_handlers::DepositRefundPanel;
@@ -745,9 +747,15 @@ pub async fn process_withdrawal(
     axum::extract::Form(form): axum::extract::Form<WithdrawalForm>,
 ) -> Response {
     let gateway_ref = form.gateway_ref.as_deref().filter(|s| !s.is_empty());
+    let request = NewWithdrawal {
+        amount: form.amount,
+        destination: Destination::default(),
+        gateway_ref,
+        idempotency_key: None,
+    };
     match state
         .pb_withdrawal_service
-        .withdraw(account_id, form.amount, None, gateway_ref)
+        .withdraw(account_id, request)
         .await
     {
         Ok(_) => Redirect::to(&prefixed(&state, &format!("/admin/accounts/{account_id}")))

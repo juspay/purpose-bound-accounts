@@ -76,6 +76,7 @@ impl HoldKind {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::destination::Destination;
     use crate::domain::transaction::{TransactionDirection, TransactionStatus, TransactionType};
     use uuid::Uuid;
 
@@ -108,6 +109,7 @@ mod tests {
             idempotency_key: None,
             correlation_id,
             reverses_transaction_id: reverses,
+            destination: Destination::default(),
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
         }
