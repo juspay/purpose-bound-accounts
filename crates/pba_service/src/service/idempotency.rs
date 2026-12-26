@@ -5,12 +5,13 @@
 //! names the first field that differs. A key is scoped to one account.
 //!
 //! Requests with the same key can arrive together. Each finds the key
-//! unused and goes on to its own checks and insert. Once the first commits,
-//! the others fail: the unique index on the key refuses their insert, before
-//! any money moves, or one of their checks sees the balance or state the
-//! first request changed. A failed request with a key looks the key up again
-//! and replays the row it finds, as a retry sent afterwards would
-//! (`committed_row_or_err`).
+//! unused and goes on to its own checks and insert. The first to insert its
+//! row takes the key's lock until it commits, and the others fail: the unique
+//! index on the key refuses their insert, before any money moves, or one of
+//! their checks sees the balance or state the first request changed, which
+//! can be before that request commits. A failed request with a key waits for
+//! the key's lock, looks the key up again and replays the row it finds, as a
+//! retry sent afterwards would (`committed_row_or_err`).
 
 use uuid::Uuid;
 
@@ -21,9 +22,12 @@ use crate::repository::transaction_repo::TransactionRepo;
 
 /// What a create with `key` returns when it fails with `error`: the row a
 /// concurrent request committed with the same key meanwhile, to replay, or
-/// `error` when there is none. The failed request's transaction is already
-/// dropped, so this read holds no other connection. A failed lookup is
-/// logged and `error` is returned.
+/// `error` when there is none. A request still writing a row with the key
+/// finishes first (`TransactionRepo::wait_for_idempotency_key`). The failed
+/// request's transaction is already dropped; sqlx rolls it back as its
+/// connection returns to the pool, which frees its own hold on the key. So
+/// waiting holds only this read's connection. A failed lookup is logged and
+/// `error` is returned.
 pub async fn committed_row_or_err(
     transactions: &TransactionRepo,
     account_kind: AccountKind,
@@ -32,7 +36,7 @@ pub async fn committed_row_or_err(
     error: AppError,
 ) -> Result<TransactionRecord, AppError> {
     match transactions
-        .find_by_idempotency_key(account_kind, account_id, key)
+        .wait_for_idempotency_key(account_kind, account_id, key)
         .await
     {
         Ok(Some(existing)) => {
