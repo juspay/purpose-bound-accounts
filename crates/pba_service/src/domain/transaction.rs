@@ -191,12 +191,23 @@ impl TransactionRecord {
             && self.correlation_id.is_none()
     }
 
+    /// A deposit refund: one outbound `Deposit` row on a PB account that sends
+    /// part of an earlier deposit back to where it came from, linked to it by
+    /// `reverses_transaction_id`.
+    pub fn is_deposit_refund(&self) -> bool {
+        self.account_kind == crate::domain::account_kind::AccountKind::Pb
+            && self.transaction_type == TransactionType::Deposit
+            && self.direction == TransactionDirection::Outbound
+            && self.reverses_transaction_id.is_some()
+    }
+
     pub fn amount_display(&self) -> String {
         format_paisa(self.amount)
     }
 
     pub fn type_label(&self) -> &'static str {
         match (self.transaction_type, self.status) {
+            (TransactionType::Deposit, _) if self.is_deposit_refund() => "Deposit refund",
             (TransactionType::Deposit, TransactionStatus::Pending) => "Deposit (Pending)",
             (TransactionType::Deposit, TransactionStatus::Posted) => "Deposit",
             (TransactionType::Deposit, TransactionStatus::Voided) => "Deposit (Voided)",
@@ -354,6 +365,50 @@ mod tests {
             Some(Uuid::now_v7()),
         );
         assert!(!r.is_deposit());
+    }
+
+    #[test]
+    fn a_deposit_refund_is_labelled_as_one_whatever_its_status() {
+        let refund = TransactionRecord {
+            account_kind: AccountKind::Pb,
+            direction: TransactionDirection::Outbound,
+            correlation_id: Some(Uuid::now_v7()),
+            ..make(TransactionType::Deposit, Some(Uuid::now_v7()))
+        };
+        assert!(refund.is_deposit_refund());
+        assert!(!refund.is_deposit());
+        for status in [
+            TransactionStatus::Pending,
+            TransactionStatus::Posted,
+            TransactionStatus::Voided,
+        ] {
+            let row = TransactionRecord {
+                status,
+                ..refund.clone()
+            };
+            assert_eq!(row.type_label(), "Deposit refund", "{status:?}");
+        }
+    }
+
+    #[test]
+    fn deposits_and_payment_refunds_are_not_deposit_refunds() {
+        let deposit = pending_row(
+            AccountKind::Pb,
+            TransactionType::Deposit,
+            TransactionDirection::Inbound,
+            None,
+            None,
+        );
+        let payment_refund = pending_row(
+            AccountKind::Pb,
+            TransactionType::Payment,
+            TransactionDirection::Inbound,
+            Some(Uuid::now_v7()),
+            Some(Uuid::now_v7()),
+        );
+        assert!(!deposit.is_deposit_refund());
+        assert_eq!(deposit.type_label(), "Deposit (Pending)");
+        assert!(!payment_refund.is_deposit_refund());
     }
 
     #[test]

@@ -3,14 +3,16 @@ use axum::Json;
 use uuid::Uuid;
 
 use crate::api::dto::{
-    AccountResponse, BalanceResponse, CreateAccountRequest, DepositRequest, DepositResponse,
-    ListPurposeTypesResponse, ListTransactionsQuery, ListTransactionsResponse, PaymentRequest,
-    PaymentResponse, PurposeTypeResponse, RefundPaymentRequest, RefundResponse,
-    UpdateStatusRequest, VoidDepositRequest, WithdrawalRequest, WithdrawalResponse,
+    AccountResponse, BalanceResponse, CreateAccountRequest, DepositRefundResponse, DepositRequest,
+    DepositResponse, ListPurposeTypesResponse, ListTransactionsQuery, ListTransactionsResponse,
+    PaymentRequest, PaymentResponse, PurposeTypeResponse, RefundDepositRequest,
+    RefundPaymentRequest, RefundResponse, UpdateStatusRequest, VoidDepositRequest,
+    WithdrawalRequest, WithdrawalResponse,
 };
 use crate::domain::account::AccountStatus;
 use crate::domain::banking::{AccountNumber, Ifsc};
 use crate::error::AppError;
+use crate::service::deposit_refund_service::RefundRequest;
 use crate::AppState;
 
 // ── Account ──
@@ -187,6 +189,27 @@ pub async fn void_deposit(
         gateway_ref: result.gateway_ref,
         timeout_seconds: result.timeout_seconds,
     }))
+}
+
+// ── Deposit refund ──
+
+pub async fn refund_deposit(
+    State(state): State<AppState>,
+    Path((account_id, deposit_id)): Path<(Uuid, Uuid)>,
+    Json(req): Json<RefundDepositRequest>,
+) -> Result<(axum::http::StatusCode, Json<DepositRefundResponse>), AppError> {
+    let result = state
+        .deposit_refund_service
+        .refund_deposit(RefundRequest {
+            account_id,
+            deposit_id,
+            amount: req.amount,
+            description: req.description.as_deref(),
+            gateway_ref: req.gateway_ref.as_deref(),
+            idempotency_key: req.idempotency_key.as_deref(),
+        })
+        .await?;
+    Ok((axum::http::StatusCode::CREATED, Json(result.into())))
 }
 
 // ── Payment ──

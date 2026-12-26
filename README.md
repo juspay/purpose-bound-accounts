@@ -7,7 +7,9 @@ Purpose-Bound Account Service — dual-pool accounts with purpose-based MCC vali
 A Rust service that manages purpose-restricted financial accounts (e.g., health, education, food, transport). Each account has two internal pools:
 
 - **Self-contribution** — funds deposited from the account holder's own bank account. Can be used for payments and withdrawals.
-- **Others-contribution** — funds deposited from third parties (employer, family, etc.). Can only be used for purpose-restricted payments, never withdrawn.
+- **Others-contribution** — funds deposited from third parties (employer, family, etc.). Can only be used for purpose-restricted payments; the holder never withdraws it. It leaves the account only:
+  - as a payment to a merchant the account's purpose allows;
+  - back to where it came from: a deposit refund returns it to its funding source, a transfer reversal to the normal account that sent it.
 
 Payments are validated against allowed Merchant Category Codes (MCCs) for the account's purpose, and funds are drawn from the others-pool first before falling back to the self-pool.
 
@@ -38,6 +40,7 @@ PostgreSQL (account metadata)  +  TigerBeetle (ledger / balances)
 | `POST` | `/accounts/{id}/withdrawals` | Withdraw from self-pool only |
 | `POST` | `/normal-accounts/{id}/transfers/{id}/reverse` | Reverse a posted transfer in whole or in part; multiple partials allowed (admin) |
 | `POST` | `/pb-accounts/{id}/payments/{id}/refund` | Refund a settled PB payment in whole or in part; multiple partials allowed (admin) |
+| `POST` | `/pb-accounts/{id}/deposits/{id}/refund` | Refund a posted deposit to its funding source, in whole or in part; multiple partials allowed |
 
 **Errors.** Every error returns `{"error": "<name>", "message": "<text>"}` and an `x-amzn-errortype` header with the same name: its Smithy error shape, for example `AccountNotActiveError`. The generated SDK uses the header to return typed errors, and the Smithy model lists every error each operation can return.
 
@@ -50,9 +53,11 @@ PostgreSQL (account metadata)  +  TigerBeetle (ledger / balances)
 
 **Idempotency keys.** Repeating a refund or reversal with the same key and the same request returns the first result. The same key with a different request returns `422 IdempotencyKeyConflict`. Requests sent at the same moment with the same key make one transaction, and each gets the answer a retry sent afterwards would get.
 
+**Transaction lists.** A row's `type` names its kind of transaction, not which way the money went. A deposit refund is listed as `type: deposit` with `direction: outbound`, so a total of money in must count `direction: inbound` rows, not every `deposit` row. Refund and reversal rows name the row they undo in `reverses_transaction_id`.
+
 **Account status.** An account is `active`, `settling`, `frozen` or `closed`. Each leg of an operation checks its own account:
 
-| Status | Money in (deposits, transfers in) | Spending (payments, transfers out) | Refunds in | Money out (withdrawals, reversals) | Post or void holds |
+| Status | Money in (deposits, transfers in) | Spending (payments, transfers out) | Refunds in | Money out (withdrawals, reversals, deposit refunds) | Post or void holds |
 |---|---|---|---|---|---|
 | `active` | yes | yes | yes | yes | yes |
 | `settling` | no | no | yes | yes | yes |

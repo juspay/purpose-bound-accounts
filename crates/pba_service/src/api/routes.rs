@@ -47,6 +47,10 @@ pub fn protected_router() -> Router<AppState> {
             post(handlers::pb::void_deposit),
         )
         .route(
+            "/pb-accounts/{account_id}/deposits/{deposit_id}/refund",
+            post(handlers::pb::refund_deposit),
+        )
+        .route(
             "/pb-accounts/{account_id}/payments",
             post(handlers::pb::make_payment),
         )

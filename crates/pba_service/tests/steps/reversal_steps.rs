@@ -18,7 +18,7 @@ use crate::PbaWorld;
 const QUEUE_WAIT: Duration = Duration::from_secs(10);
 
 /// One attempt, without the SDK's retries.
-fn single_attempt() -> pba_client::config::Builder {
+pub(crate) fn single_attempt() -> pba_client::config::Builder {
     pba_client::config::Builder::default().retry_config(RetryConfig::disabled())
 }
 
