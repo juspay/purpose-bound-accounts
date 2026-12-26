@@ -32,12 +32,13 @@ pub enum AppError {
     /// The transfer cannot be reversed in its current state.
     /// `reason` is one of: "not_posted", "is_itself_a_reversal", "wrong_type".
     TransferNotReversible(String, String),
-    /// A reversal already exists for this original transfer.
-    TransferAlreadyReversed(String),
-    /// Requested reversal amount is zero or exceeds the original transfer amount.
+    /// The whole amount of the transfer is reversed: its pending and posted
+    /// reversals add up to it.
+    TransferFullyReversed(String),
+    /// Requested reversal amount is zero or more than what is left to reverse.
     ReversalAmountInvalid {
         requested: u64,
-        original: u64,
+        remaining: u64,
     },
     /// A payment cannot be refunded. `reason` is one of: not_settled,
     /// is_itself_a_refund, wrong_type, wrong_account.
@@ -123,12 +124,15 @@ impl std::fmt::Display for AppError {
             Self::TransferNotReversible(id, reason) => {
                 write!(f, "Transfer {id} cannot be reversed: {reason}")
             }
-            Self::TransferAlreadyReversed(id) => {
-                write!(f, "Transfer {id} has already been reversed")
+            Self::TransferFullyReversed(id) => {
+                write!(f, "Transfer {id} has been fully reversed")
             }
-            Self::ReversalAmountInvalid { requested, original } => write!(
+            Self::ReversalAmountInvalid {
+                requested,
+                remaining,
+            } => write!(
                 f,
-                "Reversal amount {requested} is invalid for original transfer of {original}"
+                "Reversal amount {requested} is invalid: {remaining} is left to reverse"
             ),
             Self::RefundNotRefundable(id, reason) => {
                 write!(f, "Payment {id} cannot be refunded: {reason}")
@@ -203,9 +207,7 @@ impl AppError {
             Self::TransferNotReversible(_, _) => {
                 (StatusCode::CONFLICT, "TransferNotReversibleError")
             }
-            Self::TransferAlreadyReversed(_) => {
-                (StatusCode::CONFLICT, "TransferAlreadyReversedError")
-            }
+            Self::TransferFullyReversed(_) => (StatusCode::CONFLICT, "TransferFullyReversedError"),
             Self::ReversalAmountInvalid { .. } => {
                 (StatusCode::BAD_REQUEST, "ReversalAmountInvalidError")
             }
@@ -313,19 +315,24 @@ mod reversal_error_tests {
     }
 
     #[tokio::test]
-    async fn transfer_already_reversed_returns_409() {
-        let err = AppError::TransferAlreadyReversed("xyz".into());
+    async fn transfer_fully_reversed_returns_409() {
+        let err = AppError::TransferFullyReversed("xyz".into());
         let resp = err.into_response();
         assert_eq!(resp.status(), axum::http::StatusCode::CONFLICT);
+        assert_eq!(
+            resp.headers().get("x-amzn-errortype").unwrap(),
+            "TransferFullyReversedError"
+        );
         let body = body_json(resp).await;
-        assert_eq!(body["error"], "TransferAlreadyReversedError");
+        assert_eq!(body["error"], "TransferFullyReversedError");
+        assert!(body["message"].as_str().unwrap().contains("fully reversed"));
     }
 
     #[tokio::test]
     async fn reversal_amount_invalid_returns_400_with_amounts_in_message() {
         let err = AppError::ReversalAmountInvalid {
             requested: 1500,
-            original: 1000,
+            remaining: 1000,
         };
         let resp = err.into_response();
         assert_eq!(resp.status(), axum::http::StatusCode::BAD_REQUEST);
@@ -334,6 +341,7 @@ mod reversal_error_tests {
         let msg = body["message"].as_str().unwrap();
         assert!(msg.contains("1500"));
         assert!(msg.contains("1000"));
+        assert!(msg.contains("1000 is left to reverse"));
     }
 
     #[tokio::test]
@@ -491,10 +499,10 @@ mod response_parts_tests {
             AppError::FundingTypeRequired,
             AppError::TrustDepositRequiresTransfer,
             AppError::TransferNotReversible("t".into(), "not_posted".into()),
-            AppError::TransferAlreadyReversed("t".into()),
+            AppError::TransferFullyReversed("t".into()),
             AppError::ReversalAmountInvalid {
                 requested: 2,
-                original: 1,
+                remaining: 1,
             },
             AppError::RefundNotRefundable("t".into(), "wrong_type".into()),
             AppError::RefundAmountInvalid {

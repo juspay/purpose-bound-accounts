@@ -55,3 +55,16 @@ Feature: Payment refund admin UI
     And I visit the transaction detail page for the last payment
     And I click the Refund button and submit the refund form with amount 5001
     Then the refund form shows an error containing "Refund amount invalid"
+
+  Scenario: The same refund form sent twice makes one refund
+    Given a normal account exists for holder "rf-ui-fred-01"
+    And the normal account has balance 5000
+    And a "health" account exists for holder "rf-ui-fred-01" with origin IFSC "HDFC0050006" and account number "9050006001"
+    When I transfer 5000 paisa from the normal account to the PB account
+    And I pay 5000 to merchant "HOSP06" with MCC "8062" described as "double submit"
+    And I visit the transaction detail page for the last payment
+    And I open the refund form for that payment
+    And I send the refund form twice with amount 2000
+    And I visit the transaction detail page for the last payment
+    Then the page shows a refund history entry for 2000 paisa total
+    And the remaining refundable on the payment page shows 3000 paisa

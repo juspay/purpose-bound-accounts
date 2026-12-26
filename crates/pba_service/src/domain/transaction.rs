@@ -106,6 +106,47 @@ impl TransactionDirection {
     }
 }
 
+/// How a transfer or reversal settles: posted at once, or held pending until
+/// it is posted or voided, or times out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Settlement {
+    Immediate,
+    /// Times out after `timeout_seconds`, or the service's default when
+    /// `None`.
+    Pending {
+        timeout_seconds: Option<u32>,
+    },
+}
+
+impl Settlement {
+    /// From a request's `pending` flag and timeout. The timeout counts only
+    /// for a pending request.
+    pub fn new(pending: bool, timeout_seconds: Option<u32>) -> Self {
+        if pending {
+            Self::Pending { timeout_seconds }
+        } else {
+            Self::Immediate
+        }
+    }
+
+    /// The status the rows start in.
+    pub fn row_status(self) -> TransactionStatus {
+        match self {
+            Self::Immediate => TransactionStatus::Posted,
+            Self::Pending { .. } => TransactionStatus::Pending,
+        }
+    }
+
+    /// A pending hold's timeout: its own, or `default`. `None` when posted at
+    /// once.
+    pub fn timeout_seconds(self, default: u32) -> Option<u32> {
+        match self {
+            Self::Immediate => None,
+            Self::Pending { timeout_seconds } => Some(timeout_seconds.unwrap_or(default)),
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct TransactionRecord {
     pub id: Uuid,
@@ -332,5 +373,22 @@ mod tests {
             TransactionType::Transfer.posted_status(),
             TransactionStatus::Posted
         );
+    }
+
+    #[test]
+    fn a_pending_settlement_takes_its_own_timeout_or_the_default() {
+        let own = Settlement::new(true, Some(30));
+        let default = Settlement::new(true, None);
+        assert_eq!(own.timeout_seconds(300), Some(30));
+        assert_eq!(default.timeout_seconds(300), Some(300));
+        assert_eq!(own.row_status(), TransactionStatus::Pending);
+    }
+
+    #[test]
+    fn an_immediate_settlement_ignores_the_timeout() {
+        let immediate = Settlement::new(false, Some(30));
+        assert_eq!(immediate, Settlement::Immediate);
+        assert_eq!(immediate.timeout_seconds(300), None);
+        assert_eq!(immediate.row_status(), TransactionStatus::Posted);
     }
 }

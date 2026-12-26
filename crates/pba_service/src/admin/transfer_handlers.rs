@@ -6,7 +6,8 @@ use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::domain::account_kind::AccountKind;
-use crate::domain::transaction::{TransactionDirection, TransactionStatus};
+use crate::domain::transaction::{Settlement, TransactionDirection, TransactionStatus};
+use crate::service::reversal::ReversalRequest;
 use crate::AppState;
 
 fn render<T: Template>(tmpl: T) -> Response {
@@ -276,7 +277,7 @@ pub async fn transfer_detail(
 
     let is_reversal = source_leg.reverses_transaction_id.is_some();
 
-    // Single lookup: if a row points at this source_leg.id, it's the reversal.
+    // One of the pending or posted reversals of this row, if any.
     let existing_reversal = if !is_reversal {
         state
             .transaction_repo
@@ -291,7 +292,7 @@ pub async fn transfer_detail(
     // A row is reversible when:
     // - It is the original transfer's source-side row (kind=Normal, direction=Outbound, status=Posted)
     // - It is not itself a reversal (reverses_transaction_id IS NULL)
-    // - No reversal of this row exists yet
+    // - No pending or posted reversal of this row exists yet
     let can_reverse = source_leg.status == TransactionStatus::Posted
         && source_leg.direction == TransactionDirection::Outbound
         && !is_reversal
@@ -418,6 +419,8 @@ struct TransferReverseTemplate {
     destination_account_id: String,
     original_amount: String,
     original_amount_paisa: u64,
+    /// Sent back with the form, so a resubmit replays the first reversal.
+    idempotency_key: String,
     error: Option<String>,
 }
 
@@ -432,6 +435,8 @@ pub struct ReverseTransferForm {
     // "cannot parse integer from empty string". Parsed in the handler.
     #[serde(default)]
     pub timeout_seconds: Option<String>,
+    #[serde(default)]
+    pub idempotency_key: Option<String>,
 }
 
 async fn build_reverse_template(
@@ -475,6 +480,7 @@ async fn build_reverse_template(
         destination_account_id: dest_leg.account_id.to_string(),
         original_amount: fmt_amount(source_row.amount),
         original_amount_paisa: source_row.amount,
+        idempotency_key: super::form_key::fresh(),
         error,
     })
 }
@@ -507,16 +513,15 @@ pub async fn process_reverse_transfer(
         .and_then(|s| s.parse().ok());
     match state
         .transfer_service
-        .reverse_transfer(
-            source_row.account_id,
-            transfer_id,
-            form.amount_paisa,
-            is_pending,
-            timeout_seconds,
-            None,
-            form.description.as_deref(),
-            None,
-        )
+        .reverse_transfer(ReversalRequest {
+            source_normal_id: source_row.account_id,
+            original_transfer_id: transfer_id,
+            amount: form.amount_paisa,
+            settlement: Settlement::new(is_pending, timeout_seconds),
+            gateway_ref: None,
+            description: form.description.as_deref(),
+            idempotency_key: super::form_key::submitted(form.idempotency_key.as_deref()),
+        })
         .await
     {
         Ok(_) => Redirect::to(&prefixed(

@@ -1,5 +1,5 @@
 //! The rows that reverse another row (payment refunds and transfer
-//! reversals), and the sums of what is already refunded.
+//! reversals), and the sums of what is already refunded or reversed.
 
 use sqlx::{Postgres, Transaction as PgTransaction};
 use uuid::Uuid;
@@ -9,9 +9,10 @@ use crate::domain::transaction::TransactionRecord;
 use crate::error::AppError;
 
 impl TransactionRepo {
-    /// Find the reversal row (if any) whose `reverses_transaction_id` matches the given
-    /// original transfer's source-side row id. Returns the normal-side reversal row
-    /// (the only row in a reversal pair that carries `reverses_transaction_id`).
+    /// One of the pending or posted reversal rows, if any, whose
+    /// `reverses_transaction_id` matches the given original transfer's
+    /// source-side row id: the normal-side row of a reversal (the only row in a
+    /// reversal pair that carries `reverses_transaction_id`).
     pub async fn find_reversal_of(
         &self,
         original_source_id: Uuid,
@@ -35,11 +36,10 @@ impl TransactionRepo {
         Ok(row.map(|r| r.into_domain()))
     }
 
-    /// Return every refund row (or, in general, every row whose
-    /// `reverses_transaction_id` matches `original_row_id`). Used by payment
-    /// refund history and by `sum_refunds_of` consumers that want the rows
-    /// themselves. Type-agnostic — works for transfer reversal too.
-    pub async fn find_refunds_of(
+    /// Every row that reverses `original_row_id`, oldest first, whatever its
+    /// type and status: the legs of a payment refund, the normal-side row of a
+    /// transfer reversal.
+    pub async fn find_reversals_of(
         &self,
         original_row_id: Uuid,
     ) -> Result<Vec<TransactionRecord>, AppError> {
@@ -97,5 +97,31 @@ impl TransactionRepo {
         .await?;
 
         Ok(row.0.unwrap_or(0) as u64)
+    }
+
+    /// Sum of the rows that reverse `original_row_id` and are not voided, of
+    /// any type: pending and posted reversals count, a voided one frees its
+    /// amount. Runs in `tx`, after the caller locked the original, so it sees
+    /// every reversal committed before the lock was granted.
+    pub async fn sum_reversals_of_in_tx(
+        &self,
+        tx: &mut PgTransaction<'_, Postgres>,
+        original_row_id: Uuid,
+    ) -> Result<u64, AppError> {
+        let total: i64 = sqlx::query_scalar(
+            r#"SELECT COALESCE(SUM(amount), 0)::bigint
+               FROM transactions
+               WHERE reverses_transaction_id = $1
+                 AND status <> 'voided'"#,
+        )
+        .bind(original_row_id)
+        .fetch_one(tx.as_mut())
+        .await?;
+
+        u64::try_from(total).map_err(|_| {
+            AppError::DatabaseError(format!(
+                "reversals of {original_row_id} sum to a negative amount: {total}"
+            ))
+        })
     }
 }

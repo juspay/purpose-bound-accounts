@@ -1,4 +1,4 @@
-use sqlx::PgPool;
+use sqlx::{PgExecutor, PgPool};
 use uuid::Uuid;
 
 use crate::domain::account::AccountStatus;
@@ -84,6 +84,15 @@ impl NormalAccountRepo {
     }
 
     pub async fn get_account(&self, id: Uuid) -> Result<NormalAccount, AppError> {
+        Self::fetch_account(&self.pool, id).await
+    }
+
+    /// The account `id`, read through `executor`: the pool, or a
+    /// transaction's connection.
+    async fn fetch_account<'e>(
+        executor: impl PgExecutor<'e>,
+        id: Uuid,
+    ) -> Result<NormalAccount, AppError> {
         let row = sqlx::query_as::<_, NormalAccountRow>(
             r#"
             SELECT id, holder_id, origin_ifsc, origin_account_number,
@@ -94,7 +103,7 @@ impl NormalAccountRepo {
             "#,
         )
         .bind(id)
-        .fetch_optional(&self.pool)
+        .fetch_optional(executor)
         .await?
         .ok_or_else(|| AppError::NormalAccountNotFound(id.to_string()))?;
 
@@ -120,6 +129,17 @@ impl NormalAccountRepo {
 
     pub fn pool(&self) -> &PgPool {
         &self.pool
+    }
+
+    /// `get_account` on `tx`'s connection, without a lock, so a caller that
+    /// holds another row lock reads the account as it is now without taking a
+    /// second pool connection.
+    pub async fn get_account_in_tx(
+        &self,
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        id: Uuid,
+    ) -> Result<NormalAccount, AppError> {
+        Self::fetch_account(tx.as_mut(), id).await
     }
 
     /// The account, locked `FOR UPDATE` in `tx`, so status changes on it run
