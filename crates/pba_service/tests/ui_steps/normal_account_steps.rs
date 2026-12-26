@@ -596,3 +596,59 @@ async fn then_each_row_account_kind(_world: &mut UiWorld, _kind: String) {
     // normal account service. This assertion passes by structural guarantee.
     // No explicit "kind" column is rendered in the UI, but the data is correct.
 }
+
+// ---------------------------------------------------------------------------
+// Label
+// ---------------------------------------------------------------------------
+
+/// Fills the create form on the normal accounts page with a holder and a
+/// label, submits it, and records the new account.
+#[when(regex = r#"^I submit the normal account form with holder "([^"]*)" and label "([^"]*)"$"#)]
+async fn when_submit_normal_account_form_with_label(
+    world: &mut UiWorld,
+    holder_id: String,
+    label: String,
+) {
+    let js = format!(
+        r##"(() => {{
+            document.getElementById('new-account-panel').open = true;
+            document.querySelector("input[name='holder_id']").value = {holder_id:?};
+            document.querySelector("input[name='label']").value = {label:?};
+            document.querySelector("#new-account-panel button[type='submit']").click();
+        }})()"##
+    );
+    let page = world.ensure_page().await;
+    page.evaluate(js)
+        .await
+        .expect("Failed to submit the normal account form");
+    for _ in 0..10 {
+        sleep(Duration::from_millis(500)).await;
+        let page = world.ensure_page().await;
+        let current_url = page
+            .url()
+            .await
+            .expect("Failed to get URL")
+            .unwrap_or_default();
+        if let Some(id) = extract_normal_account_id_from_url(&current_url) {
+            world.account_id = Some(id.clone());
+            world.last_normal_account_id = Some(id);
+            return;
+        }
+    }
+    panic!("Normal account creation did not redirect to its page");
+}
+
+#[then(regex = r#"^the normal account page shows label "([^"]*)"$"#)]
+async fn then_normal_account_page_shows_label(world: &mut UiWorld, expected: String) {
+    let page = world.ensure_page().await;
+    let content = page.content().await.expect("Failed to read the page");
+    let marker = "id=\"normal-account-label\"";
+    let at = content
+        .find(marker)
+        .unwrap_or_else(|| panic!("No label on the page: {}", crate::snippet(&content, 2000)));
+    let after: String = content[at + marker.len()..].chars().take(200).collect();
+    assert!(
+        after.contains(&expected),
+        "expected label {expected:?}, after the marker: {after}"
+    );
+}

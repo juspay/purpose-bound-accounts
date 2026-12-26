@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+
+{% block title %}Transfer to a normal account — PBA Admin{% endblock %}
+{% block breadcrumb %}<a href="{{ prefix }}/admin">PBA Admin</a> <span class="sep">/</span> <a href="{{ prefix }}/admin/accounts">Accounts</a> <span class="sep">/</span> <a href="{{ prefix }}/admin/accounts/{{ account_id }}" class="mono">{{ account_id|truncate(12) }}</a> <span class="sep">/</span> <span class="current">Transfer to a normal account</span>{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Transfer to a normal account</h1>
+        <p class="page-subtitle">Move money from one pool of account <span class="mono">{{ account_id|truncate(12) }}…</span> (holder <strong>{{ holder_id }}</strong>) to any normal account.</p>
+    </div>
+    <div class="page-actions">
+        <a href="{{ prefix }}/admin/accounts/{{ account_id }}" role="button" class="outline">← Back to account</a>
+    </div>
+</div>
+
+{% if let Some(err) = error %}
+<div class="error-box" id="form-error"><strong>Error:</strong> {{ err }}</div>
+{% endif %}
+
+<article>
+    <header>Transfer details</header>
+    <form method="post" action="{{ prefix }}/admin/accounts/{{ account_id }}/transfer">
+        <input type="hidden" name="idempotency_key" value="{{ idempotency_key }}">
+        <label>Destination normal account
+            <input type="text" name="destination_normal_account_id" list="holder-normal-accounts" required placeholder="Normal account id" value="{{ values.destination }}">
+            <datalist id="holder-normal-accounts">
+                {% for a in suggestions %}
+                <option value="{{ a.id }}">{{ a.label }}</option>
+                {% endfor %}
+            </datalist>
+            <small>Suggested: this holder's normal accounts. Any normal account can receive.</small>
+        </label>
+        <fieldset>
+            <legend>Pool</legend>
+            <label><input type="radio" name="pool" value="self"{% if values.pool != Some(PoolType::OthersContribution) %} checked{% endif %}> Self pool (₹{{ available_self }} available)</label>
+            <label><input type="radio" name="pool" value="others"{% if values.pool == Some(PoolType::OthersContribution) %} checked{% endif %}> Others pool (₹{{ available_others }} available)</label>
+        </fieldset>
+        <label>Amount (paisa)
+            <input type="number" name="amount" min="1" required placeholder="e.g. 2500 = ₹25.00" value="{{ values.amount }}">
+        </label>
+        <label>Category (optional, stored for reporting)
+            <input type="text" name="category" maxlength="256" placeholder="free text" value="{{ values.category }}">
+        </label>
+        <fieldset>
+            <legend>Mode</legend>
+            <label><input type="radio" name="mode" value="settle"{% if !values.mode.is_pending() %} checked{% endif %}> Transfer now</label>
+            <label><input type="radio" name="mode" value="pending"{% if values.mode.is_pending() %} checked{% endif %}> Hold as pending: post or void it from its page</label>
+        </fieldset>
+        <label>Timeout (seconds, optional, for a hold)
+            <input type="number" name="timeout_seconds" min="1" placeholder="default" value="{{ values.timeout_seconds }}">
+        </label>
+        <label>Gateway Reference (optional)
+            <input type="text" name="gateway_ref" placeholder="e.g. gw-tr-12345" value="{{ values.gateway_ref }}">
+        </label>
+        <label>Description (optional)
+            <input type="text" name="description" maxlength="256" value="{{ values.description }}">
+        </label>
+        <div class="flex-gap">
+            <button type="submit">Transfer</button>
+            <a href="{{ prefix }}/admin/accounts/{{ account_id }}" class="btn outline">Cancel</a>
+        </div>
+    </form>
+</article>
+{% endblock %}

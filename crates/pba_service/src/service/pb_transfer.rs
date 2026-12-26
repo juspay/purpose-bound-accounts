@@ -58,7 +58,7 @@ impl NewPbTransfer<'_> {
     }
 }
 
-/// A transfer to a normal account as the API returns it.
+/// A transfer to a normal account as the API and the admin return it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PbTransferResult {
     /// The PB-side row's id: post or void the transfer with it.

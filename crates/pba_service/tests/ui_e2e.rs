@@ -61,6 +61,9 @@ pub struct UiWorld {
     last_refund_id: Option<String>,
     /// The message of the last `confirm()` dialog a status button asked, if any
     last_confirm_message: Option<String>,
+    /// The PB-side row of the last transfer to a normal account made through
+    /// the API (its transfer id)
+    api_pb_transfer_id: Option<String>,
 }
 
 impl std::fmt::Debug for UiWorld {
@@ -99,6 +102,7 @@ impl Default for UiWorld {
             last_payment_id: None,
             last_refund_id: None,
             last_confirm_message: None,
+            api_pb_transfer_id: None,
         }
     }
 }

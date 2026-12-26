@@ -16,6 +16,7 @@
         {% endif %}
         {% if status == "active" || status == "settling" %}
         <a href="{{ prefix }}/admin/accounts/{{ id }}/withdrawal" role="button">Withdraw</a>
+        <a href="{{ prefix }}/admin/accounts/{{ id }}/transfer" role="button" class="outline">Transfer to a normal account</a>
         {% endif %}
     </div>
 </div>

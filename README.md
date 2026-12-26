@@ -156,7 +156,7 @@ The service starts on `http://localhost:3030`. Open the **Admin Dashboard** at:
 http://localhost:3030/admin
 ```
 
-From there you can browse accounts, create new ones, make deposits/payments/withdrawals, and view purpose types with their allowed MCCs. A withdrawal can be held as pending, with where the money goes; its transaction page then has Post and Void.
+From there you can browse accounts, create new ones, make deposits/payments/withdrawals, and view purpose types with their allowed MCCs. A withdrawal can be held as pending, with where the money goes; its transaction page then has Post and Void. A PB account's page also transfers money from either pool to a normal account; a pending transfer is posted or voided from the transfer's page. Normal accounts take an optional label, shown on their pages.
 
 **Start in background:**
 

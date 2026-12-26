@@ -63,6 +63,14 @@ impl TryFrom<Vec<TransactionRecord>> for LegPair {
 }
 
 impl LegPair {
+    /// The leg on the `side` account.
+    pub fn leg(&self, side: AccountKind) -> &TransactionRecord {
+        match side {
+            AccountKind::Normal => &self.normal,
+            AccountKind::Pb => &self.pb,
+        }
+    }
+
     /// The kind of transfer the legs record; `None` unless the PB-side row
     /// fits the kind the normal-side row tells.
     pub fn kind(&self) -> Option<TransferKind> {
@@ -74,6 +82,13 @@ impl LegPair {
             }
         };
         ((self.pb.transaction_type, self.pb.direction) == pb_side).then_some(kind)
+    }
+
+    /// The leg whose id is the transfer's id, the one its routes and the
+    /// admin transfer page take (`TransferKind::home`). `None` unless the
+    /// legs are a transfer's.
+    pub fn id_leg(&self) -> Option<&TransactionRecord> {
+        self.kind().map(|kind| self.leg(kind.home()))
     }
 
     /// The legs, both in `status`.
@@ -139,6 +154,36 @@ impl TransferKind {
             Self::of_normal_leg(row),
             Some(Self::NormalToPb | Self::Reversal)
         )
+    }
+
+    /// The account the money leaves: the normal account in a normal → PB
+    /// transfer, the PB account in a reversal and in a transfer to a normal
+    /// account.
+    pub fn sender(self) -> AccountKind {
+        match self {
+            Self::NormalToPb => AccountKind::Normal,
+            Self::Reversal | Self::PbToNormal => AccountKind::Pb,
+        }
+    }
+
+    /// The side the transfer goes by: its row's id is the transfer's id, and
+    /// its account's routes and page act on it. The PB side of a transfer to
+    /// a normal account, which the PB account made; the normal side of a
+    /// normal → PB transfer and of a reversal.
+    pub fn home(self) -> AccountKind {
+        match self {
+            Self::PbToNormal => AccountKind::Pb,
+            Self::NormalToPb | Self::Reversal => AccountKind::Normal,
+        }
+    }
+
+    /// How the admin pages name the way the money went.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::NormalToPb => "Normal → PB transfer",
+            Self::Reversal => "Reversal: PB → normal",
+            Self::PbToNormal => "PB → normal transfer",
+        }
     }
 }
 
@@ -310,6 +355,7 @@ mod tests {
         let mut pb_side_deposit = pb_to_normal();
         pb_side_deposit.pb.transaction_type = TransactionType::Deposit;
         assert_eq!(pb_side_deposit.kind(), None);
+        assert!(pb_side_deposit.id_leg().is_none());
         let mut normal_side_deposit = normal_to_pb();
         normal_side_deposit.normal.transaction_type = TransactionType::Deposit;
         assert_eq!(normal_side_deposit.kind(), None);
@@ -323,6 +369,26 @@ mod tests {
         assert!((&legs)
             .into_iter()
             .all(|leg| leg.status == TransactionStatus::Voided));
+    }
+
+    #[test]
+    fn a_transfer_to_a_normal_account_goes_by_its_pb_side_row() {
+        let legs = pb_to_normal();
+        assert_eq!(legs.id_leg().map(|l| l.id), Some(legs.pb.id));
+    }
+
+    #[test]
+    fn a_normal_to_pb_transfer_and_a_reversal_go_by_their_normal_side_row() {
+        for legs in [normal_to_pb(), reversal()] {
+            assert_eq!(legs.id_leg().map(|l| l.id), Some(legs.normal.id));
+        }
+    }
+
+    #[test]
+    fn the_pb_account_sends_in_reversals_and_transfers_to_a_normal_account() {
+        assert_eq!(TransferKind::NormalToPb.sender(), AccountKind::Normal);
+        assert_eq!(TransferKind::Reversal.sender(), AccountKind::Pb);
+        assert_eq!(TransferKind::PbToNormal.sender(), AccountKind::Pb);
     }
 
     #[test]
@@ -349,5 +415,12 @@ mod tests {
         ] {
             assert!(!TransferKind::uses_normal_account_routes(row), "{row:?}");
         }
+    }
+
+    #[test]
+    fn each_kind_names_the_way_the_money_went() {
+        assert_eq!(TransferKind::NormalToPb.label(), "Normal → PB transfer");
+        assert_eq!(TransferKind::Reversal.label(), "Reversal: PB → normal");
+        assert_eq!(TransferKind::PbToNormal.label(), "PB → normal transfer");
     }
 }
