@@ -14,7 +14,7 @@ const FIND_BY_IDEMPOTENCY_KEY_SQL: &str = r#"
            merchant_id, merchant_mcc, description, funding_type,
            tb_transfer_id::text as tb_transfer_id, idempotency_key, correlation_id,
            reverses_transaction_id, destination_ifsc, destination_account_masked, destination_vpa,
-           created_at, updated_at
+           category, created_at, updated_at
     FROM transactions
     WHERE account_kind = $1 AND account_id = $2 AND idempotency_key = $3
 "#;
@@ -32,7 +32,7 @@ impl TransactionRepo {
                    merchant_id, merchant_mcc, description, funding_type,
                    tb_transfer_id::text as tb_transfer_id, idempotency_key, correlation_id,
                    reverses_transaction_id, destination_ifsc, destination_account_masked, destination_vpa,
-                   created_at, updated_at
+                   category, created_at, updated_at
             FROM transactions
             WHERE id = $1 AND account_id = $2
             "#,
@@ -63,7 +63,7 @@ impl TransactionRepo {
                    merchant_id, merchant_mcc, description, funding_type,
                    tb_transfer_id::text as tb_transfer_id, idempotency_key, correlation_id,
                    reverses_transaction_id, destination_ifsc, destination_account_masked, destination_vpa,
-                   created_at, updated_at
+                   category, created_at, updated_at
             FROM transactions
             WHERE id = $1 AND account_id = $2
             FOR UPDATE
@@ -103,7 +103,7 @@ impl TransactionRepo {
                    merchant_id, merchant_mcc, description, funding_type,
                    tb_transfer_id::text as tb_transfer_id, idempotency_key, correlation_id,
                    reverses_transaction_id, destination_ifsc, destination_account_masked, destination_vpa,
-                   created_at, updated_at
+                   category, created_at, updated_at
             FROM transactions
             WHERE id = $1
             "#,
@@ -182,7 +182,7 @@ impl TransactionRepo {
                    merchant_id, merchant_mcc, description, funding_type,
                    tb_transfer_id::text as tb_transfer_id, idempotency_key, correlation_id,
                    reverses_transaction_id, destination_ifsc, destination_account_masked, destination_vpa,
-                   created_at, updated_at
+                   category, created_at, updated_at
             FROM transactions
             WHERE correlation_id = $1
             ORDER BY created_at ASC
@@ -198,6 +198,10 @@ impl TransactionRepo {
     /// Locked variant of `find_by_correlation_id` — issues `SELECT … FOR UPDATE`
     /// inside the supplied transaction. Concurrent callers block until this
     /// transaction commits or rolls back, serialising refund/reversal flows.
+    /// Rows are locked in `(created_at, id)` order, as the timeout poller
+    /// locks a group (`lock_pending_group_in_tx`): the legs of a transfer
+    /// share their `created_at`, so the id keeps the order the same for
+    /// every caller.
     pub async fn find_by_correlation_id_for_update(
         &self,
         tx: &mut PgTransaction<'_, Postgres>,
@@ -210,10 +214,10 @@ impl TransactionRepo {
                    merchant_id, merchant_mcc, description, funding_type,
                    tb_transfer_id::text as tb_transfer_id, idempotency_key, correlation_id,
                    reverses_transaction_id, destination_ifsc, destination_account_masked, destination_vpa,
-                   created_at, updated_at
+                   category, created_at, updated_at
             FROM transactions
             WHERE correlation_id = $1
-            ORDER BY created_at ASC
+            ORDER BY created_at ASC, id ASC
             FOR UPDATE
             "#,
         )

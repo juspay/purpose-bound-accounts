@@ -13,6 +13,7 @@
 //! the key's lock, looks the key up again and replays the row it finds, as a
 //! retry sent afterwards would (`committed_row_or_err`).
 
+use sqlx::{Postgres, Transaction as PgTransaction};
 use uuid::Uuid;
 
 use crate::domain::account_kind::AccountKind;
@@ -61,6 +62,17 @@ pub async fn committed_row_or_err(
             Err(error)
         }
     }
+}
+
+/// Rolls `tx` back and returns `error`, why its rows were refused, so a
+/// caller that then looks the key up again (`committed_row_or_err`) holds
+/// no connection. A failed rollback is logged, and dropping `tx` leaves the
+/// rollback to the pool.
+pub async fn roll_back(tx: PgTransaction<'_, Postgres>, error: AppError) -> AppError {
+    if let Err(e) = tx.rollback().await {
+        tracing::warn!(error = %e, refused_with = %error, "Failed to roll back refused rows");
+    }
+    error
 }
 
 /// What makes two requests "the same" for an idempotency key. `description`,
@@ -283,6 +295,7 @@ mod tests {
             correlation_id: Some(Uuid::from_u128(11)),
             reverses_transaction_id: reverses,
             destination: Destination::default(),
+            category: None,
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
         }

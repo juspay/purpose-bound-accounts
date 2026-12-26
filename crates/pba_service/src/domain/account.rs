@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::domain::banking::{AccountNumber, Ifsc};
+use crate::domain::pool::PoolType;
 use crate::error::AppError;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -29,6 +30,8 @@ pub enum Operation {
     TransferIn,
     /// A normal account sending a transfer to a PB account.
     TransferToPb,
+    /// A PB account sending a transfer to a normal account.
+    TransferToNormal,
     /// A refund of a payment, back into the PB account.
     PaymentRefund,
     /// A refund of a deposit, out of the PB account.
@@ -50,6 +53,7 @@ impl Operation {
             Self::Payment => "payments",
             Self::TransferIn => "transfers in",
             Self::TransferToPb => "transfers to PB accounts",
+            Self::TransferToNormal => "transfers to normal accounts",
             Self::PaymentRefund => "payment refunds",
             Self::DepositRefund => "deposit refunds",
             Self::Withdrawal => "withdrawals",
@@ -82,25 +86,27 @@ impl AccountStatus {
 
     /// Whether this status allows `operation`:
     ///
-    /// |                          | Active | Settling | Frozen | Closed |
-    /// |--------------------------|--------|----------|--------|--------|
-    /// | deposits                 | yes    | no       | no     | no     |
-    /// | payments                 | yes    | no       | no     | no     |
-    /// | transfers in             | yes    | no       | no     | no     |
-    /// | transfers to PB accounts | yes    | no       | no     | no     |
-    /// | payment refunds          | yes    | yes      | no     | no     |
-    /// | deposit refunds          | yes    | yes      | no     | no     |
-    /// | withdrawals              | yes    | yes      | no     | no     |
-    /// | transfer reversals out   | yes    | yes      | no     | no     |
-    /// | transfer reversals in    | yes    | yes      | no     | no     |
-    /// | posting or voiding holds | yes    | yes      | yes    | no     |
+    /// |                              | Active | Settling | Frozen | Closed |
+    /// |------------------------------|--------|----------|--------|--------|
+    /// | deposits                     | yes    | no       | no     | no     |
+    /// | payments                     | yes    | no       | no     | no     |
+    /// | transfers in                 | yes    | no       | no     | no     |
+    /// | transfers to PB accounts     | yes    | no       | no     | no     |
+    /// | transfers to normal accounts | yes    | yes      | no     | no     |
+    /// | payment refunds              | yes    | yes      | no     | no     |
+    /// | deposit refunds              | yes    | yes      | no     | no     |
+    /// | withdrawals                  | yes    | yes      | no     | no     |
+    /// | transfer reversals out       | yes    | yes      | no     | no     |
+    /// | transfer reversals in        | yes    | yes      | no     | no     |
+    /// | posting or voiding holds     | yes    | yes      | yes    | no     |
     pub fn allows(self, operation: Operation) -> bool {
         match operation {
             Operation::Deposit
             | Operation::Payment
             | Operation::TransferIn
             | Operation::TransferToPb => self == Self::Active,
-            Operation::PaymentRefund
+            Operation::TransferToNormal
+            | Operation::PaymentRefund
             | Operation::DepositRefund
             | Operation::Withdrawal
             | Operation::ReversalOut
@@ -183,6 +189,14 @@ impl PurposeBoundAccount {
             .check(self.id, operation)
             .map_err(AppError::PbAccountNotActive)
     }
+
+    /// The TigerBeetle account behind `pool`.
+    pub fn tb_pool_account_id(&self, pool: PoolType) -> u128 {
+        match pool {
+            PoolType::SelfContribution => self.tb_self_account_id,
+            PoolType::OthersContribution => self.tb_others_account_id,
+        }
+    }
 }
 
 /// Deterministic u128 ID derivation from UUID for TigerBeetle accounts.
@@ -200,6 +214,28 @@ pub fn tb_others_id(account_id: Uuid) -> u128 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tb_pool_account_id_picks_the_pools_account() {
+        let account = PurposeBoundAccount {
+            id: Uuid::now_v7(),
+            holder_id: "test-holder".to_string(),
+            purpose_code: "health".to_string(),
+            origin_ifsc: None,
+            origin_account_number: None,
+            vpa: None,
+            virtual_ifsc: None,
+            virtual_account_number: None,
+            tb_self_account_id: 1,
+            tb_others_account_id: 2,
+            kyc_tier: "minimum".to_string(),
+            status: AccountStatus::Active,
+            created_at: Utc::now(),
+            updated_at: Utc::now(),
+        };
+        assert_eq!(account.tb_pool_account_id(PoolType::SelfContribution), 1);
+        assert_eq!(account.tb_pool_account_id(PoolType::OthersContribution), 2);
+    }
 
     #[test]
     fn tb_ids_are_distinct() {
@@ -263,7 +299,7 @@ mod tests {
     use crate::domain::account::AccountStatus::{Active, Closed, Frozen, Settling};
     use crate::domain::account::Operation::{
         Deposit, DepositRefund, Payment, PaymentRefund, PostOrVoidHold, ReversalIn, ReversalOut,
-        TransferIn, TransferToPb, Withdrawal,
+        TransferIn, TransferToNormal, TransferToPb, Withdrawal,
     };
 
     /// The rule table of design C1, row by row.
@@ -274,6 +310,7 @@ mod tests {
             (Payment, [true, false, false, false]),
             (TransferIn, [true, false, false, false]),
             (TransferToPb, [true, false, false, false]),
+            (TransferToNormal, [true, true, false, false]),
             (PaymentRefund, [true, true, false, false]),
             (DepositRefund, [true, true, false, false]),
             (Withdrawal, [true, true, false, false]),

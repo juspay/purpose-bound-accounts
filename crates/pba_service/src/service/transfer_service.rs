@@ -6,13 +6,15 @@ use crate::domain::account_kind::AccountKind;
 use crate::domain::transaction::{
     TransactionDirection, TransactionRecord, TransactionStatus, TransactionType,
 };
-use crate::domain::transfer::TransferLegs;
+use crate::domain::transfer::{TransferKind, TransferLegs};
 use crate::error::AppError;
 use crate::repository::ledger_repo::LedgerRepo;
 use crate::repository::normal_account_repo::NormalAccountRepo;
 use crate::repository::pb_account_repo::PbAccountRepo;
 use crate::repository::transaction_repo::TransactionRepo;
-use crate::service::hold::{check_row, plan_hold_update, HoldAction, RowCheck};
+use crate::service::hold::{
+    check_row, legs_allow_hold_resolution, plan_hold_update, HoldAction, RowCheck,
+};
 use crate::service::idempotency::committed_row_or_err;
 
 const MAX_RETRIES: u32 = 3;
@@ -318,8 +320,11 @@ impl TransferService {
 
     /// Posts or voids a pending transfer or reversal. Both legs share one
     /// TigerBeetle transfer, so both rows take the state TigerBeetle reports.
-    /// A row on this account that isn't a transfer is reported as not found,
-    /// the same rule the deposit routes apply to rows that aren't deposits.
+    /// Only the normal account's own legs go through these routes: a normal
+    /// → PB transfer's source row and a reversal's normal-side row. Any
+    /// other row, a transfer to a normal account's included, is reported as
+    /// not found, the rule the deposit routes apply to rows that aren't
+    /// deposits.
     /// The accounts' status is checked only while the hold is still pending.
     pub async fn resolve_transfer(
         &self,
@@ -331,7 +336,7 @@ impl TransferService {
             .transaction_repo
             .get_by_id(transfer_id, source_normal_id)
             .await?;
-        if source_row.transaction_type != TransactionType::Transfer {
+        if !TransferKind::uses_normal_account_routes(&source_row) {
             return Err(AppError::TransactionNotFound(transfer_id.to_string()));
         }
         let correlation_id = source_row.correlation_id.ok_or_else(|| {
@@ -354,7 +359,9 @@ impl TransferService {
             .transaction_repo
             .find_by_correlation_id(correlation_id)
             .await?;
-        self.check_hold_accounts(&legs).await?;
+        // The pool connection goes back once the accounts are read.
+        legs_allow_hold_resolution(&mut *self.transaction_repo.pool().acquire().await?, &legs)
+            .await?;
 
         let resolution = self
             .ledger_repo
@@ -369,26 +376,6 @@ impl TransferService {
         }
         self.transfer_result_for(correlation_id, source_normal_id)
             .await
-    }
-
-    /// Post and void of a pending transfer hold need both its accounts to
-    /// allow them: a closed account on either side refuses.
-    async fn check_hold_accounts(&self, legs: &[TransactionRecord]) -> Result<(), AppError> {
-        for leg in legs {
-            match leg.account_kind {
-                AccountKind::Normal => self
-                    .normal_account_repo
-                    .get_account(leg.account_id)
-                    .await?
-                    .check_status_for(Operation::PostOrVoidHold)?,
-                AccountKind::Pb => self
-                    .pb_account_repo
-                    .get_account(leg.account_id)
-                    .await?
-                    .check_status_for(Operation::PostOrVoidHold)?,
-            }
-        }
-        Ok(())
     }
 
     async fn transfer_result_for(

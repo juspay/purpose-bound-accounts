@@ -6,10 +6,11 @@ Purpose-Bound Account Service — dual-pool accounts with purpose-based MCC vali
 
 A Rust service that manages purpose-restricted financial accounts (e.g., health, education, food, transport). Each account has two internal pools:
 
-- **Self-contribution** — funds deposited from the account holder's own bank account. Can be used for payments and withdrawals.
-- **Others-contribution** — funds deposited from third parties (employer, family, etc.). Can only be used for purpose-restricted payments; the holder never withdraws it. It leaves the account only:
+- **Self-contribution** — funds deposited from the account holder's own bank account. Can be used for payments, withdrawals and transfers to normal accounts.
+- **Others-contribution** — funds deposited from third parties (employer, family, etc.). Used first for purpose-restricted payments; it is never withdrawn from the PB account directly. It leaves the account only:
   - as a payment to a merchant the account's purpose allows;
-  - back to where it came from: a deposit refund returns it to its funding source, a transfer reversal to the normal account that sent it.
+  - back to where it came from: a deposit refund returns it to its funding source, a transfer reversal to the normal account that sent it;
+  - as a transfer to a normal account the caller names, from where a normal-account withdrawal can take it out of PBA.
 
 Payments are validated against allowed Merchant Category Codes (MCCs) for the account's purpose, and funds are drawn from the others-pool first before falling back to the self-pool.
 
@@ -44,6 +45,9 @@ PostgreSQL (account metadata)  +  TigerBeetle (ledger / balances)
 | `POST` | `/normal-accounts/{id}/withdrawals` | Withdraw from a normal account, at once or with `pending` behind a hold; stores the destination |
 | `POST` | `/normal-accounts/{id}/withdrawals/{id}/post` | Post a pending normal-account withdrawal (the payout succeeded) |
 | `POST` | `/normal-accounts/{id}/withdrawals/{id}/void` | Void a pending normal-account withdrawal (the payout failed) |
+| `POST` | `/pb-accounts/{id}/transfers` | Transfer from the self or others pool to any normal account, at once or with `pending` behind a hold; optional free-text `category` |
+| `POST` | `/pb-accounts/{id}/transfers/{id}/post` | Post a pending transfer to a normal account |
+| `POST` | `/pb-accounts/{id}/transfers/{id}/void` | Void a pending transfer to a normal account |
 | `POST` | `/normal-accounts/{id}/transfers/{id}/reverse` | Reverse a posted transfer in whole or in part; multiple partials allowed (admin) |
 | `POST` | `/pb-accounts/{id}/payments/{id}/refund` | Refund a settled PB payment in whole or in part; multiple partials allowed (admin) |
 | `POST` | `/pb-accounts/{id}/deposits/{id}/refund` | Refund a posted deposit to its funding source, in whole or in part; multiple partials allowed; `pending` places a hold |
@@ -62,13 +66,13 @@ PostgreSQL (account metadata)  +  TigerBeetle (ledger / balances)
 - A refund split across both pools posts or voids as one: both legs or neither.
 - When a hold times out, the service voids it through TigerBeetle and records what TigerBeetle reports. While TigerBeetle can't be reached the hold stays `pending`.
 
-**Idempotency keys.** Repeating a refund, reversal, withdrawal or normal-account create with the same key and the same request returns the first result. The same key with a different request returns `422 IdempotencyKeyConflict`. Requests sent at the same moment with the same key make one transaction, and each gets the answer a retry sent afterwards would get.
+**Idempotency keys.** Repeating a refund, reversal, withdrawal, transfer to a normal account or normal-account create with the same key and the same request returns the first result. The same key with a different request returns `422 IdempotencyKeyConflict`. Requests sent at the same moment with the same key make one transaction, and each gets the answer a retry sent afterwards would get.
 
 **Transaction lists.** A row's `type` names its kind of transaction, not which way the money went. A deposit refund is listed as `type: deposit` with `direction: outbound`, so a total of money in must count `direction: inbound` rows, not every `deposit` row. Refund and reversal rows name the row they undo in `reverses_transaction_id`.
 
 **Account status.** An account is `active`, `settling`, `frozen` or `closed`. Each leg of an operation checks its own account:
 
-| Status | Money in (deposits, transfers in) | Spending (payments, transfers out) | Refunds in | Money out (withdrawals, reversals, deposit refunds) | Post or void holds |
+| Status | Money in (deposits, transfers in) | Spending (payments, transfers from a normal account to a PB account) | Refunds in | Money out (withdrawals, reversals, deposit refunds, transfers to normal accounts) | Post or void holds |
 |---|---|---|---|---|---|
 | `active` | yes | yes | yes | yes | yes |
 | `settling` | no | no | yes | yes | yes |

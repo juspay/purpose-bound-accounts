@@ -34,9 +34,15 @@
 use std::fmt;
 use std::future::Future;
 
+use sqlx::PgConnection;
+
+use crate::domain::account::Operation;
+use crate::domain::account_kind::AccountKind;
 use crate::domain::transaction::{TransactionRecord, TransactionStatus};
 use crate::error::AppError;
 use crate::repository::ledger_repo::{LedgerRepo, LinkedEventOutcome};
+use crate::repository::normal_account_repo::NormalAccountRepo;
+use crate::repository::pb_account_repo::PbAccountRepo;
 use crate::repository::transaction_repo::TransactionRepo;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -380,6 +386,28 @@ pub async fn resolve_single_row_hold(
         return Err(AppError::TransactionNotPending(row.id.to_string()));
     }
     Ok(updated)
+}
+
+/// Post and void of a hold recorded on two accounts (a transfer's legs)
+/// need each leg's account to allow them: a closed account on either side
+/// refuses. The accounts are read on `conn`: a pool connection, or the
+/// connection of a caller that holds the legs' row locks, so that caller
+/// takes no second pool connection.
+pub async fn legs_allow_hold_resolution(
+    conn: &mut PgConnection,
+    legs: impl IntoIterator<Item = &TransactionRecord>,
+) -> Result<(), AppError> {
+    for leg in legs {
+        match leg.account_kind {
+            AccountKind::Normal => NormalAccountRepo::fetch_account(&mut *conn, leg.account_id)
+                .await?
+                .check_status_for(Operation::PostOrVoidHold)?,
+            AccountKind::Pb => PbAccountRepo::fetch_account(&mut *conn, leg.account_id)
+                .await?
+                .check_status_for(Operation::PostOrVoidHold)?,
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

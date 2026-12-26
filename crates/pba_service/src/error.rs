@@ -261,6 +261,14 @@ impl AppError {
             Self::Validation(_) => (StatusCode::BAD_REQUEST, "ValidationError"),
         }
     }
+
+    /// Whether this is a failure on the server's side (a 5xx): the database
+    /// or TigerBeetle failed. `false` for every refusal the caller is told
+    /// about with a 4xx, such as a closed account or a pool that holds too
+    /// little.
+    pub fn is_server_error(&self) -> bool {
+        self.response_parts().1 == "InternalServerError"
+    }
 }
 
 impl IntoResponse for AppError {
@@ -628,6 +636,16 @@ mod response_parts_tests {
             });
         }
         None
+    }
+
+    #[test]
+    fn only_errors_answered_with_a_5xx_are_server_errors() {
+        for err in one_of_each() {
+            let label = format!("{err:?}");
+            let server_error = err.is_server_error();
+            let status = err.into_response().status();
+            assert_eq!(server_error, status.is_server_error(), "{label}: {status}");
+        }
     }
 
     #[test]

@@ -44,6 +44,9 @@ pub const PAYMENT_REFUND_CODE: u16 = 210;
 /// Transfer code of deposit refunds, pending and posted: from a deposit's pool
 /// back to its funding source.
 pub const DEPOSIT_REFUND_CODE: u16 = 150;
+/// Transfer code of transfers from a PB account's pool to a normal account,
+/// pending and posted alike.
+pub const PB_TO_NORMAL_TRANSFER_CODE: u16 = 420;
 /// Counterparty of the zero-amount pending transfers that close accounts.
 pub const ACCOUNT_CLOSING_TB_ID: u128 = u128::MAX - 15;
 /// Transfer code of those closing transfers.
@@ -566,6 +569,21 @@ impl LedgerRepo {
             .map_err(|e| AppError::TigerBeetleError(format!("lookup_accounts failed: {e:?}")))?;
 
         Ok(balance_of(&accounts, tb_account_id))
+    }
+
+    /// What the TigerBeetle account `tb_account_id` can give now: its posted
+    /// balance minus open holds.
+    pub async fn available(&self, tb_account_id: u128) -> Result<u64, AppError> {
+        Ok(self.get_single_balance(tb_account_id).await?.available())
+    }
+
+    /// Refuses to take `amount` from the TigerBeetle account `tb_account_id`
+    /// when it can give less now (`InsufficientFunds`, with what it can
+    /// give). TigerBeetle stays the final guard.
+    pub async fn check_available(&self, tb_account_id: u128, amount: u64) -> Result<(), AppError> {
+        self.get_single_balance(tb_account_id)
+            .await?
+            .ensure_covers(amount)
     }
 }
 

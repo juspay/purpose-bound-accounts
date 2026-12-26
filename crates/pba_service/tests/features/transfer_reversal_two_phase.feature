@@ -69,3 +69,14 @@ Feature: Two-phase reversal of normal -> PB transfers
     Then the last reversal has status "voided"
     When I initiate a reversal of 20000 paisa on the last transfer
     Then the reversal is successful
+
+  @api
+  Scenario: A reversal's PB-side row can't be posted through the normal-account transfer endpoint
+    Given a normal account exists for holder "tr2p-guard-01"
+    And the normal account has balance 20000
+    And a "health" account exists for holder "tr2p-guard-01" with origin IFSC "HDFC0081090" and account number "9081090001"
+    When I transfer 20000 paisa from the normal account to the PB account
+    And I initiate a pending reversal of 5000 paisa on the last transfer
+    And I attempt to post the reversal's PB-side row through the normal-account transfer endpoint
+    Then the transfer fails with "TransactionNotFound"
+    And the last reversal has status "pending"

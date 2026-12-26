@@ -9,6 +9,8 @@ pub mod normal_withdrawal_service;
 pub mod pb_account_service;
 pub mod pb_deposit_service;
 pub mod pb_payment_service;
+pub mod pb_transfer;
+pub mod pb_transfer_service;
 pub mod pb_withdrawal_service;
 pub mod pending_timeout;
 pub mod reversal;
