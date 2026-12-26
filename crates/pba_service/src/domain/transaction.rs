@@ -247,6 +247,14 @@ impl TransactionRecord {
             && self.reverses_transaction_id.is_some()
     }
 
+    /// A withdrawal: money out of the account to outside PBA, one row with
+    /// one TigerBeetle transfer. Posted and voided only through the
+    /// withdrawal routes of its account kind.
+    pub fn is_withdrawal(&self) -> bool {
+        self.transaction_type == TransactionType::Withdrawal
+            && self.direction == TransactionDirection::Outbound
+    }
+
     pub fn amount_display(&self) -> String {
         format_paisa(self.amount)
     }
@@ -566,5 +574,20 @@ mod tests {
         assert_eq!(TransactionStatus::Posted.css_class(), "status-active");
         assert_eq!(TransactionStatus::Settled.css_class(), "status-active");
         assert_eq!(TransactionStatus::Voided.css_class(), "status-closed");
+    }
+
+    #[test]
+    fn a_withdrawal_row_is_a_withdrawal_and_nothing_else_is() {
+        assert!(make(TransactionType::Withdrawal, None).is_withdrawal());
+        for transaction_type in [
+            TransactionType::Deposit,
+            TransactionType::Payment,
+            TransactionType::Transfer,
+        ] {
+            assert!(
+                !make(transaction_type, None).is_withdrawal(),
+                "{transaction_type:?}"
+            );
+        }
     }
 }

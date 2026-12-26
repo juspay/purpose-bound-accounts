@@ -72,6 +72,9 @@ pub mod post_normal_account_deposit;
 /// Types for the `PostNormalAccountTransfer` operation.
 pub mod post_normal_account_transfer;
 
+/// Types for the `PostNormalAccountWithdrawal` operation.
+pub mod post_normal_account_withdrawal;
+
 /// Types for the `PostPBAccountDeposit` operation.
 pub mod post_pb_account_deposit;
 
@@ -80,6 +83,9 @@ pub mod post_pb_account_deposit_refund;
 
 /// Types for the `PostPBAccountRefund` operation.
 pub mod post_pb_account_refund;
+
+/// Types for the `PostPBAccountWithdrawal` operation.
+pub mod post_pb_account_withdrawal;
 
 /// Types for the `RefundPBAccountDeposit` operation.
 pub mod refund_pb_account_deposit;
@@ -111,6 +117,9 @@ pub mod void_normal_account_deposit;
 /// Types for the `VoidNormalAccountTransfer` operation.
 pub mod void_normal_account_transfer;
 
+/// Types for the `VoidNormalAccountWithdrawal` operation.
+pub mod void_normal_account_withdrawal;
+
 /// Types for the `VoidPBAccountDeposit` operation.
 pub mod void_pb_account_deposit;
 
@@ -119,6 +128,9 @@ pub mod void_pb_account_deposit_refund;
 
 /// Types for the `VoidPBAccountRefund` operation.
 pub mod void_pb_account_refund;
+
+/// Types for the `VoidPBAccountWithdrawal` operation.
+pub mod void_pb_account_withdrawal;
 
 /// Types for the `Withdraw` operation.
 pub mod withdraw;

@@ -1,29 +1,35 @@
 //! What PB and normal-account withdrawals share: the request, the result,
-//! and `Withdrawals`, which makes a withdrawal and replays a key already
-//! used.
+//! and `Withdrawals`, which makes a withdrawal (at once or behind a hold),
+//! replays a key already used, and posts or voids a hold.
 //!
 //! A withdrawal is one `transactions` row (`type=withdrawal`,
 //! `direction=outbound`) and one TigerBeetle transfer from the account to the
 //! withdrawal settlement account: code 300 from a PB account's self pool,
-//! code 310 from a normal account. The row records the transfer's id. A
-//! withdrawal is made at once and is `settled`.
+//! code 310 from a normal account, for holds and withdrawals made at once
+//! alike. The row records the transfer's id. A withdrawal made at once is
+//! `settled`. A hold is `pending`, with a `timeout_seconds` and a
+//! `correlation_id` (its own id), so the timeout poller expires it like any
+//! other hold. Posting it makes it `settled`, voiding it `voided`.
 //!
 //! This file holds the request, the result, the accounts a withdrawal comes
 //! from and `Withdrawals::withdraw`. The other methods of `Withdrawals` are
 //! split by concern: `record` records a withdrawal (or replays the one a
-//! concurrent request with the same key committed first). `replay` checks a
-//! request against the withdrawal its key already made.
+//! concurrent request with the same key committed first), `resolve` posts or
+//! voids a hold. `replay` checks a request against the withdrawal its key
+//! already made.
 
 mod record;
 mod replay;
+mod resolve;
 
 use chrono::{DateTime, Utc};
+use sqlx::{Postgres, Transaction as PgTransaction};
 use uuid::Uuid;
 
 use crate::domain::account::Operation;
 use crate::domain::account_kind::AccountKind;
 use crate::domain::destination::Destination;
-use crate::domain::transaction::{TransactionRecord, TransactionStatus};
+use crate::domain::transaction::{Settlement, TransactionRecord, TransactionStatus};
 use crate::error::AppError;
 use crate::repository::ledger_repo::LedgerRepo;
 use crate::repository::normal_account_repo::NormalAccountRepo;
@@ -35,6 +41,8 @@ use crate::repository::transaction_repo::TransactionRepo;
 #[derive(Debug, Clone)]
 pub struct NewWithdrawal<'a> {
     pub amount: u64,
+    /// At once, or behind a hold (`Settlement::try_new`).
+    pub settlement: Settlement,
     pub destination: Destination,
     /// The caller's payout reference.
     pub gateway_ref: Option<&'a str>,
@@ -42,11 +50,14 @@ pub struct NewWithdrawal<'a> {
 }
 
 impl NewWithdrawal<'_> {
-    /// Refuses an amount of zero (`Validation`) for a normal-account
-    /// withdrawal. A PB withdrawal of zero is still accepted, as it always
-    /// was.
+    /// Refuses an amount of zero (`Validation`) for a hold, which reserves
+    /// nothing, doesn't keep the account from closing and only the timeout
+    /// poller clears, and for any normal-account withdrawal. A PB withdrawal
+    /// of zero made at once is still accepted, as it always was.
     fn check_amount(&self, account_kind: AccountKind) -> Result<(), AppError> {
-        if self.amount == 0 && account_kind == AccountKind::Normal {
+        let zero_refused = matches!(self.settlement, Settlement::Pending { .. })
+            || account_kind == AccountKind::Normal;
+        if self.amount == 0 && zero_refused {
             return Err(AppError::Validation("amount must be positive".into()));
         }
         Ok(())
@@ -59,7 +70,7 @@ pub struct WithdrawalResult {
     pub withdrawal_id: Uuid,
     pub account_id: Uuid,
     pub amount: u64,
-    /// `settled`: a withdrawal is made at once.
+    /// `pending`, `settled` or `voided`.
     pub status: TransactionStatus,
     pub gateway_ref: Option<String>,
     /// Where the withdrawal pays out; empty when the caller gave none.
@@ -113,7 +124,8 @@ impl WithdrawalAccounts<'_> {
         }
     }
 
-    /// The TigerBeetle transfer code.
+    /// The TigerBeetle transfer code, for holds and withdrawals made at once
+    /// alike.
     fn transfer_code(self) -> u16 {
         match self {
             Self::Pb(_) => 300,
@@ -141,6 +153,26 @@ impl WithdrawalAccounts<'_> {
             tb_account_id,
         })
     }
+
+    /// Reads the account on `tx`'s connection (no second pool connection
+    /// while a row lock is held) and checks that it allows `operation`.
+    async fn check_status_for_in_tx(
+        self,
+        tx: &mut PgTransaction<'_, Postgres>,
+        account_id: Uuid,
+        operation: Operation,
+    ) -> Result<(), AppError> {
+        match self {
+            Self::Pb(repo) => repo
+                .get_account_in_tx(tx, account_id)
+                .await?
+                .check_status_for(operation),
+            Self::Normal(repo) => repo
+                .get_account_in_tx(tx, account_id)
+                .await?
+                .check_status_for(operation),
+        }
+    }
 }
 
 /// Withdrawals from the accounts of one kind: what the PB and the
@@ -149,12 +181,14 @@ pub struct Withdrawals<'a> {
     pub ledger: &'a LedgerRepo,
     pub transactions: &'a TransactionRepo,
     pub accounts: WithdrawalAccounts<'a>,
+    /// A hold's timeout when the request names none.
+    pub default_timeout_seconds: u32,
 }
 
 impl Withdrawals<'_> {
-    /// Withdraws `request.amount` from the account `account_id`, at once
-    /// (`settled`). An amount of zero the request may not have is
-    /// `Validation` (`NewWithdrawal::check_amount`).
+    /// Withdraws `request.amount` from the account `account_id`: at once
+    /// (`settled`), or behind a hold (`pending`). An amount of zero the
+    /// request may not have is `Validation` (`NewWithdrawal::check_amount`).
     /// A key already used replays, whatever the account's status now, even
     /// one a concurrent request committed first (`record_or_replay`).
     pub async fn withdraw(
@@ -224,6 +258,7 @@ mod tests {
     pub(super) fn same_request() -> NewWithdrawal<'static> {
         NewWithdrawal {
             amount: 2000,
+            settlement: Settlement::Immediate,
             destination: bank_account(),
             gateway_ref: None,
             idempotency_key: Some("k-1"),
@@ -248,29 +283,40 @@ mod tests {
         assert_eq!(result.destination, bank_account());
     }
 
-    /// A request for `amount`.
-    fn asking(amount: u64) -> NewWithdrawal<'static> {
+    /// A request for `amount`, at once or as a hold.
+    fn asking(amount: u64, pending: bool) -> NewWithdrawal<'static> {
         NewWithdrawal {
             amount,
+            settlement: Settlement::new(pending, None),
             ..same_request()
         }
     }
 
     #[test]
+    fn a_hold_of_zero_is_refused_for_either_account_kind() {
+        for kind in [AccountKind::Pb, AccountKind::Normal] {
+            let message = validation(asking(0, true).check_amount(kind));
+            assert!(message.contains("amount must be positive"), "{message}");
+        }
+    }
+
+    #[test]
     fn a_normal_account_withdrawal_of_zero_is_refused() {
-        let message = validation(asking(0).check_amount(AccountKind::Normal));
+        let message = validation(asking(0, false).check_amount(AccountKind::Normal));
         assert!(message.contains("amount must be positive"), "{message}");
     }
 
     #[test]
-    fn a_pb_withdrawal_of_zero_is_still_accepted() {
-        assert!(asking(0).check_amount(AccountKind::Pb).is_ok());
+    fn a_pb_withdrawal_of_zero_made_at_once_is_still_accepted() {
+        assert!(asking(0, false).check_amount(AccountKind::Pb).is_ok());
     }
 
     #[test]
-    fn a_positive_amount_is_accepted() {
+    fn a_positive_amount_is_accepted_at_once_or_as_a_hold() {
         for kind in [AccountKind::Pb, AccountKind::Normal] {
-            assert!(asking(1).check_amount(kind).is_ok());
+            for pending in [false, true] {
+                assert!(asking(1, pending).check_amount(kind).is_ok());
+            }
         }
     }
 }

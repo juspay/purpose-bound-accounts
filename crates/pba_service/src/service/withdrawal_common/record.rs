@@ -1,12 +1,15 @@
 //! Recording a withdrawal: the balance check, then its row, its destination
-//! and its TigerBeetle transfer, in one PG transaction; or, when a
-//! concurrent request with the same key committed first, replaying it.
+//! and its TigerBeetle transfer, at once or behind a hold, in one PG
+//! transaction; or, when a concurrent request with the same key committed
+//! first, replaying it.
 
 use sqlx::{Postgres, Transaction as PgTransaction};
 use uuid::Uuid;
 
 use super::{Debit, NewWithdrawal, WithdrawalResult, Withdrawals};
-use crate::domain::transaction::{TransactionDirection, TransactionRecord, TransactionType};
+use crate::domain::transaction::{
+    Settlement, TransactionDirection, TransactionRecord, TransactionStatus, TransactionType,
+};
 use crate::error::AppError;
 use crate::repository::ledger_repo::WITHDRAWAL_SETTLEMENT_TB_ID;
 use crate::service::idempotency::committed_row_or_err;
@@ -56,20 +59,25 @@ impl Withdrawals<'_> {
     /// Refuses a withdrawal larger than what the account can give now (its
     /// posted balance minus open holds), then records it: its row, its
     /// destination and its TigerBeetle transfer in one PG transaction, then
-    /// commits. TigerBeetle stays the final guard on the balance. The row is
-    /// `settled` and records its transfer's id. Every query until commit
-    /// runs on the transaction's connection. A refused insert rolls the
-    /// transaction back before returning, so a caller that replays the key
-    /// holds no connection; any other error before TigerBeetle moves the
-    /// money drops the transaction, which rolls the row back.
+    /// commits. TigerBeetle stays the final guard on the balance. A hold is
+    /// `pending`, with its own id as `correlation_id`; a withdrawal made at
+    /// once is `settled`. Either way the row records its transfer's id. Every
+    /// query until commit runs on the transaction's connection. A refused
+    /// insert rolls the transaction back before returning, so a caller that
+    /// replays the key holds no connection; any other error before
+    /// TigerBeetle moves the money drops the transaction, which rolls the row
+    /// back.
     async fn record(
         &self,
         debit: &Debit,
         request: &NewWithdrawal<'_>,
     ) -> Result<TransactionRecord, AppError> {
         self.check_available(debit, request.amount).await?;
+        let timeout = request
+            .settlement
+            .timeout_seconds(self.default_timeout_seconds);
         let mut tx = self.transactions.pool().begin().await?;
-        let row = match self.insert_row(&mut tx, debit, request).await {
+        let row = match self.insert_row(&mut tx, debit, request, timeout).await {
             Ok(row) => row,
             Err(e) => return Err(roll_back(tx, e).await),
         };
@@ -78,7 +86,7 @@ impl Withdrawals<'_> {
                 .set_destination_in_tx(&mut tx, row.id, &request.destination)
                 .await?;
         }
-        let tb_transfer_id = self.move_money(debit, request.amount).await?;
+        let tb_transfer_id = self.move_money(debit, request.amount, timeout).await?;
         // TigerBeetle has moved the money: a failure from here leaves the
         // transfer with no row.
         if let Err(e) = self.commit_row(tx, row.id, tb_transfer_id).await {
@@ -119,36 +127,44 @@ impl Withdrawals<'_> {
             .available())
     }
 
-    /// The withdrawal's row, in `tx`: `settled`, with no `correlation_id`
-    /// and no timeout, as withdrawals always were.
+    /// The withdrawal's row, in `tx`: `pending` for a hold that times out
+    /// after `timeout`, with its own id as `correlation_id`, so the timeout
+    /// poller groups it; `settled` otherwise, with no `correlation_id`, as
+    /// withdrawals made at once always were.
     async fn insert_row(
         &self,
         tx: &mut PgTransaction<'_, Postgres>,
         debit: &Debit,
         request: &NewWithdrawal<'_>,
+        timeout: Option<u32>,
     ) -> Result<TransactionRecord, AppError> {
+        let id = Uuid::now_v7();
+        let (status, correlation_id) = match request.settlement {
+            Settlement::Immediate => (TransactionType::Withdrawal.posted_status(), None),
+            Settlement::Pending { .. } => (TransactionStatus::Pending, Some(id)),
+        };
         self.transactions
             .insert_in_tx(
                 tx,
-                Uuid::now_v7(),
+                id,
                 debit.account_id,
                 self.accounts.kind(),
                 TransactionType::Withdrawal,
-                TransactionType::Withdrawal.posted_status(),
+                status,
                 request.amount,
                 self.accounts.pool(),
                 TransactionDirection::Outbound,
                 None,
                 None,
                 request.gateway_ref,
-                None,
+                timeout,
                 None,
                 None,
                 None,
                 None,
                 0,
                 request.idempotency_key,
-                None,
+                correlation_id,
                 None,
             )
             .await
@@ -170,15 +186,34 @@ impl Withdrawals<'_> {
     }
 
     /// Moves the money in TigerBeetle, from the debited account to the
-    /// withdrawal settlement account, as a posted transfer. Returns the
-    /// transfer's id. An account that holds less is `InsufficientFunds` with
-    /// what it can give now.
-    async fn move_money(&self, debit: &Debit, amount: u64) -> Result<u128, AppError> {
+    /// withdrawal settlement account: a pending transfer when `timeout` is
+    /// set, a posted one otherwise. Returns the transfer's id. An account
+    /// that holds less is `InsufficientFunds` with what it can give now.
+    async fn move_money(
+        &self,
+        debit: &Debit,
+        amount: u64,
+        timeout: Option<u32>,
+    ) -> Result<u128, AppError> {
         let (from, code) = (debit.tb_account_id, self.accounts.transfer_code());
-        let moved = self
-            .ledger
-            .create_posted_transfer(from, WITHDRAWAL_SETTLEMENT_TB_ID, amount, code)
-            .await;
+        let moved = match timeout {
+            Some(timeout) => {
+                self.ledger
+                    .create_pending_transfer(
+                        from,
+                        WITHDRAWAL_SETTLEMENT_TB_ID,
+                        amount,
+                        code,
+                        timeout,
+                    )
+                    .await
+            }
+            None => {
+                self.ledger
+                    .create_posted_transfer(from, WITHDRAWAL_SETTLEMENT_TB_ID, amount, code)
+                    .await
+            }
+        };
         match moved {
             Err(AppError::ExceedsBalance) => Err(AppError::InsufficientFunds {
                 requested: amount,

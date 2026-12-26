@@ -208,13 +208,22 @@ operation VoidNormalAccountDeposit with [LegacyDepositErrors, HoldOperation] {
 /// less than the amount now (its balance minus open holds), returns
 /// InsufficientFunds with the available amount.
 ///
+/// Without `pending`, the withdrawal is made at once and is `settled`. With
+/// `pending`, it is a hold that reserves the money: post it with
+/// PostNormalAccountWithdrawal when the payout succeeds, void it with
+/// VoidNormalAccountWithdrawal when it fails. A hold neither posted nor
+/// voided within `timeout_seconds` (default: the service's hold timeout)
+/// expires and is voided.
+///
 /// The destination fields record where the money goes; PBA stores and
 /// returns them and moves no real money. Put the payout reference in
 /// `gateway_ref`.
 ///
 /// Repeating a request with the same `idempotency_key` returns the first
-/// withdrawal, whatever `gateway_ref` the repeat sends. The same key with a
-/// different amount or destination returns IdempotencyKeyConflict.
+/// withdrawal as it is now, whatever `pending`, `timeout_seconds` and
+/// `gateway_ref` the repeat sends. A hold may since have been posted,
+/// voided or expired, so read `status`. The same key with a different
+/// amount or destination returns IdempotencyKeyConflict.
 @http(method: "POST", uri: "/normal-accounts/{account_id}/withdrawals", code: 201)
 operation WithdrawFromNormalAccount with [MoneyMovementOperation] {
     input := {
@@ -231,6 +240,13 @@ operation WithdrawFromNormalAccount with [MoneyMovementOperation] {
 
         idempotency_key: String
 
+        /// Place a hold instead of withdrawing at once.
+        pending: Boolean
+
+        /// Seconds until the hold expires, from 1 to 2147483647; only with
+        /// `pending: true`. Defaults to the service's hold timeout.
+        timeout_seconds: Integer
+
         /// IFSC of the bank account the money goes to. Give it with
         /// `destination_account_masked`.
         destination_ifsc: String
@@ -246,6 +262,41 @@ operation WithdrawFromNormalAccount with [MoneyMovementOperation] {
         InsufficientFundsError
         ValidationError
     ]
+}
+
+/// Post a pending normal-account withdrawal: the money leaves the account.
+/// Call it when the payout succeeds. Posting a settled withdrawal returns it
+/// unchanged; posting a voided or expired one returns TransactionNotPending.
+@http(method: "POST", uri: "/normal-accounts/{account_id}/withdrawals/{withdrawal_id}/post", code: 200)
+operation PostNormalAccountWithdrawal with [HoldOperation] {
+    input := {
+        @required
+        @httpLabel
+        account_id: String
+
+        @required
+        @httpLabel
+        withdrawal_id: String
+    }
+    output := with [WithdrawalResponseMixin] {}
+}
+
+/// Void a pending normal-account withdrawal: the hold is released and the
+/// money stays in the account. Call it when the payout fails. Voiding a
+/// voided or expired withdrawal returns it voided; voiding a settled one
+/// returns TransactionNotPending.
+@http(method: "POST", uri: "/normal-accounts/{account_id}/withdrawals/{withdrawal_id}/void", code: 200)
+operation VoidNormalAccountWithdrawal with [HoldOperation] {
+    input := {
+        @required
+        @httpLabel
+        account_id: String
+
+        @required
+        @httpLabel
+        withdrawal_id: String
+    }
+    output := with [WithdrawalResponseMixin] {}
 }
 
 /// List transactions for a normal account with offset/limit pagination.

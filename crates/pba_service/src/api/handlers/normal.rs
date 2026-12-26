@@ -169,6 +169,28 @@ pub async fn withdraw_from_normal_account(
     Ok((StatusCode::CREATED, Json(result.into())))
 }
 
+pub async fn post_normal_account_withdrawal(
+    State(state): State<AppState>,
+    Path((id, withdrawal_id)): Path<(Uuid, Uuid)>,
+) -> Result<Json<WithdrawalResponse>, AppError> {
+    let result = state
+        .normal_withdrawal_service
+        .post_withdrawal(id, withdrawal_id)
+        .await?;
+    Ok(Json(result.into()))
+}
+
+pub async fn void_normal_account_withdrawal(
+    State(state): State<AppState>,
+    Path((id, withdrawal_id)): Path<(Uuid, Uuid)>,
+) -> Result<Json<WithdrawalResponse>, AppError> {
+    let result = state
+        .normal_withdrawal_service
+        .void_withdrawal(id, withdrawal_id)
+        .await?;
+    Ok(Json(result.into()))
+}
+
 pub async fn list_normal_account_transactions(
     State(state): State<AppState>,
     Path(id): Path<Uuid>,

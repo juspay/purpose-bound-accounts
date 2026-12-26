@@ -4,13 +4,13 @@
 #[non_exhaustive]
 #[derive(::std::clone::Clone, ::std::cmp::PartialEq, ::std::fmt::Debug)]
 pub struct WithdrawFromPbAccountOutput  {
-    /// The withdrawal's transaction id.
+    /// Post or void a pending withdrawal with this id.
     pub withdrawal_id: ::std::string::String,
     #[allow(missing_docs)] // documentation missing in model
     pub account_id: ::std::string::String,
     /// Monetary amount in the smallest currency unit (e.g., paise for INR).
     pub amount: i64,
-    /// `settled`: a withdrawal is made at once.
+    /// `pending`, `settled` or `voided`.
     pub status: ::std::string::String,
     #[allow(missing_docs)] // documentation missing in model
     pub gateway_ref: ::std::option::Option<::std::string::String>,
@@ -24,7 +24,7 @@ pub struct WithdrawFromPbAccountOutput  {
     pub created_at: ::aws_smithy_types::DateTime,
 }
 impl  WithdrawFromPbAccountOutput  {
-    /// The withdrawal's transaction id.
+    /// Post or void a pending withdrawal with this id.
     pub fn withdrawal_id(&self) -> &str {
         use std::ops::Deref; self.withdrawal_id.deref()
     }
@@ -36,7 +36,7 @@ impl  WithdrawFromPbAccountOutput  {
     pub fn amount(&self) -> i64 {
         self.amount
     }
-    /// `settled`: a withdrawal is made at once.
+    /// `pending`, `settled` or `voided`.
     pub fn status(&self) -> &str {
         use std::ops::Deref; self.status.deref()
     }
@@ -83,17 +83,17 @@ pub struct WithdrawFromPbAccountOutputBuilder {
     pub(crate) created_at: ::std::option::Option<::aws_smithy_types::DateTime>,
 }
 impl WithdrawFromPbAccountOutputBuilder {
-    /// The withdrawal's transaction id.
+    /// Post or void a pending withdrawal with this id.
     /// This field is required.
     pub fn withdrawal_id(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
         self.withdrawal_id = ::std::option::Option::Some(input.into());
         self
     }
-    /// The withdrawal's transaction id.
+    /// Post or void a pending withdrawal with this id.
     pub fn set_withdrawal_id(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
         self.withdrawal_id = input; self
     }
-    /// The withdrawal's transaction id.
+    /// Post or void a pending withdrawal with this id.
     pub fn get_withdrawal_id(&self) -> &::std::option::Option<::std::string::String> {
         &self.withdrawal_id
     }
@@ -125,17 +125,17 @@ impl WithdrawFromPbAccountOutputBuilder {
     pub fn get_amount(&self) -> &::std::option::Option<i64> {
         &self.amount
     }
-    /// `settled`: a withdrawal is made at once.
+    /// `pending`, `settled` or `voided`.
     /// This field is required.
     pub fn status(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
         self.status = ::std::option::Option::Some(input.into());
         self
     }
-    /// `settled`: a withdrawal is made at once.
+    /// `pending`, `settled` or `voided`.
     pub fn set_status(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
         self.status = input; self
     }
-    /// `settled`: a withdrawal is made at once.
+    /// `pending`, `settled` or `voided`.
     pub fn get_status(&self) -> &::std::option::Option<::std::string::String> {
         &self.status
     }

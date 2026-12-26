@@ -59,8 +59,8 @@ pub(crate) async fn db(world: &mut PbaWorld) -> &PgPool {
 }
 
 /// The `transactions` rows of the scenario's last hold, as a `WHERE` column
-/// and value: a deposit is one row, found by id; the legs of a transfer or a
-/// refund share a correlation_id.
+/// and value: a deposit or a withdrawal is one row, found by id; the legs of
+/// a transfer or a refund share a correlation_id.
 fn hold_rows_filter(world: &PbaWorld, hold: &str) -> (&'static str, Uuid) {
     let (column, id) = match hold {
         "deposit" => ("id", world.last_deposit_id.as_deref()),
@@ -72,6 +72,7 @@ fn hold_rows_filter(world: &PbaWorld, hold: &str) -> (&'static str, Uuid) {
             "correlation_id",
             world.last_refund_correlation_id.as_deref(),
         ),
+        "withdrawal" => ("id", world.last_withdrawal.as_ref().map(|w| w.id.as_str())),
         other => panic!("Unknown hold kind {other:?}"),
     };
     let id = id.unwrap_or_else(|| panic!("No {hold} recorded"));
@@ -105,7 +106,7 @@ async fn reset_hold_rows(world: &mut PbaWorld, hold: &str, timeout_seconds: i32)
 /// reach. TigerBeetle still has the hold expired, so the next post or void
 /// learns of the expiry from TigerBeetle, not from the rows.
 #[when(
-    regex = r"^the poller has not yet recorded the expiry of the (deposit|transfer|refund) hold$"
+    regex = r"^the poller has not yet recorded the expiry of the (deposit|transfer|refund|withdrawal) hold$"
 )]
 async fn poller_has_not_recorded_expiry(world: &mut PbaWorld, hold: String) {
     reset_hold_rows(world, &hold, TIMEOUT_THE_POLLER_IGNORES_SECONDS).await;
@@ -114,13 +115,13 @@ async fn poller_has_not_recorded_expiry(world: &mut PbaWorld, hold: String) {
 /// Simulates a post whose PG write was lost: TigerBeetle has the hold posted,
 /// but its rows say `pending`.
 #[when(
-    regex = r"^the (deposit|transfer|refund) hold's rows are put back to pending with timeout (\d+) seconds?$"
+    regex = r"^the (deposit|transfer|refund|withdrawal) hold's rows are put back to pending with timeout (\d+) seconds?$"
 )]
 async fn hold_rows_back_to_pending(world: &mut PbaWorld, hold: String, timeout_seconds: i32) {
     reset_hold_rows(world, &hold, timeout_seconds).await;
 }
 
-#[then(regex = r#"^the (deposit|transfer|refund) hold has (\d+) rows?, all "([^"]*)"$"#)]
+#[then(regex = r#"^the (deposit|transfer|refund|withdrawal) hold has (\d+) rows?, all "([^"]*)"$"#)]
 async fn hold_rows_all_have_status(
     world: &mut PbaWorld,
     hold: String,
