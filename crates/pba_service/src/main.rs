@@ -249,6 +249,7 @@ async fn main() {
         Arc::clone(&pb_account_repo),
         Arc::clone(&ledger_repo),
         Arc::clone(&transaction_repo),
+        config.default_pending_timeout_seconds,
     ));
     let pb_payment_service = Arc::new(PbPaymentService::new(
         Arc::clone(&pb_account_repo),

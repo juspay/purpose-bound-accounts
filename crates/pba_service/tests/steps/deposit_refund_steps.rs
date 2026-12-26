@@ -1,9 +1,11 @@
-//! Deposit refund steps: refunds of the scenario's last deposit, and the
-//! funding source a refund returns money to.
+//! Deposit refund steps: refunds of the scenario's last deposit, their post
+//! and void, and the funding source a refund returns money to.
 
 use cucumber::{then, when};
 use pba_client::error::{ProvideErrorMetadata, SdkError};
+use pba_client::operation::post_pb_account_deposit_refund::PostPbAccountDepositRefundOutput;
 use pba_client::operation::refund_pb_account_deposit::RefundPbAccountDepositOutput;
+use pba_client::operation::void_pb_account_deposit_refund::VoidPbAccountDepositRefundOutput;
 use pba_client::types::TransactionSummary;
 use uuid::Uuid;
 
@@ -51,17 +53,27 @@ fn refund_id(world: &PbaWorld) -> String {
     last_refund(world).id.clone()
 }
 
-/// The refund a deposit refund request answers with, as a scenario records
-/// it.
-impl From<RefundPbAccountDepositOutput> for DepositRefundResult {
-    fn from(out: RefundPbAccountDepositOutput) -> Self {
-        Self {
-            id: out.refund_id().to_string(),
-            status: out.status().to_string(),
-            remaining: out.remaining_refundable(),
+/// The refund each deposit refund operation answers with, as a scenario
+/// records it.
+macro_rules! deposit_refund_result_from {
+    ($($output:ty),+) => {$(
+        impl From<$output> for DepositRefundResult {
+            fn from(out: $output) -> Self {
+                Self {
+                    id: out.refund_id().to_string(),
+                    status: out.status().to_string(),
+                    remaining: out.remaining_refundable(),
+                }
+            }
         }
-    }
+    )+};
 }
+
+deposit_refund_result_from!(
+    RefundPbAccountDepositOutput,
+    PostPbAccountDepositRefundOutput,
+    VoidPbAccountDepositRefundOutput
+);
 
 /// Records what a deposit refund request answered: the refund, or the error.
 fn record<O, E, R>(world: &mut PbaWorld, answer: Result<O, SdkError<E, R>>)
@@ -84,6 +96,8 @@ where
 /// What a refund request carries besides its amount.
 #[derive(Default)]
 struct RefundOptions {
+    pending: bool,
+    timeout_seconds: Option<i32>,
     description: Option<String>,
     key: Option<String>,
 }
@@ -97,6 +111,8 @@ async fn refund(world: &mut PbaWorld, amount: i64, options: RefundOptions) {
         .account_id(pb_id(world))
         .deposit_id(deposit_id(world))
         .amount(amount)
+        .pending(options.pending)
+        .set_timeout_seconds(options.timeout_seconds)
         .set_description(options.description)
         .set_idempotency_key(options.key)
         .send()
@@ -118,6 +134,39 @@ async fn refund_last_deposit_with_key(world: &mut PbaWorld, amount: i64, key: St
     refund(world, amount, options).await;
 }
 
+#[when(regex = r"^I place a hold to refund (\d+) paisa of the last deposit$")]
+async fn hold_refund_of_last_deposit(world: &mut PbaWorld, amount: i64) {
+    let options = RefundOptions {
+        pending: true,
+        ..RefundOptions::default()
+    };
+    refund(world, amount, options).await;
+}
+
+#[when(
+    regex = r"^I (?:attempt to )?place a hold to refund (\d+) paisa of the last deposit with timeout (\d+) seconds?$"
+)]
+async fn hold_refund_with_timeout(world: &mut PbaWorld, amount: i64, timeout_seconds: i32) {
+    let options = RefundOptions {
+        pending: true,
+        timeout_seconds: Some(timeout_seconds),
+        ..RefundOptions::default()
+    };
+    refund(world, amount, options).await;
+}
+
+/// A refund that is not a hold but names a hold timeout.
+#[when(
+    regex = r"^I attempt to refund (\d+) paisa of the last deposit at once with timeout (\d+) seconds?$"
+)]
+async fn refund_at_once_with_timeout(world: &mut PbaWorld, amount: i64, timeout_seconds: i32) {
+    let options = RefundOptions {
+        timeout_seconds: Some(timeout_seconds),
+        ..RefundOptions::default()
+    };
+    refund(world, amount, options).await;
+}
+
 /// A description of `length` characters, each two bytes long in UTF-8, so
 /// the limit is seen to count characters.
 #[when(
@@ -129,6 +178,49 @@ async fn refund_with_description_of(world: &mut PbaWorld, amount: i64, length: u
         ..RefundOptions::default()
     };
     refund(world, amount, options).await;
+}
+
+/// What a step asks of the last deposit refund.
+#[derive(Debug, Clone, Copy)]
+enum Resolution {
+    Post,
+    Void,
+}
+
+/// Posts or voids the last deposit refund; records the refund or the error.
+async fn resolve(world: &mut PbaWorld, resolution: Resolution) {
+    let client = world.client.clone();
+    let (account, refund) = (pb_id(world), refund_id(world));
+    match resolution {
+        Resolution::Post => {
+            let answer = client
+                .post_pb_account_deposit_refund()
+                .account_id(account)
+                .refund_id(refund)
+                .send()
+                .await;
+            record(world, answer);
+        }
+        Resolution::Void => {
+            let answer = client
+                .void_pb_account_deposit_refund()
+                .account_id(account)
+                .refund_id(refund)
+                .send()
+                .await;
+            record(world, answer);
+        }
+    }
+}
+
+#[when(regex = r"^I (?:attempt to )?post the deposit refund$")]
+async fn post_deposit_refund(world: &mut PbaWorld) {
+    resolve(world, Resolution::Post).await;
+}
+
+#[when(regex = r"^I (?:attempt to )?void the deposit refund$")]
+async fn void_deposit_refund(world: &mut PbaWorld) {
+    resolve(world, Resolution::Void).await;
 }
 
 /// Sends `count` refunds of `amount` of the last deposit at once, each with
@@ -338,6 +430,14 @@ async fn transactions_include_refund(world: &mut PbaWorld) {
         Some(deposit_id(world).as_str()),
         "the listed refund names its deposit"
     );
+}
+
+/// Reads the refund's status from the account's transaction list, so no post
+/// or void request is made.
+#[then(regex = r#"^the deposit refund is listed as "([^"]*)"$"#)]
+async fn deposit_refund_listed_as(world: &mut PbaWorld, expected: String) {
+    let row = listed_refund(world).await;
+    assert_eq!(row.status().as_str(), expected, "listed status");
 }
 
 #[then("all concurrent deposit refunds return one deposit refund")]

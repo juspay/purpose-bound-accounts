@@ -56,7 +56,7 @@ pub enum AppError {
         deposit_id: String,
         reason: NotRefundable,
     },
-    /// The deposit's refunds add up to its whole amount.
+    /// The deposit's pending and posted refunds add up to its whole amount.
     DepositFullyRefunded(String),
     /// An idempotency key was reused for a different request. The message
     /// names the key and what differs.

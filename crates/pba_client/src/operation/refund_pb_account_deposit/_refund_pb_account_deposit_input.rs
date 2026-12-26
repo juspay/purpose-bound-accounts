@@ -9,6 +9,10 @@ pub struct RefundPbAccountDepositInput  {
     pub deposit_id: ::std::option::Option<::std::string::String>,
     /// Monetary amount in the smallest currency unit (e.g., paise for INR).
     pub amount: ::std::option::Option<i64>,
+    #[allow(missing_docs)] // documentation missing in model
+    pub pending: ::std::option::Option<bool>,
+    /// Seconds until the hold expires, from 1 to 2147483647; only with `pending: true`. Defaults to the service's hold timeout.
+    pub timeout_seconds: ::std::option::Option<i32>,
     /// At most 256 characters.
     pub description: ::std::option::Option<::std::string::String>,
     #[allow(missing_docs)] // documentation missing in model
@@ -28,6 +32,14 @@ impl  RefundPbAccountDepositInput  {
     /// Monetary amount in the smallest currency unit (e.g., paise for INR).
     pub fn amount(&self) -> ::std::option::Option<i64> {
         self.amount
+    }
+    #[allow(missing_docs)] // documentation missing in model
+    pub fn pending(&self) -> ::std::option::Option<bool> {
+        self.pending
+    }
+    /// Seconds until the hold expires, from 1 to 2147483647; only with `pending: true`. Defaults to the service's hold timeout.
+    pub fn timeout_seconds(&self) -> ::std::option::Option<i32> {
+        self.timeout_seconds
     }
     /// At most 256 characters.
     pub fn description(&self) -> ::std::option::Option<&str> {
@@ -56,6 +68,8 @@ pub struct RefundPbAccountDepositInputBuilder {
     pub(crate) account_id: ::std::option::Option<::std::string::String>,
     pub(crate) deposit_id: ::std::option::Option<::std::string::String>,
     pub(crate) amount: ::std::option::Option<i64>,
+    pub(crate) pending: ::std::option::Option<bool>,
+    pub(crate) timeout_seconds: ::std::option::Option<i32>,
     pub(crate) description: ::std::option::Option<::std::string::String>,
     pub(crate) gateway_ref: ::std::option::Option<::std::string::String>,
     pub(crate) idempotency_key: ::std::option::Option<::std::string::String>,
@@ -102,6 +116,32 @@ impl RefundPbAccountDepositInputBuilder {
     /// Monetary amount in the smallest currency unit (e.g., paise for INR).
     pub fn get_amount(&self) -> &::std::option::Option<i64> {
         &self.amount
+    }
+    #[allow(missing_docs)] // documentation missing in model
+    pub fn pending(mut self, input: bool) -> Self {
+        self.pending = ::std::option::Option::Some(input);
+        self
+    }
+    #[allow(missing_docs)] // documentation missing in model
+    pub fn set_pending(mut self, input: ::std::option::Option<bool>) -> Self {
+        self.pending = input; self
+    }
+    #[allow(missing_docs)] // documentation missing in model
+    pub fn get_pending(&self) -> &::std::option::Option<bool> {
+        &self.pending
+    }
+    /// Seconds until the hold expires, from 1 to 2147483647; only with `pending: true`. Defaults to the service's hold timeout.
+    pub fn timeout_seconds(mut self, input: i32) -> Self {
+        self.timeout_seconds = ::std::option::Option::Some(input);
+        self
+    }
+    /// Seconds until the hold expires, from 1 to 2147483647; only with `pending: true`. Defaults to the service's hold timeout.
+    pub fn set_timeout_seconds(mut self, input: ::std::option::Option<i32>) -> Self {
+        self.timeout_seconds = input; self
+    }
+    /// Seconds until the hold expires, from 1 to 2147483647; only with `pending: true`. Defaults to the service's hold timeout.
+    pub fn get_timeout_seconds(&self) -> &::std::option::Option<i32> {
+        &self.timeout_seconds
     }
     /// At most 256 characters.
     pub fn description(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
@@ -151,6 +191,10 @@ impl RefundPbAccountDepositInputBuilder {
                 deposit_id: self.deposit_id
                 ,
                 amount: self.amount
+                ,
+                pending: self.pending
+                ,
+                timeout_seconds: self.timeout_seconds
                 ,
                 description: self.description
                 ,

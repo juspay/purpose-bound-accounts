@@ -505,6 +505,11 @@ impl From<crate::service::pb_payment_service::RefundResult> for RefundResponse {
 #[derive(Debug, Deserialize)]
 pub struct RefundDepositRequest {
     pub amount: u64,
+    #[serde(default)]
+    pub pending: bool,
+    /// Wider than a timeout can be, so an out-of-range value reaches the
+    /// range check (`Settlement::try_new`, 400) instead of failing to parse.
+    pub timeout_seconds: Option<i64>,
     pub description: Option<String>,
     pub gateway_ref: Option<String>,
     pub idempotency_key: Option<String>,
@@ -540,6 +545,27 @@ impl From<crate::service::deposit_refund_service::DepositRefundResult> for Depos
             status: r.status.as_str().to_string(),
             gateway_ref: r.gateway_ref,
             created_at: r.created_at,
+        }
+    }
+}
+
+#[cfg(test)]
+mod refund_deposit_request_tests {
+    use super::RefundDepositRequest;
+
+    #[test]
+    fn a_timeout_out_of_range_still_parses_so_the_range_check_answers() {
+        for (json, expected) in [
+            (
+                r#"{"amount": 100, "timeout_seconds": 3000000000}"#,
+                3_000_000_000,
+            ),
+            (r#"{"amount": 100, "timeout_seconds": 0}"#, 0),
+            (r#"{"amount": 100, "timeout_seconds": -5}"#, -5),
+        ] {
+            let request: RefundDepositRequest =
+                serde_json::from_str(json).unwrap_or_else(|e| panic!("{json} did not parse: {e}"));
+            assert_eq!(request.timeout_seconds, Some(expected), "{json}");
         }
     }
 }

@@ -3,7 +3,7 @@
 #[non_exhaustive]
 #[derive(::std::clone::Clone, ::std::cmp::PartialEq, ::std::fmt::Debug)]
 pub struct RefundPbAccountDepositOutput  {
-    #[allow(missing_docs)] // documentation missing in model
+    /// Post or void a pending refund with this id.
     pub refund_id: ::std::string::String,
     #[allow(missing_docs)] // documentation missing in model
     pub original_deposit_id: ::std::string::String,
@@ -17,9 +17,9 @@ pub struct RefundPbAccountDepositOutput  {
     pub amount: i64,
     /// The deposit's amount.
     pub original_amount: i64,
-    /// What is left to refund of the deposit after this refund. A replay reports what is left now.
+    /// What is left to refund of the deposit after this refund. A replay, a post or a void reports what is left now.
     pub remaining_refundable: i64,
-    /// `posted`.
+    /// `pending`, `posted` or `voided`.
     pub status: ::std::string::String,
     #[allow(missing_docs)] // documentation missing in model
     pub gateway_ref: ::std::option::Option<::std::string::String>,
@@ -27,7 +27,7 @@ pub struct RefundPbAccountDepositOutput  {
     pub created_at: ::aws_smithy_types::DateTime,
 }
 impl  RefundPbAccountDepositOutput  {
-    #[allow(missing_docs)] // documentation missing in model
+    /// Post or void a pending refund with this id.
     pub fn refund_id(&self) -> &str {
         use std::ops::Deref; self.refund_id.deref()
     }
@@ -55,11 +55,11 @@ impl  RefundPbAccountDepositOutput  {
     pub fn original_amount(&self) -> i64 {
         self.original_amount
     }
-    /// What is left to refund of the deposit after this refund. A replay reports what is left now.
+    /// What is left to refund of the deposit after this refund. A replay, a post or a void reports what is left now.
     pub fn remaining_refundable(&self) -> i64 {
         self.remaining_refundable
     }
-    /// `posted`.
+    /// `pending`, `posted` or `voided`.
     pub fn status(&self) -> &str {
         use std::ops::Deref; self.status.deref()
     }
@@ -96,17 +96,17 @@ pub struct RefundPbAccountDepositOutputBuilder {
     pub(crate) created_at: ::std::option::Option<::aws_smithy_types::DateTime>,
 }
 impl RefundPbAccountDepositOutputBuilder {
-    #[allow(missing_docs)] // documentation missing in model
+    /// Post or void a pending refund with this id.
     /// This field is required.
     pub fn refund_id(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
         self.refund_id = ::std::option::Option::Some(input.into());
         self
     }
-    #[allow(missing_docs)] // documentation missing in model
+    /// Post or void a pending refund with this id.
     pub fn set_refund_id(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
         self.refund_id = input; self
     }
-    #[allow(missing_docs)] // documentation missing in model
+    /// Post or void a pending refund with this id.
     pub fn get_refund_id(&self) -> &::std::option::Option<::std::string::String> {
         &self.refund_id
     }
@@ -194,31 +194,31 @@ impl RefundPbAccountDepositOutputBuilder {
     pub fn get_original_amount(&self) -> &::std::option::Option<i64> {
         &self.original_amount
     }
-    /// What is left to refund of the deposit after this refund. A replay reports what is left now.
+    /// What is left to refund of the deposit after this refund. A replay, a post or a void reports what is left now.
     /// This field is required.
     pub fn remaining_refundable(mut self, input: i64) -> Self {
         self.remaining_refundable = ::std::option::Option::Some(input);
         self
     }
-    /// What is left to refund of the deposit after this refund. A replay reports what is left now.
+    /// What is left to refund of the deposit after this refund. A replay, a post or a void reports what is left now.
     pub fn set_remaining_refundable(mut self, input: ::std::option::Option<i64>) -> Self {
         self.remaining_refundable = input; self
     }
-    /// What is left to refund of the deposit after this refund. A replay reports what is left now.
+    /// What is left to refund of the deposit after this refund. A replay, a post or a void reports what is left now.
     pub fn get_remaining_refundable(&self) -> &::std::option::Option<i64> {
         &self.remaining_refundable
     }
-    /// `posted`.
+    /// `pending`, `posted` or `voided`.
     /// This field is required.
     pub fn status(mut self, input: impl ::std::convert::Into<::std::string::String>) -> Self {
         self.status = ::std::option::Option::Some(input.into());
         self
     }
-    /// `posted`.
+    /// `pending`, `posted` or `voided`.
     pub fn set_status(mut self, input: ::std::option::Option<::std::string::String>) -> Self {
         self.status = input; self
     }
-    /// `posted`.
+    /// `pending`, `posted` or `voided`.
     pub fn get_status(&self) -> &::std::option::Option<::std::string::String> {
         &self.status
     }

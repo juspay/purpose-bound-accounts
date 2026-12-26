@@ -330,6 +330,20 @@ if builder.status.is_none() { builder.status = Some(Default::default()) }
                 builder
             }
 
+pub(crate) fn post_pb_account_deposit_refund_output_output_correct_errors(mut builder: crate::operation::post_pb_account_deposit_refund::builders::PostPbAccountDepositRefundOutputBuilder) -> crate::operation::post_pb_account_deposit_refund::builders::PostPbAccountDepositRefundOutputBuilder {
+                if builder.refund_id.is_none() { builder.refund_id = Some(Default::default()) }
+if builder.original_deposit_id.is_none() { builder.original_deposit_id = Some(Default::default()) }
+if builder.account_id.is_none() { builder.account_id = Some(Default::default()) }
+if builder.pool.is_none() { builder.pool = Some(Default::default()) }
+if builder.funding_type.is_none() { builder.funding_type = Some(Default::default()) }
+if builder.amount.is_none() { builder.amount = Some(Default::default()) }
+if builder.original_amount.is_none() { builder.original_amount = Some(Default::default()) }
+if builder.remaining_refundable.is_none() { builder.remaining_refundable = Some(Default::default()) }
+if builder.status.is_none() { builder.status = Some(Default::default()) }
+if builder.created_at.is_none() { builder.created_at = Some(::aws_smithy_types::DateTime::from_fractional_secs(0, 0_f64)) }
+                builder
+            }
+
 pub(crate) fn post_pb_account_refund_output_output_correct_errors(mut builder: crate::operation::post_pb_account_refund::builders::PostPbAccountRefundOutputBuilder) -> crate::operation::post_pb_account_refund::builders::PostPbAccountRefundOutputBuilder {
                 if builder.refund_id.is_none() { builder.refund_id = Some(Default::default()) }
 if builder.original_payment_id.is_none() { builder.original_payment_id = Some(Default::default()) }
@@ -531,6 +545,20 @@ if builder.account_id.is_none() { builder.account_id = Some(Default::default()) 
 if builder.amount.is_none() { builder.amount = Some(Default::default()) }
 if builder.pool.is_none() { builder.pool = Some(Default::default()) }
 if builder.status.is_none() { builder.status = Some(Default::default()) }
+                builder
+            }
+
+pub(crate) fn void_pb_account_deposit_refund_output_output_correct_errors(mut builder: crate::operation::void_pb_account_deposit_refund::builders::VoidPbAccountDepositRefundOutputBuilder) -> crate::operation::void_pb_account_deposit_refund::builders::VoidPbAccountDepositRefundOutputBuilder {
+                if builder.refund_id.is_none() { builder.refund_id = Some(Default::default()) }
+if builder.original_deposit_id.is_none() { builder.original_deposit_id = Some(Default::default()) }
+if builder.account_id.is_none() { builder.account_id = Some(Default::default()) }
+if builder.pool.is_none() { builder.pool = Some(Default::default()) }
+if builder.funding_type.is_none() { builder.funding_type = Some(Default::default()) }
+if builder.amount.is_none() { builder.amount = Some(Default::default()) }
+if builder.original_amount.is_none() { builder.original_amount = Some(Default::default()) }
+if builder.remaining_refundable.is_none() { builder.remaining_refundable = Some(Default::default()) }
+if builder.status.is_none() { builder.status = Some(Default::default()) }
+if builder.created_at.is_none() { builder.created_at = Some(::aws_smithy_types::DateTime::from_fractional_secs(0, 0_f64)) }
                 builder
             }
 

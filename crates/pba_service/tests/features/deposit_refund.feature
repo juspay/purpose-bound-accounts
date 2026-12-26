@@ -1,7 +1,8 @@
 Feature: Deposit refunds
   A posted deposit can be refunded to where it came from, in whole or in
   parts, more than once, until its whole amount is refunded. A refund debits
-  the deposit's pool and credits its funding source.
+  the deposit's pool and credits its funding source. Pending and posted
+  refunds count toward the amount refunded; a voided one frees its amount.
 
   @api
   Scenario: A full deposit refund returns the money to the self funding source
@@ -77,6 +78,60 @@ Feature: Deposit refunds
     And the self contribution should be 1000
 
   @api
+  Scenario: A pending deposit refund holds the money until it is posted
+    Given a "health" account exists for holder "dr-hal-01" with origin IFSC "HDFC0037008" and account number "9037008001"
+    When I deposit 5000 from IFSC "HDFC0037008" account "9037008001"
+    And I note the self funding source's refunds
+    And I place a hold to refund 2000 paisa of the last deposit
+    Then the deposit refund is "pending"
+    And the deposit refund leaves 3000 to refund
+    And the self contribution should be 5000
+    And the available self should be 3000
+    And the self funding source got 0 paisa back
+    When I post the deposit refund
+    Then the deposit refund is "posted"
+    And the self contribution should be 3000
+    And the available self should be 3000
+    And the self funding source got 2000 paisa back
+    When I post the deposit refund
+    Then the deposit refund is "posted"
+    When I attempt to void the deposit refund
+    Then the refund fails with "TransactionNotPending"
+
+  @api
+  Scenario: A voided pending deposit refund frees its amount
+    Given a "health" account exists for holder "dr-ivy-01" with origin IFSC "HDFC0037009" and account number "9037009001"
+    When I deposit 2000 from IFSC "HDFC0037009" account "9037009001"
+    And I place a hold to refund 1500 paisa of the last deposit
+    And I attempt to refund 1000 paisa of the last deposit
+    Then the refund fails with "RefundAmountInvalid"
+    And the refund error remaining field is 500
+    When I void the deposit refund
+    Then the deposit refund is "voided"
+    And the deposit refund leaves 2000 to refund
+    And the available self should be 2000
+    When I refund 2000 paisa of the last deposit
+    Then the deposit refund is "posted"
+    And the deposit refund leaves 0 to refund
+    And the self contribution should be 0
+
+  @api
+  Scenario: A pending deposit refund that times out is voided and frees its amount
+    Given a "health" account exists for holder "dr-jay-01" with origin IFSC "HDFC0037010" and account number "9037010001"
+    When I deposit 2000 from IFSC "HDFC0037010" account "9037010001"
+    And I place a hold to refund 1500 paisa of the last deposit with timeout 1 second
+    And I wait 3 seconds for the timeout poller
+    Then the deposit refund is listed as "voided"
+    And the available self should be 2000
+    When I attempt to post the deposit refund
+    Then the refund fails with "TransactionNotPending"
+    When I void the deposit refund
+    Then the deposit refund is "voided"
+    And the deposit refund leaves 2000 to refund
+    And the available self should be 2000
+    And the self contribution should be 2000
+
+  @api
   Scenario: A deposit refund of the PB-side leg of a transfer is refused: reverse the transfer instead
     Given a normal account exists for holder "dr-kit-01"
     And the normal account has balance 5000
@@ -114,6 +169,29 @@ Feature: Deposit refunds
     When I deposit 5000 from IFSC "HDFC0037014" account "9037014001"
     And the PB account's status is set to "closed" directly in the database
     And I attempt to refund 1000 paisa of the last deposit
+    Then the operation is refused
+
+  @api
+  Scenario Outline: Posting a pending deposit refund when the account is <status>
+    Given a "health" account exists for holder "dr-oli-01" with origin IFSC "HDFC0037015" and account number "9037015001"
+    When I deposit 5000 from IFSC "HDFC0037015" account "9037015001"
+    And I place a hold to refund 1000 paisa of the last deposit
+    And I set the PB account status to "<status>"
+    And I attempt to post the deposit refund
+    Then the operation is allowed
+
+    Examples:
+      | status   |
+      | settling |
+      | frozen   |
+
+  @api
+  Scenario: Posting a pending deposit refund on an account closed before the close rules is refused
+    Given a "health" account exists for holder "dr-pam-01" with origin IFSC "HDFC0037016" and account number "9037016001"
+    When I deposit 5000 from IFSC "HDFC0037016" account "9037016001"
+    And I place a hold to refund 1000 paisa of the last deposit
+    And the PB account's status is set to "closed" directly in the database
+    And I attempt to post the deposit refund
     Then the operation is refused
 
   @api
@@ -162,6 +240,24 @@ Feature: Deposit refunds
     And 20 concurrent refunds of 1000 paisa with idempotency key "dr-key-uma-1" are attempted on the last deposit
     Then all concurrent deposit refunds return one deposit refund
     And the self contribution should be 4000
+
+  @api
+  Scenario: A deposit refund hold with a timeout of 0 seconds is refused
+    Given a "health" account exists for holder "dr-vic-01" with origin IFSC "HDFC0037022" and account number "9037022001"
+    When I deposit 2000 from IFSC "HDFC0037022" account "9037022001"
+    And I attempt to place a hold to refund 1000 paisa of the last deposit with timeout 0 seconds
+    Then the refund fails with "Validation"
+    And the error message contains "timeout_seconds"
+    And the available self should be 2000
+
+  @api
+  Scenario: A deposit refund that is not a hold but names a timeout is refused
+    Given a "health" account exists for holder "dr-wes-01" with origin IFSC "HDFC0037023" and account number "9037023001"
+    When I deposit 2000 from IFSC "HDFC0037023" account "9037023001"
+    And I attempt to refund 1000 paisa of the last deposit at once with timeout 60 seconds
+    Then the refund fails with "Validation"
+    And the error message contains "only valid when pending=true"
+    And the self contribution should be 2000
 
   @api
   Scenario: A deposit refund description is capped at 256 characters

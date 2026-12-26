@@ -1,13 +1,14 @@
 //! Deposit refunds: a posted deposit goes back to where it came from, in
-//! whole or in parts, more than once.
+//! whole or in parts, more than once, behind an optional hold.
 //!
 //! A refund is one `transactions` row (`type=deposit`, `direction=outbound`,
 //! the deposit's `pool` and `funding_type`, `reverses_transaction_id` = the
 //! deposit, `correlation_id` = its own id) and one TigerBeetle transfer, code
 //! 150, from the deposit's pool to its funding source; the row records the
-//! transfer's id. Refunds of one deposit are checked one at a time, under a
-//! row lock on the deposit, as payment refunds and transfer reversals are.
-//! What may be refunded is decided in `service::deposit_refund`.
+//! transfer's id, pending or posted. Refunds of one deposit are checked one
+//! at a time, under a row lock on the deposit, as payment refunds and
+//! transfer reversals are. What may be refunded is decided in
+//! `service::deposit_refund`.
 
 use std::sync::Arc;
 
@@ -17,13 +18,14 @@ use uuid::Uuid;
 use crate::domain::account::Operation;
 use crate::domain::account_kind::AccountKind;
 use crate::domain::transaction::{
-    TransactionDirection, TransactionRecord, TransactionStatus, TransactionType,
+    Settlement, TransactionDirection, TransactionRecord, TransactionStatus, TransactionType,
 };
 use crate::error::AppError;
 use crate::repository::ledger_repo::{LedgerRepo, DEPOSIT_REFUND_CODE};
 use crate::repository::pb_account_repo::PbAccountRepo;
 use crate::repository::transaction_repo::TransactionRepo;
 use crate::service::deposit_refund::{check_description, remaining_after, RefundRoute};
+use crate::service::hold::{check_row, plan_hold_update, HoldAction, HoldUpdate, RowCheck};
 use crate::service::idempotency::{check_replay, ensure_refund_row, ReplayFingerprint};
 
 /// A deposit refund as the API returns it.
@@ -39,7 +41,7 @@ pub struct DepositRefundResult {
     pub amount: u64,
     pub original_amount: u64,
     /// What is left to refund of the deposit: after this refund when it is
-    /// made, now for a replay.
+    /// made, now for a replay, a post or a void.
     pub remaining_refundable: u64,
     pub status: TransactionStatus,
     pub gateway_ref: Option<String>,
@@ -83,6 +85,8 @@ pub struct RefundRequest<'a> {
     pub account_id: Uuid,
     pub deposit_id: Uuid,
     pub amount: u64,
+    /// At once, or behind a hold (see `Settlement::try_new`).
+    pub settlement: Settlement,
     pub description: Option<&'a str>,
     pub gateway_ref: Option<&'a str>,
     pub idempotency_key: Option<&'a str>,
@@ -110,6 +114,7 @@ pub struct DepositRefundService {
     pub account_repo: Arc<PbAccountRepo>,
     pub ledger_repo: Arc<LedgerRepo>,
     pub transaction_repo: Arc<TransactionRepo>,
+    pub default_timeout_seconds: u32,
 }
 
 impl DepositRefundService {
@@ -117,17 +122,20 @@ impl DepositRefundService {
         account_repo: Arc<PbAccountRepo>,
         ledger_repo: Arc<LedgerRepo>,
         transaction_repo: Arc<TransactionRepo>,
+        default_timeout_seconds: u32,
     ) -> Self {
         Self {
             account_repo,
             ledger_repo,
             transaction_repo,
+            default_timeout_seconds,
         }
     }
 
     /// Refunds `request.amount` of the posted deposit `request.deposit_id` on
-    /// the PB account `request.account_id`, at once. A description over 256
-    /// characters is `Validation`.
+    /// the PB account `request.account_id`: at once, or behind a hold that
+    /// expires after the request's timeout (default: the service's). A
+    /// description over 256 characters is `Validation`.
     pub async fn refund_deposit(
         &self,
         request: RefundRequest<'_>,
@@ -222,7 +230,8 @@ impl DepositRefundService {
             .await?;
         account.check_status_for(Operation::DepositRefund)?;
 
-        // Step 6: what is left to refund, summed under the lock.
+        // Step 6: what is left to refund, summed under the lock. Pending and
+        // posted refunds count; a voided one frees its amount.
         let already_refunded = self
             .transaction_repo
             .sum_reversals_of_in_tx(tx, deposit.id)
@@ -237,6 +246,97 @@ impl DepositRefundService {
         }))
     }
 
+    pub async fn post_refund(
+        &self,
+        account_id: Uuid,
+        refund_id: Uuid,
+    ) -> Result<DepositRefundResult, AppError> {
+        self.resolve(account_id, refund_id, HoldAction::Post).await
+    }
+
+    pub async fn void_refund(
+        &self,
+        account_id: Uuid,
+        refund_id: Uuid,
+    ) -> Result<DepositRefundResult, AppError> {
+        self.resolve(account_id, refund_id, HoldAction::Void).await
+    }
+
+    /// Posts or voids the refund `refund_id` under a lock on its row, and
+    /// writes the state TigerBeetle reports. The row is checked before the
+    /// account: a refund already in the asked state answers as it is, one in
+    /// the other final state answers `TransactionNotPending`, whatever the
+    /// account's status now. A post of an expired hold is
+    /// `TransactionNotPending` too.
+    async fn resolve(
+        &self,
+        account_id: Uuid,
+        refund_id: Uuid,
+        action: HoldAction,
+    ) -> Result<DepositRefundResult, AppError> {
+        let mut tx = self.transaction_repo.pool().begin().await?;
+        let row = self
+            .transaction_repo
+            .get_by_id_for_update(&mut tx, refund_id, account_id)
+            .await?;
+        if !row.is_deposit_refund() {
+            return Err(AppError::TransactionNotFound(refund_id.to_string()));
+        }
+        let status = match check_row(row.status, action, TransactionType::Deposit.posted_status()) {
+            RowCheck::AlreadyDone => row.status,
+            RowCheck::Conflict => {
+                return Err(AppError::TransactionNotPending(refund_id.to_string()));
+            }
+            RowCheck::Pending => {
+                let update = self.resolve_pending(&mut tx, &row, action).await?;
+                if update.conflict {
+                    tx.commit().await?;
+                    return Err(AppError::TransactionNotPending(refund_id.to_string()));
+                }
+                update.row_status
+            }
+        };
+        tx.commit().await?;
+        tracing::info!(
+            refund_id = %refund_id,
+            account_id = %account_id,
+            action = ?action,
+            status = status.as_str(),
+            "Deposit refund resolved"
+        );
+        self.result_for(TransactionRecord { status, ..row }).await
+    }
+
+    /// Posts or voids the pending refund `row` in TigerBeetle and writes the
+    /// state it reports in `tx`. The account, read on `tx`'s connection, must
+    /// allow hold resolution (not closed).
+    async fn resolve_pending(
+        &self,
+        tx: &mut PgTransaction<'_, Postgres>,
+        row: &TransactionRecord,
+        action: HoldAction,
+    ) -> Result<HoldUpdate, AppError> {
+        self.account_repo
+            .get_account_in_tx(tx, row.account_id)
+            .await?
+            .check_status_for(Operation::PostOrVoidHold)?;
+        if row.tb_transfer_id == 0 {
+            return Err(AppError::DatabaseError(format!(
+                "deposit refund {} has no TigerBeetle transfer",
+                row.id
+            )));
+        }
+        let resolution = self
+            .ledger_repo
+            .resolve_hold(row.tb_transfer_id, action)
+            .await?;
+        let update = plan_hold_update(action, resolution, TransactionType::Deposit.posted_status());
+        self.transaction_repo
+            .update_status_in_tx(tx, row.id, update.row_status)
+            .await?;
+        Ok(update)
+    }
+
     /// Inserts the refund's row and moves the money in TigerBeetle inside
     /// `tx`, then records the transfer's id on the row and commits. Any error
     /// drops `tx`, which rolls the row back.
@@ -246,8 +346,11 @@ impl DepositRefundService {
         checked: &Checked,
         request: &RefundRequest<'_>,
     ) -> Result<TransactionRecord, AppError> {
-        let row = self.insert_row(&mut tx, checked, request).await?;
-        let tb_transfer_id = self.move_money(checked, request.amount).await?;
+        let timeout = request
+            .settlement
+            .timeout_seconds(self.default_timeout_seconds);
+        let row = self.insert_row(&mut tx, checked, request, timeout).await?;
+        let tb_transfer_id = self.move_money(checked, request.amount, timeout).await?;
         // TigerBeetle has moved the money: a failure from here leaves the
         // transfer with no row, and a retry would refund again.
         if let Err(e) = self.commit_row(tx, row.id, tb_transfer_id).await {
@@ -280,14 +383,16 @@ impl DepositRefundService {
         Ok(())
     }
 
-    /// The refund's row, in `tx`, posted. It carries the deposit's pool and
-    /// funding type, the link to the deposit, its own id as `correlation_id`,
-    /// and the request's key.
+    /// The refund's row, in `tx`: pending for a hold that times out after
+    /// `timeout`, posted otherwise. It carries the deposit's pool and funding
+    /// type, the link to the deposit, its own id as `correlation_id`, and the
+    /// request's key.
     async fn insert_row(
         &self,
         tx: &mut PgTransaction<'_, Postgres>,
         checked: &Checked,
         request: &RefundRequest<'_>,
+        timeout: Option<u32>,
     ) -> Result<TransactionRecord, AppError> {
         let refund_id = Uuid::now_v7();
         self.transaction_repo
@@ -297,14 +402,14 @@ impl DepositRefundService {
                 request.account_id,
                 AccountKind::Pb,
                 TransactionType::Deposit,
-                TransactionStatus::Posted,
+                request.settlement.row_status(),
                 request.amount,
                 Some(checked.route.pool()),
                 TransactionDirection::Outbound,
                 None,
                 None,
                 request.gateway_ref,
-                None,
+                timeout,
                 None,
                 None,
                 request.description,
@@ -318,15 +423,28 @@ impl DepositRefundService {
     }
 
     /// Debits the deposit's pool and credits its funding source in
-    /// TigerBeetle, code 150, with one posted transfer. Returns the
-    /// transfer's id. A pool that holds less is `InsufficientFunds` with what
-    /// it can give now.
-    async fn move_money(&self, checked: &Checked, amount: u64) -> Result<u128, AppError> {
+    /// TigerBeetle, code 150: a pending transfer when `timeout` is set, a
+    /// posted one otherwise. Returns the transfer's id. A pool that holds
+    /// less is `InsufficientFunds` with what it can give now.
+    async fn move_money(
+        &self,
+        checked: &Checked,
+        amount: u64,
+        timeout: Option<u32>,
+    ) -> Result<u128, AppError> {
         let (debit, credit) = (checked.debit, checked.route.sentinel());
-        let moved = self
-            .ledger_repo
-            .create_posted_transfer(debit, credit, amount, DEPOSIT_REFUND_CODE)
-            .await;
+        let moved = match timeout {
+            Some(timeout) => {
+                self.ledger_repo
+                    .create_pending_transfer(debit, credit, amount, DEPOSIT_REFUND_CODE, timeout)
+                    .await
+            }
+            None => {
+                self.ledger_repo
+                    .create_posted_transfer(debit, credit, amount, DEPOSIT_REFUND_CODE)
+                    .await
+            }
+        };
         match moved {
             Err(AppError::ExceedsBalance) => {
                 let available = self
