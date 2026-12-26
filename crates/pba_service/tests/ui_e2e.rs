@@ -160,6 +160,13 @@ impl UiWorld {
     }
 }
 
+/// The start of `content`, at most `max_chars` characters, for a failure
+/// message. It counts characters, not bytes, so it never cuts one in two
+/// (`₹` is three bytes).
+pub fn snippet(content: &str, max_chars: usize) -> String {
+    content.chars().take(max_chars).collect()
+}
+
 #[tokio::main]
 async fn main() {
     use cucumber::StatsWriter as _;
