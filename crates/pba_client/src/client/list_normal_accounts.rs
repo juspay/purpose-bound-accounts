@@ -2,10 +2,13 @@
 impl super::Client {
     /// Constructs a fluent builder for the [`ListNormalAccounts`](crate::operation::list_normal_accounts::builders::ListNormalAccountsFluentBuilder) operation.
                             ///
-                            /// - The fluent builder takes no input, just [`send`](crate::operation::list_normal_accounts::builders::ListNormalAccountsFluentBuilder::send) it.
+                            /// - The fluent builder is configurable:
+    ///   - [`holder_id(impl Into<String>)`](crate::operation::list_normal_accounts::builders::ListNormalAccountsFluentBuilder::holder_id) / [`set_holder_id(Option<String>)`](crate::operation::list_normal_accounts::builders::ListNormalAccountsFluentBuilder::set_holder_id):<br>required: **false**<br>Only this holder's accounts (exact match).<br>
+    ///   - [`offset(i64)`](crate::operation::list_normal_accounts::builders::ListNormalAccountsFluentBuilder::offset) / [`set_offset(Option<i64>)`](crate::operation::list_normal_accounts::builders::ListNormalAccountsFluentBuilder::set_offset):<br>required: **false**<br>Accounts to skip; default 0.<br>
+    ///   - [`limit(i64)`](crate::operation::list_normal_accounts::builders::ListNormalAccountsFluentBuilder::limit) / [`set_limit(Option<i64>)`](crate::operation::list_normal_accounts::builders::ListNormalAccountsFluentBuilder::set_limit):<br>required: **false**<br>Accounts to return at most: default 50, read as 1 to 100 as the transaction lists read theirs (0 as 1, more than 100 as 100). The output's `limit` is the one applied.<br>
                             /// - On success, responds with [`ListNormalAccountsOutput`](crate::operation::list_normal_accounts::ListNormalAccountsOutput) with field(s):
     ///   - [`accounts(Vec::<NormalAccountSummary>)`](crate::operation::list_normal_accounts::ListNormalAccountsOutput::accounts): (undocumented)
-    ///   - [`total(i64)`](crate::operation::list_normal_accounts::ListNormalAccountsOutput::total): (undocumented)
+    ///   - [`total(i64)`](crate::operation::list_normal_accounts::ListNormalAccountsOutput::total): All the accounts that match, over every page.
     ///   - [`offset(i64)`](crate::operation::list_normal_accounts::ListNormalAccountsOutput::offset): (undocumented)
     ///   - [`limit(i64)`](crate::operation::list_normal_accounts::ListNormalAccountsOutput::limit): (undocumented)
                             /// - On failure, responds with [`SdkError<ListNormalAccountsError>`](crate::operation::list_normal_accounts::ListNormalAccountsError)

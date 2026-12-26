@@ -13,6 +13,7 @@ impl super::Client {
     ///   - [`vpa(Option<String>)`](crate::operation::update_normal_account_status::UpdateNormalAccountStatusOutput::vpa): (undocumented)
     ///   - [`virtual_ifsc(Option<String>)`](crate::operation::update_normal_account_status::UpdateNormalAccountStatusOutput::virtual_ifsc): (undocumented)
     ///   - [`virtual_account_number(Option<String>)`](crate::operation::update_normal_account_status::UpdateNormalAccountStatusOutput::virtual_account_number): (undocumented)
+    ///   - [`label(Option<String>)`](crate::operation::update_normal_account_status::UpdateNormalAccountStatusOutput::label): Free text given at create; PBA never interprets it.
     ///   - [`kyc_tier(String)`](crate::operation::update_normal_account_status::UpdateNormalAccountStatusOutput::kyc_tier): (undocumented)
     ///   - [`status(String)`](crate::operation::update_normal_account_status::UpdateNormalAccountStatusOutput::status): (undocumented)
     ///   - [`created_at(DateTime)`](crate::operation::update_normal_account_status::UpdateNormalAccountStatusOutput::created_at): ISO 8601 date-time.

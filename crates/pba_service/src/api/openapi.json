@@ -807,8 +807,37 @@
         },
         "/normal-accounts": {
             "get": {
-                "description": "List all normal accounts.",
+                "description": "List normal accounts, newest first, a page at a time. With `holder_id`,\nonly that holder's accounts; a holder may have several. A page holds at\nmost 100 accounts: to read them all, page with `offset` until `total`.\nA negative `offset` or `limit` returns ValidationError.",
                 "operationId": "ListNormalAccounts",
+                "parameters": [
+                    {
+                        "name": "holder_id",
+                        "in": "query",
+                        "description": "Only this holder's accounts (exact match).",
+                        "schema": {
+                            "type": "string",
+                            "description": "Only this holder's accounts (exact match)."
+                        }
+                    },
+                    {
+                        "name": "offset",
+                        "in": "query",
+                        "description": "Accounts to skip; default 0.",
+                        "schema": {
+                            "type": "number",
+                            "description": "Accounts to skip; default 0."
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "description": "Accounts to return at most: default 50, read as 1 to 100 as the\ntransaction lists read theirs (0 as 1, more than 100 as 100). The\noutput's `limit` is the one applied.",
+                        "schema": {
+                            "type": "number",
+                            "description": "Accounts to return at most: default 50, read as 1 to 100 as the\ntransaction lists read theirs (0 as 1, more than 100 as 100). The\noutput's `limit` is the one applied."
+                        }
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "ListNormalAccounts 200 response",
@@ -816,6 +845,16 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/ListNormalAccountsResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "ValidationError 400 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponseContent"
                                 }
                             }
                         }
@@ -843,7 +882,7 @@
                 }
             },
             "post": {
-                "description": "Create a new normal (non-purpose-bound) account.",
+                "description": "Create a new normal (non-purpose-bound) account.\n\nWith an `idempotency_key`, repeating the request returns the account the\nkey first made, and completes it if an earlier attempt stopped part way.\nThe same key with a different holder, origin or label returns\nIdempotencyKeyConflict. Without a key, every request makes a new account.",
                 "operationId": "CreateNormalAccount",
                 "requestBody": {
                     "content": {
@@ -882,6 +921,16 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "IdempotencyKeyConflictError 422 response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/IdempotencyKeyConflictErrorResponseContent"
                                 }
                             }
                         }
@@ -3807,13 +3856,22 @@
                 "type": "object",
                 "properties": {
                     "holder_id": {
-                        "type": "string"
+                        "type": "string",
+                        "description": "1 to 255 characters, not blank."
                     },
                     "origin_ifsc": {
                         "type": "string"
                     },
                     "origin_account_number": {
                         "type": "string"
+                    },
+                    "label": {
+                        "type": "string",
+                        "description": "Free text stored with the account and returned; PBA never\ninterprets it. At most 256 characters."
+                    },
+                    "idempotency_key": {
+                        "type": "string",
+                        "description": "1 to 255 characters, unique across normal accounts."
                     }
                 },
                 "required": [
@@ -3844,6 +3902,10 @@
                     },
                     "virtual_account_number": {
                         "type": "string"
+                    },
+                    "label": {
+                        "type": "string",
+                        "description": "Free text given at create; PBA never interprets it."
                     },
                     "kyc_tier": {
                         "type": "string"
@@ -4344,6 +4406,10 @@
                     "virtual_account_number": {
                         "type": "string"
                     },
+                    "label": {
+                        "type": "string",
+                        "description": "Free text given at create; PBA never interprets it."
+                    },
                     "kyc_tier": {
                         "type": "string"
                     },
@@ -4613,7 +4679,8 @@
                         }
                     },
                     "total": {
-                        "type": "number"
+                        "type": "number",
+                        "description": "All the accounts that match, over every page."
                     },
                     "offset": {
                         "type": "number"
@@ -4877,6 +4944,10 @@
                     },
                     "virtual_account_number": {
                         "type": "string"
+                    },
+                    "label": {
+                        "type": "string",
+                        "description": "Free text given at create; PBA never interprets it."
                     },
                     "kyc_tier": {
                         "type": "string"
@@ -5934,6 +6005,10 @@
                     },
                     "virtual_account_number": {
                         "type": "string"
+                    },
+                    "label": {
+                        "type": "string",
+                        "description": "Free text given at create; PBA never interprets it."
                     },
                     "kyc_tier": {
                         "type": "string"

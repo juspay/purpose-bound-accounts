@@ -5,7 +5,7 @@
 pub struct ListNormalAccountsOutput  {
     #[allow(missing_docs)] // documentation missing in model
     pub accounts: ::std::vec::Vec::<crate::types::NormalAccountSummary>,
-    #[allow(missing_docs)] // documentation missing in model
+    /// All the accounts that match, over every page.
     pub total: i64,
     #[allow(missing_docs)] // documentation missing in model
     pub offset: i64,
@@ -17,7 +17,7 @@ impl  ListNormalAccountsOutput  {
     pub fn accounts(&self) -> &[crate::types::NormalAccountSummary] {
         use std::ops::Deref; self.accounts.deref()
     }
-    #[allow(missing_docs)] // documentation missing in model
+    /// All the accounts that match, over every page.
     pub fn total(&self) -> i64 {
         self.total
     }
@@ -65,17 +65,17 @@ impl ListNormalAccountsOutputBuilder {
     pub fn get_accounts(&self) -> &::std::option::Option<::std::vec::Vec::<crate::types::NormalAccountSummary>> {
         &self.accounts
     }
-    #[allow(missing_docs)] // documentation missing in model
+    /// All the accounts that match, over every page.
     /// This field is required.
     pub fn total(mut self, input: i64) -> Self {
         self.total = ::std::option::Option::Some(input);
         self
     }
-    #[allow(missing_docs)] // documentation missing in model
+    /// All the accounts that match, over every page.
     pub fn set_total(mut self, input: ::std::option::Option<i64>) -> Self {
         self.total = input; self
     }
-    #[allow(missing_docs)] // documentation missing in model
+    /// All the accounts that match, over every page.
     pub fn get_total(&self) -> &::std::option::Option<i64> {
         &self.total
     }

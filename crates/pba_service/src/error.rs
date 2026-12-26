@@ -191,6 +191,14 @@ impl std::fmt::Display for AppError {
 }
 
 impl AppError {
+    /// `IdempotencyKeyConflict`: `key` was already used for a request that
+    /// differs from this one in `field`.
+    pub fn key_reused(key: &str, field: &str) -> Self {
+        Self::IdempotencyKeyConflict(format!(
+            "idempotency key '{key}' was already used for a different request: {field} differs"
+        ))
+    }
+
     /// How this error is answered: the HTTP status and the error's name. The
     /// name is the Smithy error shape. It is sent in the body's `error` field
     /// and in the `x-amzn-errortype` header, which generated SDK clients use

@@ -108,9 +108,7 @@ pub fn check_replay(
 ) -> Result<(), AppError> {
     match first_difference(stored, requested) {
         None => Ok(()),
-        Some(field) => Err(AppError::IdempotencyKeyConflict(format!(
-            "idempotency key '{key}' was already used for a different request: {field} differs"
-        ))),
+        Some(field) => Err(AppError::key_reused(key, field)),
     }
 }
 

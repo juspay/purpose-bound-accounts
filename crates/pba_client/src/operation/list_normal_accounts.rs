@@ -93,7 +93,8 @@ impl ::aws_smithy_runtime_api::client::runtime_plugin::RuntimePlugin for ListNor
                 fn runtime_components(&self, _: &::aws_smithy_runtime_api::client::runtime_components::RuntimeComponentsBuilder) -> ::std::borrow::Cow<'_, ::aws_smithy_runtime_api::client::runtime_components::RuntimeComponentsBuilder> {
                     #[allow(unused_mut)]
                     let mut rcb = ::aws_smithy_runtime_api::client::runtime_components::RuntimeComponentsBuilder::new("ListNormalAccounts")
-                            .with_interceptor(::aws_smithy_runtime_api::client::interceptors::SharedInterceptor::permanent(::aws_smithy_runtime::client::stalled_stream_protection::StalledStreamProtectionInterceptor::default()))
+                            .with_interceptor(::aws_smithy_runtime_api::client::interceptors::SharedInterceptor::permanent(ListNormalAccountsTelemetryInputCaptureInterceptor))
+.with_interceptor(::aws_smithy_runtime_api::client::interceptors::SharedInterceptor::permanent(::aws_smithy_runtime::client::stalled_stream_protection::StalledStreamProtectionInterceptor::default()))
 .with_interceptor(::aws_smithy_runtime_api::client::interceptors::SharedInterceptor::permanent(ListNormalAccountsEndpointParamsInterceptor))
                             .with_retry_classifier(::aws_smithy_runtime::client::retries::classifiers::TransientErrorClassifier::<crate::operation::list_normal_accounts::ListNormalAccountsError>::new())
 .with_retry_classifier(::aws_smithy_runtime::client::retries::classifiers::ModeledAsRetryableClassifier::<crate::operation::list_normal_accounts::ListNormalAccountsError>::new());
@@ -102,7 +103,41 @@ impl ::aws_smithy_runtime_api::client::runtime_plugin::RuntimePlugin for ListNor
                 }
             }
 
+            #[derive(Debug)]
+            struct ListNormalAccountsTelemetryInputCaptureInterceptor;
 
+            #[::aws_smithy_runtime_api::client::interceptors::dyn_dispatch_hint]
+            impl ::aws_smithy_runtime_api::client::interceptors::Intercept for ListNormalAccountsTelemetryInputCaptureInterceptor {
+                fn name(&self) -> &'static str {
+                    "ListNormalAccountsTelemetryInputCaptureInterceptor"
+                }
+
+                fn read_before_execution(
+                    &self,
+                    context: &::aws_smithy_runtime_api::client::interceptors::context::BeforeSerializationInterceptorContextRef<'_, ::aws_smithy_runtime_api::client::interceptors::context::Input, ::aws_smithy_runtime_api::client::interceptors::context::Output, ::aws_smithy_runtime_api::client::interceptors::context::Error>,
+                    cfg: &mut ::aws_smithy_types::config_bag::ConfigBag,
+                ) -> ::std::result::Result<(), ::aws_smithy_runtime_api::box_error::BoxError> {
+                    // Nothing to do unless the customer opted in by naming members to record.
+                    let ::std::option::Option::Some(requested) = cfg.load::<::aws_smithy_types::telemetry::RequestedTelemetryAttributes>().filter(|r| !r.is_empty()) else {
+                        return ::std::result::Result::Ok(());
+                    };
+
+                    let ::std::option::Option::Some(input) = context.input().downcast_ref::<ListNormalAccountsInput>() else {
+                        // A mismatched input is not this interceptor's concern; skip quietly.
+                        return ::std::result::Result::Ok(());
+                    };
+
+                    let mut captured = ::aws_smithy_types::telemetry::CapturedTelemetryAttributes::default();
+                    if requested.should_capture("holder_id") {
+                            if let ::std::option::Option::Some(value) = input.holder_id.as_deref() {
+                                captured.insert("holder_id", value);
+                            }
+                        }
+
+                    cfg.interceptor_state().store_put(captured);
+                    ::std::result::Result::Ok(())
+                }
+            }
 #[derive(Debug)]
             struct ListNormalAccountsResponseDeserializer;
             impl ::aws_smithy_runtime_api::client::ser_de::DeserializeResponse for ListNormalAccountsResponseDeserializer {
@@ -137,6 +172,25 @@ fn uri_base(_input: &crate::operation::list_normal_accounts::ListNormalAccountsI
     ::std::write!(output, "/normal-accounts").expect("formatting should succeed");
     ::std::result::Result::Ok(())
 }
+fn uri_query(_input: &crate::operation::list_normal_accounts::ListNormalAccountsInput, mut output: &mut ::std::string::String) -> ::std::result::Result<(), ::aws_smithy_types::error::operation::BuildError> {
+    let mut query = ::aws_smithy_http::query::Writer::new(output);
+    if let ::std::option::Option::Some(inner_1) = &_input.holder_id {
+         {
+            query.push_kv("holder_id", &::aws_smithy_http::query::fmt_string(inner_1));
+        }
+    }
+    if let ::std::option::Option::Some(inner_2) = &_input.offset {
+         {
+            query.push_kv("offset", ::aws_smithy_types::primitive::Encoder::from(*inner_2).encode());
+        }
+    }
+    if let ::std::option::Option::Some(inner_3) = &_input.limit {
+         {
+            query.push_kv("limit", ::aws_smithy_types::primitive::Encoder::from(*inner_3).encode());
+        }
+    }
+    ::std::result::Result::Ok(())
+}
 #[allow(clippy::unnecessary_wraps)]
 fn update_http_builder(
                 input: &crate::operation::list_normal_accounts::ListNormalAccountsInput,
@@ -144,6 +198,7 @@ fn update_http_builder(
             ) -> ::std::result::Result<::http_1x::request::Builder, ::aws_smithy_types::error::operation::BuildError> {
     let mut uri = ::std::string::String::new();
     uri_base(input, &mut uri)?;
+    uri_query(input, &mut uri)?;
     ::std::result::Result::Ok(builder.method("GET").uri(uri))
 }
 let mut builder = update_http_builder(&input, ::http_1x::request::Builder::new())?;
@@ -194,6 +249,8 @@ builder
 pub enum ListNormalAccountsError {
     /// Missing or invalid credentials.
     UnauthorizedError(crate::types::error::UnauthorizedError),
+    /// The request is malformed or a field is out of range.
+    ValidationError(crate::types::error::ValidationError),
     /// An unexpected failure in the service, its database or its ledger. Retry with the same idempotency key where the operation takes one.
     InternalServerError(crate::types::error::InternalServerError),
     /// An unexpected error occurred (e.g., invalid JSON returned by the service or an unknown error code).
@@ -222,6 +279,7 @@ impl ListNormalAccountsError {
     pub fn meta(&self) -> &::aws_smithy_types::error::ErrorMetadata {
         match self {
             Self::UnauthorizedError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
+            Self::ValidationError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::InternalServerError(e) => ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(e),
             Self::Unhandled(e) => &e.meta,
         }
@@ -229,6 +287,10 @@ impl ListNormalAccountsError {
     /// Returns `true` if the error kind is `ListNormalAccountsError::UnauthorizedError`.
     pub fn is_unauthorized_error(&self) -> bool {
         matches!(self, Self::UnauthorizedError(_))
+    }
+    /// Returns `true` if the error kind is `ListNormalAccountsError::ValidationError`.
+    pub fn is_validation_error(&self) -> bool {
+        matches!(self, Self::ValidationError(_))
     }
     /// Returns `true` if the error kind is `ListNormalAccountsError::InternalServerError`.
     pub fn is_internal_server_error(&self) -> bool {
@@ -239,6 +301,9 @@ impl ::std::error::Error for ListNormalAccountsError {
     fn source(&self) -> ::std::option::Option<&(dyn ::std::error::Error + 'static)> {
         match self {
             Self::UnauthorizedError(_inner) =>
+            ::std::option::Option::Some(_inner)
+            ,
+            Self::ValidationError(_inner) =>
             ::std::option::Option::Some(_inner)
             ,
             Self::InternalServerError(_inner) =>
@@ -254,6 +319,9 @@ impl ::std::fmt::Display for ListNormalAccountsError {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         match self {
             Self::UnauthorizedError(_inner) =>
+            _inner.fmt(f)
+            ,
+            Self::ValidationError(_inner) =>
             _inner.fmt(f)
             ,
             Self::InternalServerError(_inner) =>
@@ -281,6 +349,9 @@ impl ::aws_smithy_types::error::metadata::ProvideErrorMetadata for ListNormalAcc
     fn meta(&self) -> &::aws_smithy_types::error::ErrorMetadata {
         match self {
             Self::UnauthorizedError(_inner) =>
+            ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
+            ,
+            Self::ValidationError(_inner) =>
             ::aws_smithy_types::error::metadata::ProvideErrorMetadata::meta(_inner)
             ,
             Self::InternalServerError(_inner) =>

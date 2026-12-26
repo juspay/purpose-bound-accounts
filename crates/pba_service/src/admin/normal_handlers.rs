@@ -8,6 +8,7 @@ use uuid::Uuid;
 use crate::domain::account::AccountStatus;
 use crate::domain::account_kind::AccountKind;
 use crate::domain::banking::{AccountNumber, Ifsc};
+use crate::domain::normal_account::NewNormalAccount;
 use crate::domain::transaction::{TransactionRecord, TransactionStatus};
 use crate::error::AppError;
 use crate::service::withdrawal_common::{NewWithdrawal, WithdrawalResult};
@@ -158,11 +159,13 @@ pub async fn create_normal_account(
 
     match state
         .normal_account_service
-        .create_account(
+        .create_account(&NewNormalAccount {
             holder_id,
-            origin_ifsc.as_ref(),
-            origin_account_number.as_ref(),
-        )
+            origin_ifsc,
+            origin_account_number,
+            label: None,
+            idempotency_key: None,
+        })
         .await
     {
         Ok(account) => Redirect::to(&prefixed(
