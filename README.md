@@ -150,7 +150,7 @@ The service starts on `http://localhost:3030`. Open the **Admin Dashboard** at:
 http://localhost:3030/admin
 ```
 
-From there you can browse accounts, create new ones, make deposits/payments/withdrawals, and view purpose types with their allowed MCCs.
+From there you can browse accounts, create new ones, make deposits/payments/withdrawals, and view purpose types with their allowed MCCs. A withdrawal can be held as pending, with where the money goes; its transaction page then has Post and Void.
 
 **Start in background:**
 

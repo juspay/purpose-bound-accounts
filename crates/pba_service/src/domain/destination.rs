@@ -2,6 +2,8 @@
 //! (an IFSC and a masked account number) and/or a VPA. PBA stores it for
 //! reconciliation and never interprets it; the caller moves the real money.
 
+use std::fmt;
+
 use crate::domain::banking::Ifsc;
 
 /// The longest masked account number accepted.
@@ -57,6 +59,25 @@ impl Destination {
 
     pub fn ifsc_str(&self) -> Option<&str> {
         self.ifsc.as_ref().map(Ifsc::as_str)
+    }
+}
+
+/// The parts given, joined by ` · `: `HDFC0001234 · XXXXXX1234`. An empty
+/// destination writes nothing.
+impl fmt::Display for Destination {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut parts = [
+            self.ifsc_str(),
+            self.account_masked.as_deref(),
+            self.vpa.as_deref(),
+        ]
+        .into_iter()
+        .flatten();
+        if let Some(first) = parts.next() {
+            f.write_str(first)?;
+            parts.try_for_each(|part| write!(f, " · {part}"))?;
+        }
+        Ok(())
     }
 }
 
@@ -178,6 +199,15 @@ mod tests {
         assert!(Destination::parse(None, None, Some(long.as_str())).is_ok());
         let message = refused(Destination::parse(None, None, Some(too_long.as_str())));
         assert!(message.contains("255"), "{message}");
+    }
+
+    #[test]
+    fn a_destination_shows_the_parts_it_has() {
+        let bank = Destination::parse(Some("HDFC0001234"), Some("XXXXXX1234"), None).unwrap();
+        assert_eq!(bank.to_string(), "HDFC0001234 · XXXXXX1234");
+        let vpa = Destination::parse(None, None, Some("holder@okbank")).unwrap();
+        assert_eq!(vpa.to_string(), "holder@okbank");
+        assert_eq!(Destination::default().to_string(), "");
     }
 
     #[test]
